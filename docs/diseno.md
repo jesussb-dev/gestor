@@ -182,3 +182,25 @@ No se modifica nada dentro del repo de Proyecto.
     reiniciar `gestor`.
   - *Por dónde seguir.* El detalle del proyecto trae la línea «Seguir por» de la última entrada
     de la bitácora; si no la hay, la interfaz enseña la primera tarea abierta.
+- **2026-11-12 · Tailwind y escena 3D detallada, a petición del usuario.** Le gustó más la
+  cabina y pidió Tailwind CSS para hacer las secciones más visuales y unos gráficos 3D más
+  trabajados.
+  - *Tailwind 4.* La interfaz usa utilidades de Tailwind escritas en `gestor/web/app.js` e
+    `index.html`. El tema (colores, tipografías, la variante `cabina:`) y lo que no cabe en
+    clases están en `estilos/entrada.css`. `npm run css` lo compila a `gestor/web/estilo.css`,
+    que **se guarda en el repo**: el panel sigue sin compilar nada al arrancar y sin CDN.
+    Tailwind es solo una herramienta de desarrollo (`package.json`, `node_modules/` sin
+    confirmar). Tras tocar clases hay que volver a ejecutar `npm run css`.
+  - *Secciones.* Indicadores con gráficos (rosco de sesiones pesadas, reparto de tareas por
+    ámbito, barras de coste por sesión), medidor del resumen de arranque frente a su tope,
+    tarjeta de «por dónde seguir» y de la última sesión, orden de la lista de sesiones
+    (recientes, contexto, coste), tareas numeradas según entran en el resumen, bitácora como
+    línea de tiempo con un icono por campo y botón de copiar en los bloques de la ficha.
+  - *Escena.* Todo el relieve sale de sombreadores, sin imágenes: astro con granulación y
+    corona, planetas de tres clases (gaseosos con bandas, rocosos con mares y nubes, helados)
+    con atmósfera y, si la sesión costó más de 100 $, anillos; nebulosa pintada una vez sobre
+    una textura; cinturón de polvo dorado en el umbral; estelas, estrellas fugaces y brillo de
+    posproceso (módulos `postprocessing` de three.js copiados en `vendor/addons/`, con la
+    importación de `three` cambiada a la ruta local).
+  - *Rendimiento.* Si el equipo no llega a unos 30 cuadros por segundo, la escena baja sola de
+    resolución (hasta la mitad). Pensado para la gráfica integrada del portátil.

@@ -1,0 +1,184 @@
+/* Fuente de los estilos del panel. Se compila con `npm run css` a gestor/web/estilo.css.
+   La interfaz usa utilidades de Tailwind; aquí solo van el tema y lo que no cabe en clases:
+   los rótulos que la escena 3D coloca sobre el visor, la casilla de las tareas y el Markdown. */
+
+@import "tailwindcss" source(none);
+@source "../gestor/web/index.html";
+@source "../gestor/web/app.js";
+@source "../gestor/web/md.js";
+
+@theme {
+  --color-noche: #050816;
+  --color-abismo: #030511;
+  --color-panel: #0b1026;
+  --color-niebla: #a8b8ff;
+  --color-tinta: #eef1ff;
+  --color-tinta-2: #b6bfe0;
+  --color-tinta-3: #7f8ab2;
+  --color-oro: #f2c14e;
+  --color-oro-claro: #ffd873;
+  --color-oro-tinta: #1d1602;
+  --color-verde: #5cc8b8;
+  --color-coral: #ff6b4a;
+  --color-enlace: #a9c4ff;
+  --color-violeta: #9b8cff;
+
+  --font-titulo: "Noto Serif Display", "Noto Serif", Georgia, serif;
+  --font-sans: "Noto Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "JetBrainsMono Nerd Font", "Noto Sans Mono", Hack, monospace;
+
+  --animate-entrar: entrar 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+
+  @keyframes entrar {
+    from { opacity: 0; transform: translateY(14px); }
+  }
+}
+
+/* La cabina a pantalla completa: ancho y alto suficientes para las tres columnas. */
+@custom-variant cabina {
+  @media (min-width: 78rem) and (min-height: 38rem) {
+    @slot;
+  }
+}
+
+@layer base {
+  html { font-size: 15px; color-scheme: dark; }
+
+  body {
+    background:
+      radial-gradient(70rem 50rem at 75% -10%, #1b2360 0%, transparent 60%),
+      radial-gradient(60rem 45rem at -5% 105%, #0f2a4a 0%, transparent 55%),
+      var(--color-noche);
+  }
+
+  * { scrollbar-width: thin; scrollbar-color: rgb(168 184 255 / 0.28) transparent; }
+  :focus-visible { outline: 2px solid var(--color-oro); outline-offset: 2px; }
+
+  code {
+    font-family: var(--font-mono);
+    font-size: 0.86em;
+    color: var(--color-tinta-2);
+    overflow-wrap: anywhere;
+  }
+
+  button { cursor: pointer; }
+  button:disabled { cursor: default; opacity: 0.55; }
+}
+
+@layer components {
+  /* ----- Sin WebGL: el visor sobra y la lista ocupa su sitio ----- */
+  .sin-3d #cielo, .sin-3d .visor { display: none; }
+  .sin-3d .centro { grid-template-rows: auto; }
+
+  /* ----- Rótulos que la escena coloca sobre el visor ----- */
+  .visor.arrastrando { cursor: grabbing; }
+  .visor.sobre-cuerpo { cursor: pointer; }
+
+  .capa > * { position: absolute; left: 0; top: 0; white-space: nowrap; will-change: transform; }
+
+  .marca-anillo {
+    color: var(--color-tinta-3);
+    font-size: 0.78rem;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 6px var(--color-noche), 0 0 2px var(--color-noche);
+  }
+
+  .marca-anillo.limite { color: var(--color-oro); font-weight: 700; }
+
+  .cifra-cuerpo {
+    color: var(--color-tinta-2);
+    font-size: 0.78rem;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 6px var(--color-noche), 0 0 2px var(--color-noche);
+  }
+
+  .ficha-cuerpo {
+    z-index: 2;
+    display: grid;
+    max-width: 21rem;
+    margin-top: -1.6rem;
+    padding: 0.45rem 0.8rem 0.5rem;
+    border: 1px solid rgb(168 184 255 / 0.32);
+    border-radius: 0.75rem;
+    background: rgb(4 7 22 / 0.9);
+    box-shadow: 0 12px 40px -12px rgb(0 0 0 / 0.8);
+  }
+
+  .ficha-cuerpo.izquierda { translate: -100% 0; }
+  .ficha-cuerpo strong { overflow: hidden; text-overflow: ellipsis; font-size: 0.93rem; }
+  .ficha-cuerpo span { color: var(--color-verde); font-size: 0.82rem; }
+  .ficha-cuerpo.pesada span { color: var(--color-coral); }
+  .ficha-cuerpo span.coste { color: var(--color-tinta-3); }
+
+  /* ----- Casilla de una tarea ----- */
+  .casilla {
+    appearance: none;
+    display: grid;
+    place-content: center;
+    width: 1.15rem;
+    height: 1.15rem;
+    margin-top: 0.15rem;
+    border: 1.5px solid var(--color-tinta-3);
+    border-radius: 0.35rem;
+    cursor: pointer;
+  }
+
+  .casilla::before {
+    content: "";
+    width: 0.62rem;
+    height: 0.62rem;
+    background: var(--color-noche);
+    clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+    transform: scale(0);
+    transition: transform 0.12s ease-out;
+  }
+
+  .casilla:checked { border-color: var(--color-verde); background: var(--color-verde); box-shadow: 0 0 10px rgb(92 200 184 / 0.5); }
+  .casilla:checked::before { transform: scale(1); }
+
+  /* ----- Markdown de la bóveda ----- */
+  .texto-md { color: var(--color-tinta-2); font-size: 0.95rem; }
+  .texto-md > * + * { margin-top: 0.7rem; }
+  .texto-md strong { color: var(--color-tinta); font-weight: 600; }
+
+  .texto-md h3 {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin-top: 1.7rem;
+    color: var(--color-tinta);
+    font-family: var(--font-titulo);
+    font-size: 1.45rem;
+    font-weight: 500;
+  }
+
+  .texto-md h3::before { content: ""; flex: none; width: 0.45rem; height: 0.45rem; rotate: 45deg; background: var(--color-oro); box-shadow: 0 0 10px rgb(242 193 78 / 0.7); }
+  .texto-md > h3:first-child { margin-top: 0; }
+  .texto-md h4, .texto-md h5 { margin-top: 1.2rem; color: var(--color-tinta); font-size: 1rem; font-weight: 600; }
+  .texto-md li { position: relative; padding-left: 1.1rem; }
+  .texto-md li + li { margin-top: 0.35rem; }
+  .texto-md ul > li::before { content: ""; position: absolute; left: 0.15rem; top: 0.62em; width: 0.32rem; height: 0.32rem; border-radius: 50%; background: var(--color-tinta-3); }
+  .texto-md ol { counter-reset: paso; }
+  .texto-md ol > li { padding-left: 1.6rem; counter-increment: paso; }
+  .texto-md ol > li::before { content: counter(paso) "."; position: absolute; left: 0; color: var(--color-tinta-3); }
+  .texto-md li.nivel-1 { margin-left: 1.2rem; }
+  .texto-md li.nivel-2 { margin-left: 2.4rem; }
+
+  .texto-md pre {
+    padding: 0.8rem 1rem;
+    overflow-x: auto;
+    border: 1px solid rgb(168 184 255 / 0.16);
+    border-radius: 0.75rem;
+    background: rgb(3 5 16 / 0.65);
+    line-height: 1.45;
+  }
+
+  .texto-md pre code { color: var(--color-tinta); overflow-wrap: normal; }
+  .texto-md table { width: 100%; border-collapse: collapse; }
+  .texto-md th, .texto-md td { padding: 0.45rem 0.9rem 0.45rem 0; border-bottom: 1px solid rgb(168 184 255 / 0.16); text-align: left; vertical-align: top; }
+  .texto-md th { color: var(--color-tinta); font-weight: 600; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

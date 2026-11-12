@@ -1,0 +1,13 @@
+{
+  "name": "gestor-web",
+  "private": true,
+  "description": "Herramientas de desarrollo de la interfaz del gestor. El panel no las necesita para funcionar.",
+  "scripts": {
+    "css": "tailwindcss -i estilos/entrada.css -o gestor/web/estilo.css --minify",
+    "css:vigilar": "tailwindcss -i estilos/entrada.css -o gestor/web/estilo.css --watch"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "tailwindcss": "^4.3.5"
+  }
+}

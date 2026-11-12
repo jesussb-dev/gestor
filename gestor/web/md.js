@@ -18,20 +18,22 @@ export function h(etiqueta, atributos = {}, ...hijos) {
 
 const SVG = 'http://www.w3.org/2000/svg';
 
-// Icono de trazo: `trazos` es una lista de atributos `d`.
-export function icono(trazos, lado = 16) {
-  const svg = document.createElementNS(SVG, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('width', lado);
-  svg.setAttribute('height', lado);
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('class', 'icono-svg');
-  for (const d of trazos) {
-    const trazo = document.createElementNS(SVG, 'path');
-    trazo.setAttribute('d', d);
-    svg.append(trazo);
+// Nodo SVG. Los atributos son de presentación, no estilos en línea.
+export function svg(etiqueta, atributos = {}, ...hijos) {
+  const nodo = document.createElementNS(SVG, etiqueta);
+  for (const [clave, valor] of Object.entries(atributos)) {
+    if (valor != null && valor !== false) nodo.setAttribute(clave, valor);
   }
-  return svg;
+  nodo.append(...hijos.flat().filter(Boolean));
+  return nodo;
+}
+
+// Icono de trazo: `trazos` es una lista de atributos `d` sobre una cuadrícula de 24.
+export function icono(trazos, lado = 16, clase = '') {
+  return svg('svg', {
+    viewBox: '0 0 24 24', width: lado, height: lado, 'aria-hidden': 'true', class: `shrink-0 ${clase}`,
+    fill: 'none', stroke: 'currentColor', 'stroke-width': 1.9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+  }, trazos.map((d) => svg('path', { d })));
 }
 
 const EN_LINEA = /(`[^`\n]+`|\*\*[^*\n]+\*\*|\*[^*\s][^*\n]*\*|\[\[[^\]\n]+\]\]|\[[^\]\n]+\]\([^)\n]+\))/;
@@ -53,6 +55,20 @@ export function enLinea(texto) {
 }
 
 const ITEM = /^(\s*)([-*]|\d+\.)\s+(.*)$/;
+
+// Elementos de primer nivel de una lista de Markdown, con sus líneas de continuación unidas.
+// Devuelve null si el texto no es solo una lista.
+export function elementosDeLista(texto) {
+  const elementos = [];
+  for (const linea of texto.split('\n')) {
+    if (!linea.trim()) continue;
+    const item = linea.match(ITEM);
+    if (item && item[1].length === 0) elementos.push(item[3]);
+    else if (elementos.length && /^\s+\S/.test(linea)) elementos[elementos.length - 1] += ` ${linea.trim()}`;
+    else return null;
+  }
+  return elementos.length ? elementos : null;
+}
 
 function tabla(filas) {
   const celdas = (fila) => fila.trim().replace(/^\||\|$/g, '').split('|').map((celda) => celda.trim());

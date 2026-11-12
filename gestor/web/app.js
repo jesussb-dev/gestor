@@ -1,12 +1,13 @@
 // Cabina del gestor. Todo lo que viene de la bóveda o de las sesiones se pinta como texto,
 // nunca como HTML. El navegador solo envía el nombre del proyecto, un identificador y la acción.
+// El aspecto son utilidades de Tailwind: el tema está en estilos/entrada.css (`npm run css`).
 
-import { h, icono, enLinea, markdown } from './md.js';
-import { crearEscena } from './escena.js';
+import { h, svg, icono, enLinea, markdown, elementosDeLista } from './md.js';
+import { crearEscena, colorDeProyecto } from './escena.js';
 
 const estado = {
   llave: null, proyectos: [], aviso: 150000, elegido: null, detalle: null,
-  pestana: 'tareas', busqueda: '', sesion: null,
+  pestana: 'tareas', busqueda: '', sesion: null, orden: 'recientes',
 };
 
 const barraProyectos = document.getElementById('proyectos');
@@ -15,18 +16,49 @@ const aviso = document.getElementById('aviso');
 const buscar = document.getElementById('buscar');
 const botonActualizar = document.getElementById('actualizar');
 
+// ---------- Iconos (trazos sobre una cuadrícula de 24) ----------
+
 const MAS = ['M12 5v14', 'M5 12h14'];
 const FUERA = ['M14 5h5v5', 'M19 5l-8 8', 'M12 7H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-5'];
+const REPRODUCIR = ['M8 5l11 7-11 7z'];
+const RELOJ = ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M12 7v5l3 2'];
+const RAMA = ['M6 3v12', 'M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M18 9a9 9 0 0 1-9 9'];
+const HECHO = ['M9 11l3 3 8-8', 'M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9'];
+const LIBRO = ['M4 19.500A2.500 2.500 0 0 1 6.500 17H20', 'M6.500 3H20v18H6.500A2.500 2.500 0 0 1 4 18.500v-13A2.500 2.500 0 0 1 6.500 3z'];
+const DOCUMENTO = ['M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z', 'M14 3v5h5', 'M9 13h6', 'M9 17h6'];
+const BRUJULA = ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M15.500 8.500l-2 5-5 2 2-5z'];
+const CARPETA = ['M3 7a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'];
+const COPIAR = ['M10 9h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z', 'M5 15H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v1'];
+const FLECHA = ['M5 12h14', 'M13 6l6 6-6 6'];
+const PUNTO = ['M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z'];
 
-// Piezas que no se vuelven a crear: la escena 3D guarda referencias al visor y a su capa.
-const capa = h('div', { clase: 'capa', 'aria-hidden': 'true' });
-const leyenda = h('ul', { clase: 'leyenda' });
-const visor = h('div', { clase: 'visor', role: 'img', 'aria-label': 'Las sesiones del proyecto, en órbita según el contexto que arrastran' },
-  capa, leyenda, h('p', { clase: 'pista' }, 'Arrastra para girar'));
-const identidad = h('section', { clase: 'panel identidad', 'aria-label': 'Proyecto' });
-const panelSesiones = h('section', { clase: 'panel sesiones', 'aria-label': 'Sesiones' });
-const lateral = h('section', { clase: 'panel lateral', 'aria-label': 'Notas del proyecto' });
-const cabina = h('div', { clase: 'cabina' }, identidad, h('div', { clase: 'centro' }, visor, panelSesiones), lateral);
+// ---------- Clases que se repiten ----------
+
+const PANEL = 'flex min-w-0 flex-col rounded-2xl border border-niebla/15 bg-panel/75 backdrop-blur-xl backdrop-saturate-150 cabina:min-h-0 cabina:overflow-hidden';
+const DESPLAZA = 'cabina:min-h-0 cabina:flex-1 cabina:overflow-y-auto';
+const CHIP = 'inline-flex items-center gap-1.5 rounded-full border border-niebla/20 bg-niebla/5 px-2.5 py-0.5 text-xs text-tinta-2';
+const TARJETA = 'rounded-xl border border-niebla/12 bg-niebla/4 p-3.5';
+const BOTON = 'inline-flex items-center gap-1.5 rounded-lg border border-niebla/30 bg-niebla/8 px-3 py-1 text-sm text-tinta transition-colors hover:border-oro hover:text-oro';
+const VACIO = 'max-w-prose text-tinta-2';
+const AVISO = 'fixed bottom-6 left-1/2 z-30 max-w-[min(40rem,calc(100vw-2rem))] -translate-x-1/2 rounded-xl border px-4 py-2.5 font-semibold shadow-2xl';
+
+// ---------- Piezas que no se vuelven a crear: la escena 3D guarda referencias al visor ----------
+
+const capa = h('div', { clase: 'capa pointer-events-none absolute inset-0 overflow-hidden', 'aria-hidden': 'true' });
+const leyenda = h('ul', { clase: 'pointer-events-none absolute bottom-1 left-1 grid gap-1 rounded-xl border border-niebla/10 bg-abismo/45 px-3 py-2 text-xs text-tinta-2 backdrop-blur-sm' });
+const visor = h('div', {
+  clase: 'visor relative min-h-0 cursor-grab touch-pan-y rounded-2xl select-none',
+  role: 'img', 'aria-label': 'Las sesiones del proyecto, en órbita según el contexto que arrastran',
+}, capa, leyenda, h('p', { clase: 'pointer-events-none absolute top-1 right-2 text-xs text-tinta-3' }, 'Arrastra para girar'));
+const identidad = h('section', { clase: `${PANEL} animate-entrar`, 'aria-label': 'Proyecto' });
+const panelSesiones = h('section', { clase: `${PANEL} @container animate-entrar [animation-delay:0.15s]`, 'aria-label': 'Sesiones' });
+const lateral = h('section', { clase: `${PANEL} animate-entrar [animation-delay:0.28s] md:col-span-2 cabina:col-span-1`, 'aria-label': 'Notas del proyecto' });
+const cabina = h('div', {
+  clase: 'grid min-h-0 grid-cols-1 gap-4 p-4 md:grid-cols-[minmax(17rem,21rem)_minmax(0,1fr)] cabina:grid-cols-[minmax(19rem,23rem)_minmax(0,1fr)_minmax(22rem,28rem)] cabina:grid-rows-[minmax(0,1fr)] cabina:px-5 cabina:pb-5',
+},
+  identidad,
+  h('div', { clase: 'centro grid min-h-0 min-w-0 grid-rows-[22rem_auto] gap-4 cabina:grid-rows-[minmax(0,1.08fr)_minmax(0,1fr)]' }, visor, panelSesiones),
+  lateral);
 
 const reducido = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const escena = crearEscena({ lienzo: document.getElementById('cielo'), visor, capa, reducido });
@@ -80,7 +112,7 @@ async function api(ruta, cuerpo) {
 let relojAviso;
 function avisar(texto, esError = false) {
   aviso.textContent = texto;
-  aviso.className = esError ? 'error' : '';
+  aviso.className = `${AVISO} ${esError ? 'border-coral bg-coral text-[#1c0600]' : 'border-niebla/30 bg-tinta text-noche'}`;
   aviso.hidden = false;
   clearTimeout(relojAviso);
   relojAviso = setTimeout(() => { aviso.hidden = true; }, esError ? 8000 : 4000);
@@ -118,44 +150,132 @@ const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 const plano = (texto) => texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const coincide = (texto) => !estado.busqueda || plano(texto).includes(estado.busqueda);
 const esPesada = (sesion) => sesion.contexto != null && sesion.contexto >= estado.aviso;
+const maximoDe = (sesiones) => Math.max(2 * estado.aviso, ...sesiones.map((sesion) => sesion.contexto || 0));
+
+// Barra de contexto con la raya del umbral.
+function medidor(contexto, maximo) {
+  const pesada = contexto != null && contexto >= estado.aviso;
+  const lleno = h('span', {
+    clase: pesada
+      ? 'absolute inset-y-0 left-0 rounded-full bg-linear-to-r from-coral/45 to-coral shadow-[0_0_12px_rgba(255,107,74,0.55)]'
+      : 'absolute inset-y-0 left-0 rounded-full bg-linear-to-r from-verde/45 to-verde shadow-[0_0_12px_rgba(92,200,184,0.5)]',
+  });
+  lleno.style.width = `${contexto ? Math.max(1.5, Math.min(100, (contexto / maximo) * 100)) : 0}%`;
+  const raya = h('span', { clase: 'absolute -top-1 -bottom-1 w-0.5 rounded-full bg-oro shadow-[0_0_6px_rgba(242,193,78,0.8)]' });
+  raya.style.left = `${(estado.aviso / maximo) * 100}%`;
+  return h('span', { clase: 'relative block h-2 rounded-full bg-niebla/15' }, lleno, raya);
+}
 
 // ---------- Barra de proyectos ----------
 
 function pintarBarra() {
-  barraProyectos.replaceChildren(...estado.proyectos.map((proyecto) => h('button', {
-    clase: proyecto.tiene_ficha ? 'proyecto' : 'proyecto sin-ficha',
-    type: 'button',
-    'aria-current': proyecto.nombre === estado.elegido ? 'true' : null,
-    title: proyecto.resumen || 'Carpeta sin ficha en la bóveda',
-    on: { click: () => elegir(proyecto.nombre) },
-  },
-    proyecto.nombre,
-    proyecto.tiene_ficha
-      ? h('span', { clase: 'insignia', title: plural(proyecto.tareas_abiertas, 'tarea abierta', 'tareas abiertas') }, proyecto.tareas_abiertas)
-      : h('span', { clase: 'insignia hueca' }, 'sin ficha'))));
+  barraProyectos.replaceChildren(...estado.proyectos.map((proyecto) => {
+    const astro = h('span', { clase: 'size-2 rounded-full shadow-[0_0_8px_currentColor]' });
+    astro.style.backgroundColor = colorDeProyecto(proyecto.nombre);
+    astro.style.color = colorDeProyecto(proyecto.nombre);
+    return h('button', {
+      clase: 'group inline-flex items-center gap-2 rounded-full border border-transparent py-1 pr-1.5 pl-3 font-semibold whitespace-nowrap text-tinta-2 transition-colors hover:bg-niebla/8 hover:text-tinta aria-[current=true]:border-oro/55 aria-[current=true]:bg-oro/12 aria-[current=true]:text-tinta',
+      type: 'button',
+      'aria-current': proyecto.nombre === estado.elegido ? 'true' : null,
+      title: proyecto.resumen || 'Carpeta sin ficha en la bóveda',
+      on: { click: () => elegir(proyecto.nombre) },
+    },
+      astro,
+      proyecto.nombre,
+      proyecto.tiene_ficha
+        ? h('span', {
+          clase: 'min-w-6 rounded-full bg-niebla/15 px-1.5 text-center text-xs font-semibold tabular-nums text-tinta-2 group-aria-[current=true]:bg-oro group-aria-[current=true]:text-oro-tinta',
+          title: plural(proyecto.tareas_abiertas, 'tarea abierta', 'tareas abiertas'),
+        }, proyecto.tareas_abiertas)
+        : h('span', { clase: 'rounded-full border border-dashed border-niebla/30 px-2 text-xs font-normal text-tinta-3' }, 'sin ficha'));
+  }));
 }
 
-// ---------- Columna izquierda: qué es y por dónde seguir ----------
+// ---------- Columna izquierda: qué es, por dónde seguir e indicadores ----------
 
-function fraseDePeso(sesiones) {
-  const total = sesiones.length;
-  const pesadas = sesiones.filter(esPesada).length;
-  const umbral = `${enMiles(estado.aviso)} tokens`;
-  if (!pesadas) return h('p', {}, total === 1 ? `Su única sesión no llega a ${umbral}.` : `Ninguna de las ${total} sesiones llega a ${umbral}.`);
-  if (total === 1) return h('p', {}, h('strong', { clase: 'pesado' }, 'Su única sesión'), ` pasa de ${umbral}.`);
-  return h('p', {}, h('strong', { clase: 'pesado' }, String(pesadas)), ` de las ${total} sesiones ${pesadas === 1 ? 'pasa' : 'pasan'} de ${umbral}.`);
+function rosco(parte, total) {
+  const radio = 15;
+  const vuelta = 2 * Math.PI * radio;
+  return svg('svg', { viewBox: '0 0 40 40', width: 46, height: 46, class: 'shrink-0 -rotate-90', 'aria-hidden': 'true' },
+    svg('circle', { cx: 20, cy: 20, r: radio, fill: 'none', 'stroke-width': 5, class: total ? 'stroke-verde' : 'stroke-niebla/20' }),
+    parte > 0 && svg('circle', {
+      cx: 20, cy: 20, r: radio, fill: 'none', 'stroke-width': 5, class: 'stroke-coral',
+      'stroke-dasharray': `${(parte / total) * vuelta} ${vuelta}`,
+    }));
+}
+
+function barrasDeCoste(sesiones) {
+  const cronologico = [...sesiones].sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const mayor = Math.max(0.01, ...cronologico.map((sesion) => sesion.coste || 0));
+  return h('div', { clase: 'flex h-11 w-1/2 items-end gap-1', role: 'img', 'aria-label': 'Coste de cada sesión, de la más antigua a la más reciente' },
+    cronologico.map((sesion) => {
+      const barra = h('span', {
+        clase: esPesada(sesion) ? 'flex-1 rounded-t-sm bg-linear-to-t from-coral/40 to-coral' : 'flex-1 rounded-t-sm bg-linear-to-t from-verde/40 to-verde',
+        title: `${sesion.titulo || 'Sin título'}: ${enDolares(sesion.coste || 0)}`,
+      });
+      barra.style.height = `${Math.max(5, Math.sqrt((sesion.coste || 0) / mayor) * 100)}%`;
+      return barra;
+    }));
+}
+
+function indicadores(d) {
+  const pesadas = d.sesiones.filter(esPesada).length;
+  const abiertas = d.tareas.filter((tarea) => !tarea.hecha);
+  const coste = d.sesiones.reduce((suma, sesion) => suma + (sesion.coste || 0), 0);
+  const etiqueta = (texto) => h('p', { clase: 'text-xs text-tinta-3' }, texto);
+  const cifra = (texto) => h('p', { clase: 'font-titulo text-3xl leading-none tabular-nums' }, texto);
+
+  const porAmbito = new Map();
+  for (const tarea of abiertas) porAmbito.set(tarea.ambito || 'Sin ámbito', (porAmbito.get(tarea.ambito || 'Sin ámbito') || 0) + 1);
+  const tonos = ['bg-enlace', 'bg-violeta', 'bg-oro', 'bg-tinta-3'];
+  const reparto = h('div', { clase: 'mt-2.5 flex h-1.5 gap-0.5 overflow-hidden rounded-full' });
+  const claves = h('p', { clase: 'mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-tinta-2' });
+  [...porAmbito].forEach(([ambito, cuantas], i) => {
+    const tramo = h('span', { clase: `rounded-full ${tonos[Math.min(i, tonos.length - 1)]}` });
+    tramo.style.flexGrow = cuantas;
+    reparto.append(tramo);
+    claves.append(h('span', { clase: 'inline-flex items-center gap-1.5' },
+      h('span', { clase: `size-1.5 rounded-full ${tonos[Math.min(i, tonos.length - 1)]}` }), `${ambito} ${cuantas}`));
+  });
+
+  return h('div', { clase: 'mt-4 grid grid-cols-2 gap-2.5' },
+    h('div', { clase: TARJETA },
+      etiqueta('Sesiones'),
+      h('div', { clase: 'mt-1 flex items-center justify-between gap-2' }, cifra(d.sesiones.length), rosco(pesadas, d.sesiones.length)),
+      h('p', { clase: pesadas ? 'mt-1.5 text-xs text-coral' : 'mt-1.5 text-xs text-tinta-2' },
+        !d.sesiones.length ? 'Ninguna todavía' : pesadas ? `${pesadas} ${pesadas === 1 ? 'pasa' : 'pasan'} de ${enMiles(estado.aviso)}` : `Ninguna pasa de ${enMiles(estado.aviso)}`)),
+    h('div', { clase: TARJETA },
+      etiqueta('Tareas abiertas'),
+      h('div', { clase: 'mt-1' }, cifra(abiertas.length)),
+      abiertas.length > 0 ? [reparto, claves] : h('p', { clase: 'mt-1.5 text-xs text-tinta-2' }, d.tiene_ficha ? 'Nada pendiente' : 'Sin ficha')),
+    d.sesiones.length > 0 && h('div', { clase: `${TARJETA} col-span-2` },
+      etiqueta('Coste según Claude Code'),
+      h('div', { clase: 'mt-1 flex items-end justify-between gap-3' }, cifra(enDolares(coste)), barrasDeCoste(d.sesiones))));
 }
 
 function pintarIdentidad() {
   const d = estado.detalle;
-  const abrir = h('button', { clase: 'principal', type: 'button' }, icono(MAS, 18), d.tiene_ficha ? 'Nueva sesión' : 'Crear ficha');
+  const abrir = h('button', {
+    clase: 'mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-linear-to-b from-oro-claro to-oro px-4 py-3 text-lg font-bold text-oro-tinta shadow-[0_0_0_1px_rgba(242,193,78,0.4),0_12px_36px_-10px_rgba(242,193,78,0.65)] transition hover:brightness-110 active:translate-y-px',
+    type: 'button',
+  }, icono(MAS, 19), d.tiene_ficha ? 'Nueva sesión' : 'Crear ficha');
   abrir.addEventListener('click', () => (d.tiene_ficha
     ? lanzar(abrir, '/api/sesion', {}, 'Sesión nueva abierta en una terminal.')
     : lanzar(abrir, '/api/ficha', {}, 'Sesión abierta en una terminal para redactar la ficha.')));
-  const nota = d.tiene_ficha
-    ? `Arranca con el resumen de la bóveda: unos ${enMiles(d.arranque.tokens)} tokens.`
-    : 'Abre una sesión de Claude Code que redacta la ficha con las plantillas de la bóveda.';
-  const coste = d.sesiones.reduce((suma, sesion) => suma + (sesion.coste || 0), 0);
+
+  // Cuánto ocupa el resumen con el que arranca una sesión nueva, frente a su tope.
+  let arranque;
+  if (d.arranque) {
+    const lleno = h('span', { clase: 'block h-full rounded-full bg-linear-to-r from-oro/50 to-oro' });
+    lleno.style.width = `${Math.min(100, (d.arranque.caracteres / d.arranque.tope) * 100)}%`;
+    arranque = h('div', { clase: 'mt-3' },
+      h('div', { clase: 'flex items-baseline justify-between gap-2 text-xs text-tinta-3' },
+        h('span', {}, 'Arranca con el resumen de la bóveda'),
+        h('span', { clase: 'font-semibold tabular-nums text-tinta-2' }, `≈ ${enMiles(d.arranque.tokens)} tokens`)),
+      h('div', { clase: 'mt-1.5 h-1.5 overflow-hidden rounded-full bg-niebla/15', title: `${d.arranque.caracteres.toLocaleString('es-ES')} de ${d.arranque.tope.toLocaleString('es-ES')} caracteres` }, lleno));
+  } else {
+    arranque = h('p', { clase: 'mt-3 text-xs text-tinta-3' }, 'Abre una sesión de Claude Code que redacta la ficha con las plantillas de la bóveda.');
+  }
 
   // Lo siguiente que toca: lo que dejó apuntado la bitácora o, si no, la primera tarea abierta.
   const primera = d.tareas.find((tarea) => !tarea.hecha);
@@ -169,81 +289,107 @@ function pintarIdentidad() {
   const ultima = d.sesiones[0];
   let bloqueUltima = null;
   if (ultima) {
-    const reanudar = h('button', { clase: 'secundario', type: 'button' }, 'Reanudar');
+    const reanudar = h('button', { clase: BOTON, type: 'button' }, icono(REPRODUCIR, 13), 'Reanudar');
     reanudar.addEventListener('click', () =>
       lanzar(reanudar, '/api/sesion', { reanudar: ultima.id }, 'Sesión reanudada en una terminal.'));
-    const peso = ultima.contexto == null ? 'sin turnos' : `${enMiles(ultima.contexto)} de contexto`;
-    bloqueUltima = h('div', { clase: 'ultima' },
-      h('h2', {}, 'Última sesión'),
-      h('p', { clase: 'titulo-ultima' }, ultima.titulo || 'Sin título'),
-      h('p', { clase: esPesada(ultima) ? 'dato pesado' : 'dato' },
-        `${cuando(ultima.fecha)}, ${peso}.${esPesada(ultima) ? ' Pasa del umbral: sale más barato abrir una nueva.' : ''}`),
-      reanudar);
+    bloqueUltima = h('div', { clase: `${TARJETA} mt-2.5` },
+      h('div', { clase: 'flex items-center justify-between gap-2 text-xs text-tinta-3' },
+        h('span', {}, 'Última sesión'),
+        h('span', { clase: 'inline-flex items-center gap-1' }, icono(RELOJ, 12), cuando(ultima.fecha))),
+      h('p', { clase: 'mt-1.5 leading-snug font-semibold' }, ultima.titulo || 'Sin título'),
+      h('div', { clase: 'mt-2.5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5' },
+        medidor(ultima.contexto, maximoDe(d.sesiones)),
+        h('span', { clase: esPesada(ultima) ? 'text-sm font-bold tabular-nums text-coral' : 'text-sm font-bold tabular-nums' },
+          ultima.contexto == null ? '—' : enMiles(ultima.contexto))),
+      esPesada(ultima) && h('p', { clase: 'mt-2 text-xs text-coral' }, 'Pasa del umbral: sale más barato abrir una nueva.'),
+      h('div', { clase: 'mt-3' }, reanudar));
   }
 
-  identidad.replaceChildren(h('div', { clase: 'desplaza' },
-    h('h1', {}, d.nombre),
-    d.resumen && h('p', { clase: 'resumen' }, d.resumen),
-    h('p', { clase: 'meta' },
-      d.estado && h('span', { clase: 'estado-proyecto' }, d.estado),
-      h('code', {}, d.ruta.replace(/^\/home\/[^/]+/, '~'))),
-    !d.existe && h('p', { clase: 'alerta' }, 'Esta carpeta no existe: corrige «ruta» en la ficha.'),
-    h('div', { clase: 'arranque' }, abrir, h('p', { clase: 'nota' }, nota)),
-    siguiente && h('div', { clase: 'seguir' },
-      h('h2', {}, siguiente.titulo),
-      h('p', {}, enLinea(siguiente.texto)),
-      h('button', { clase: 'texto', type: 'button', on: { click: () => cambiarPestana(siguiente.pestana) } }, siguiente.pie)),
+  identidad.replaceChildren(h('div', { clase: `${DESPLAZA} p-5` },
+    h('h1', { clase: 'font-titulo text-5xl leading-none font-light tracking-tight wrap-anywhere' }, d.nombre),
+    d.resumen && h('p', { clase: 'mt-3 leading-snug' }, d.resumen),
+    h('div', { clase: 'mt-3.5 flex flex-wrap items-center gap-2' },
+      d.estado && h('span', { clase: 'inline-flex items-center gap-1.5 rounded-full border border-verde/50 bg-verde/8 px-2.5 py-0.5 text-xs text-verde' },
+        h('span', { clase: 'size-1.5 rounded-full bg-verde shadow-[0_0_6px_rgba(92,200,184,0.9)]' }), d.estado),
+      h('span', { clase: CHIP }, icono(CARPETA, 12), h('code', { clase: 'text-[0.8rem]' }, d.ruta.replace(/^\/home\/[^/]+/, '~')))),
+    !d.existe && h('p', { clase: 'mt-3 text-sm text-coral' }, 'Esta carpeta no existe: corrige «ruta» en la ficha.'),
+    abrir,
+    arranque,
+    siguiente && h('div', { clase: 'mt-5 rounded-xl border border-oro/30 bg-linear-to-br from-oro/14 via-oro/4 to-transparent p-4' },
+      h('h2', { clase: 'flex items-center gap-2 text-sm font-semibold text-oro' }, icono(BRUJULA, 16), siguiente.titulo),
+      h('p', { clase: 'mt-2 leading-snug' }, enLinea(siguiente.texto)),
+      h('button', {
+        clase: 'mt-2.5 inline-flex items-center gap-1 text-left text-xs text-enlace underline decoration-enlace/40 underline-offset-4 hover:decoration-enlace',
+        type: 'button', on: { click: () => cambiarPestana(siguiente.pestana) },
+      }, siguiente.pie, icono(FLECHA, 12))),
     bloqueUltima,
-    d.sesiones.length > 0 && h('div', { clase: 'balance' },
-      fraseDePeso(d.sesiones),
-      coste > 0 && h('p', {}, 'Coste total según Claude Code: ', h('strong', {}, enDolares(coste)), '.')),
-    d.notas && h('a', { clase: 'obsidian', href: `obsidian://open?path=${encodeURIComponent(`${d.notas}/Ficha.md`)}` },
-      icono(FUERA, 15), 'Abrir en Obsidian')));
+    indicadores(d),
+    d.notas && h('a', {
+      clase: 'mt-4 inline-flex items-center gap-1.5 text-sm text-enlace underline decoration-enlace/40 underline-offset-4 hover:decoration-enlace',
+      href: `obsidian://open?path=${encodeURIComponent(`${d.notas}/Ficha.md`)}`,
+    }, icono(FUERA, 14), 'Abrir en Obsidian')));
 }
 
 // ---------- Centro: sesiones ----------
 
 function pintarLeyenda() {
+  const fila = (glifo, texto) => h('li', { clase: 'flex items-center gap-2.5' }, glifo, texto);
+  const lienzo = (...hijos) => svg('svg', { viewBox: '0 0 26 12', width: 26, height: 12, 'aria-hidden': 'true', class: 'shrink-0' }, hijos);
   leyenda.replaceChildren(
-    h('li', {}, h('span', { clase: 'glifo lejos' }), 'Más lejos del astro, más contexto'),
-    h('li', {}, h('span', { clase: 'glifo grande' }), 'Más grande, más coste'),
-    h('li', {}, h('span', { clase: 'glifo anillo' }), `Anillo dorado: ${enMiles(estado.aviso)} tokens`));
+    fila(lienzo(
+      svg('path', { d: 'M4 6h18', 'stroke-width': 1, class: 'stroke-tinta-3' }),
+      svg('circle', { cx: 4, cy: 6, r: 3, class: 'fill-oro' }),
+      svg('circle', { cx: 22, cy: 6, r: 2.2, class: 'fill-tinta-2' })), 'Más lejos del astro, más contexto'),
+    fila(lienzo(
+      svg('circle', { cx: 5, cy: 6, r: 2, class: 'fill-verde' }),
+      svg('circle', { cx: 18, cy: 6, r: 5, class: 'fill-verde' })), 'Más grande, más coste'),
+    fila(lienzo(
+      svg('ellipse', { cx: 13, cy: 6, rx: 10, ry: 4.2, fill: 'none', 'stroke-width': 1.8, class: 'stroke-oro' })), `Anillo dorado: ${enMiles(estado.aviso)} tokens`));
 }
+
+const ORDENES = [['recientes', 'Recientes'], ['contexto', 'Contexto'], ['coste', 'Coste']];
 
 function pintarSesiones() {
   const d = estado.detalle;
+  const maximo = maximoDe(d.sesiones);
   const filtradas = d.sesiones.filter((sesion) => coincide(`${sesion.titulo} ${sesion.rama}`));
-  const maximo = Math.max(2 * estado.aviso, ...d.sesiones.map((sesion) => sesion.contexto || 0));
+  if (estado.orden === 'contexto') filtradas.sort((a, b) => (b.contexto || 0) - (a.contexto || 0));
+  else if (estado.orden === 'coste') filtradas.sort((a, b) => (b.coste || 0) - (a.coste || 0));
 
   const fila = (sesion) => {
-    const barra = h('span', { clase: 'lleno' });
-    barra.style.width = `${sesion.contexto ? Math.max(1.5, (sesion.contexto / maximo) * 100) : 0}%`;
-    const umbral = h('span', { clase: 'umbral' });
-    umbral.style.left = `${(estado.aviso / maximo) * 100}%`;
-    const clase = sesion.contexto == null ? 'vacia' : esPesada(sesion) ? 'pesada' : 'ligera';
+    const pesada = esPesada(sesion);
+    let franja = 'row-span-2 h-full min-h-9 w-1 rounded-full bg-linear-to-b from-tinta-3 to-tinta-3/20 @3xl:row-span-1';
+    if (pesada) franja = 'row-span-2 h-full min-h-9 w-1 rounded-full bg-linear-to-b from-coral to-coral/20 shadow-[0_0_10px_rgba(255,107,74,0.6)] @3xl:row-span-1';
+    else if (sesion.contexto != null) franja = 'row-span-2 h-full min-h-9 w-1 rounded-full bg-linear-to-b from-verde to-verde/20 shadow-[0_0_10px_rgba(92,200,184,0.6)] @3xl:row-span-1';
 
     const elegir = h('button', {
-      clase: 'fila', type: 'button', 'aria-pressed': estado.sesion === sesion.id ? 'true' : 'false',
+      clase: 'fila grid w-full grid-cols-[auto_minmax(0,1fr)_4.8rem] items-center gap-x-3.5 gap-y-1.5 rounded-xl py-2 pr-1 pl-2.5 text-left @3xl:grid-cols-[auto_minmax(0,1fr)_minmax(8rem,13rem)_5.5rem]',
+      type: 'button', 'aria-pressed': estado.sesion === sesion.id ? 'true' : 'false',
       on: { click: () => elegirSesion(estado.sesion === sesion.id ? null : sesion.id) },
     },
-      h('span', { clase: `punto ${clase}` }),
-      h('span', { clase: 'nombre' },
-        h('span', { clase: 'titulo' }, sesion.titulo || 'Sin título'),
-        h('span', { clase: 'sub' },
-          h('span', { title: new Date(sesion.fecha).toLocaleString('es-ES') }, cuando(sesion.fecha)),
-          sesion.rama && h('code', {}, sesion.rama))),
-      h('span', { clase: `peso ${clase}`, title: sesion.contexto == null ? 'Sin turnos' : `${sesion.contexto.toLocaleString('es-ES')} tokens de contexto` },
-        h('span', { clase: 'via' }, barra, umbral),
-        h('span', { clase: 'cifra' }, sesion.contexto == null ? '—' : enMiles(sesion.contexto))),
-      h('span', { clase: 'coste' }, sesion.coste == null ? '' : enDolares(sesion.coste)));
+      h('span', { clase: franja }),
+      h('span', { clase: 'min-w-0' },
+        h('span', { clase: 'block truncate font-semibold group-data-[elegida=true]:whitespace-normal' }, sesion.titulo || 'Sin título'),
+        h('span', { clase: 'mt-0.5 flex items-center gap-3 text-xs text-tinta-3' },
+          h('span', { clase: 'inline-flex shrink-0 items-center gap-1', title: new Date(sesion.fecha).toLocaleString('es-ES') }, icono(RELOJ, 12), cuando(sesion.fecha)),
+          sesion.rama && h('span', { clase: 'inline-flex min-w-0 items-center gap-1' }, icono(RAMA, 12), h('span', { clase: 'truncate font-mono text-[0.75rem]' }, sesion.rama)))),
+      h('span', {
+        clase: 'col-span-2 col-start-2 row-start-2 grid grid-cols-[minmax(0,1fr)_2.9rem] items-center gap-2.5 @3xl:col-span-1 @3xl:col-start-auto @3xl:row-start-auto',
+        title: sesion.contexto == null ? 'Sin turnos' : `${sesion.contexto.toLocaleString('es-ES')} tokens de contexto`,
+      },
+        medidor(sesion.contexto, maximo),
+        h('span', { clase: pesada ? 'text-right font-bold tabular-nums text-coral' : 'text-right font-bold tabular-nums' }, sesion.contexto == null ? '—' : enMiles(sesion.contexto))),
+      h('span', { clase: 'col-start-3 row-start-1 text-right text-sm whitespace-nowrap tabular-nums text-tinta-2 @3xl:col-start-auto @3xl:row-start-auto' },
+        sesion.coste == null ? '' : enDolares(sesion.coste)));
 
-    const reanudar = h('button', { clase: 'secundario', type: 'button' }, 'Reanudar');
+    const reanudar = h('button', { clase: BOTON, type: 'button' }, icono(REPRODUCIR, 13), 'Reanudar');
     reanudar.addEventListener('click', () =>
       lanzar(reanudar, '/api/sesion', { reanudar: sesion.id }, 'Sesión reanudada en una terminal.'));
 
     return h('li', {
-      clase: estado.sesion === sesion.id ? 'elegida' : null,
+      clase: 'group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border border-transparent pr-2.5 transition-colors hover:bg-niebla/6 data-[sobre=true]:bg-niebla/6 data-[elegida=true]:border-oro/45 data-[elegida=true]:bg-oro/8',
       'data-id': sesion.id,
+      'data-elegida': estado.sesion === sesion.id ? 'true' : 'false',
       on: {
         pointerenter: () => escena && escena.resaltar(sesion.id),
         pointerleave: () => escena && escena.resaltar(null),
@@ -251,23 +397,28 @@ function pintarSesiones() {
     }, elegir, reanudar);
   };
 
-  const cuenta = estado.busqueda ? `${filtradas.length} de ${d.sesiones.length}` : String(d.sesiones.length);
   let contenido;
-  if (!d.sesiones.length) contenido = h('p', { clase: 'vacio' }, 'Aún no hay sesiones de Claude Code en esta carpeta. La primera la abre el botón «Nueva sesión».');
-  else if (!filtradas.length) contenido = h('p', { clase: 'vacio' }, `Ninguna sesión contiene «${buscar.value.trim()}».`);
-  else contenido = h('ul', { clase: 'lista-sesiones' }, filtradas.map(fila));
+  if (!d.sesiones.length) contenido = h('p', { clase: `${VACIO} p-3` }, 'Aún no hay sesiones de Claude Code en esta carpeta. La primera la abre el botón «Nueva sesión».');
+  else if (!filtradas.length) contenido = h('p', { clase: `${VACIO} p-3` }, `Ninguna sesión contiene «${buscar.value.trim()}».`);
+  else contenido = h('ul', { clase: 'grid gap-0.5' }, filtradas.map(fila));
 
-  const previo = panelSesiones.querySelector('.desplaza');
+  const orden = h('div', { clase: 'ml-auto inline-flex rounded-lg border border-niebla/15 bg-niebla/5 p-0.5 text-xs', role: 'group', 'aria-label': 'Orden de la lista' },
+    ORDENES.map(([id, nombre]) => h('button', {
+      clase: 'rounded-md px-2.5 py-1 font-medium text-tinta-3 transition-colors hover:text-tinta aria-pressed:bg-niebla/18 aria-pressed:text-tinta',
+      type: 'button', 'aria-pressed': estado.orden === id ? 'true' : 'false',
+      on: { click: () => { estado.orden = id; pintarSesiones(); } },
+    }, nombre)));
+
+  const previo = panelSesiones.querySelector('[data-desplaza]');
   const altura = previo ? previo.scrollTop : 0;
   panelSesiones.replaceChildren(
-    h('header', {},
-      h('h2', {}, 'Sesiones'),
-      d.sesiones.length > 0 && h('span', { clase: 'cuenta' }, cuenta),
-      d.sesiones.length > 0 && h('p', { clase: 'claves' },
-        h('span', { clase: 'punto ligera' }), 'ligera',
-        h('span', { clase: 'punto pesada' }), `pasa de ${enMiles(estado.aviso)}`)),
-    h('div', { clase: 'desplaza' }, contenido));
-  panelSesiones.querySelector('.desplaza').scrollTop = altura;
+    h('header', { clase: 'flex flex-none flex-wrap items-center gap-2.5 border-b border-niebla/15 px-5 py-3' },
+      h('h2', { clase: 'font-bold' }, 'Sesiones'),
+      d.sesiones.length > 0 && h('span', { clase: 'rounded-full bg-niebla/12 px-2 text-xs font-semibold tabular-nums text-tinta-2' },
+        estado.busqueda ? `${filtradas.length} de ${d.sesiones.length}` : d.sesiones.length),
+      d.sesiones.length > 1 && orden),
+    h('div', { clase: `${DESPLAZA} px-2.5 pt-1.5 pb-3`, 'data-desplaza': true }, contenido));
+  panelSesiones.querySelector('[data-desplaza]').scrollTop = altura;
 
   if (escena) escena.filtrar(estado.busqueda ? new Set(filtradas.map((sesion) => sesion.id)) : null);
 }
@@ -276,7 +427,7 @@ function elegirSesion(id, desdeLaEscena = false) {
   estado.sesion = id;
   for (const fila of panelSesiones.querySelectorAll('li[data-id]')) {
     const elegida = fila.dataset.id === id;
-    fila.classList.toggle('elegida', elegida);
+    fila.dataset.elegida = elegida ? 'true' : 'false';
     fila.querySelector('.fila').setAttribute('aria-pressed', elegida ? 'true' : 'false');
     if (elegida && desdeLaEscena) fila.scrollIntoView({ block: 'nearest', behavior: reducido ? 'auto' : 'smooth' });
   }
@@ -286,89 +437,153 @@ function elegirSesion(id, desdeLaEscena = false) {
 if (escena) {
   escena.alElegir = (id) => elegirSesion(id, true);
   escena.alSobrevolar = (id) => {
-    for (const fila of panelSesiones.querySelectorAll('li[data-id]')) fila.classList.toggle('sobre', fila.dataset.id === id);
+    for (const fila of panelSesiones.querySelectorAll('li[data-id]')) fila.dataset.sobre = fila.dataset.id === id ? 'true' : 'false';
   };
 }
 
 // ---------- Columna derecha: tareas, bitácora y ficha ----------
 
+const numero = (n) => h('span', { clase: 'mt-0.5 grid size-5 place-items-center rounded-full bg-oro/15 text-[0.7rem] font-bold text-oro ring-1 ring-oro/40' }, n);
+
 function vistaTareas(d) {
   const abiertas = d.tareas.filter((tarea) => !tarea.hecha);
   const hechas = d.tareas.length - abiertas.length;
-  const deArranque = new Set(abiertas.slice(0, 5).map((tarea) => tarea.linea));
+  const turno = new Map(abiertas.slice(0, 5).map((tarea, i) => [tarea.linea, i + 1]));
   const visibles = d.tareas.filter((tarea) => coincide(`${tarea.texto} ${tarea.ambito}`));
-  const bloques = [];
 
-  if (!d.tareas.length) return h('p', { clase: 'vacio' }, 'No hay tareas. Se apuntan en Tareas.md, una línea por tarea.');
-  if (!visibles.length) return h('p', { clase: 'vacio' }, `Ninguna tarea contiene «${buscar.value.trim()}».`);
+  if (!d.tareas.length) return h('p', { clase: VACIO }, 'No hay tareas. Se apuntan en Tareas.md, una línea por tarea.');
+  if (!visibles.length) return h('p', { clase: VACIO }, `Ninguna tarea contiene «${buscar.value.trim()}».`);
+
+  const bloques = [];
   if (!estado.busqueda && abiertas.length) {
-    bloques.push(h('p', { clase: 'leyenda-tareas' }, h('span', { clase: 'marca-arranque' }),
-      abiertas.length > 5 ? 'Las cinco primeras entran en el resumen de arranque.' : 'Todas entran en el resumen de arranque.'));
+    bloques.push(h('p', { clase: 'mb-4 flex items-center gap-2 px-2 text-xs text-tinta-3' }, numero(1),
+      abiertas.length > 5 ? 'Las numeradas entran en el resumen de arranque, en ese orden.' : 'Todas entran en el resumen de arranque, en este orden.'));
   }
 
-  let ambito = null;
-  let grupo = null;
+  const grupos = new Map();
   for (const tarea of visibles) {
-    if (tarea.ambito !== ambito || !grupo) {
-      ambito = tarea.ambito;
-      grupo = h('ul', { clase: 'tareas' });
-      if (ambito) bloques.push(h('h3', {}, ambito));
-      bloques.push(grupo);
-    }
-    const texto = tarea.texto.replace(/(^|\s)#auto\b/, '').trim();
-    const corte = texto.indexOf(' → ');
-    const casilla = h('input', { type: 'checkbox', checked: tarea.hecha, 'data-linea': tarea.linea });
-    casilla.addEventListener('change', () => marcar(tarea, casilla));
-    const clases = ['tarea', tarea.hecha && 'hecha', deArranque.has(tarea.linea) && 'de-arranque'].filter(Boolean).join(' ');
-    grupo.append(h('li', { clase: clases },
-      h('label', {}, casilla, h('span', { clase: 'cuerpo' },
-        h('span', { clase: 'que' }, enLinea(corte < 0 ? texto : texto.slice(0, corte)),
-          tarea.auto && h('span', { clase: 'etiqueta', title: 'La puede tomar el agente autónomo' }, 'auto')),
-        corte >= 0 && h('span', { clase: 'donde' }, enLinea(texto.slice(corte + 3)))))));
+    if (!grupos.has(tarea.ambito)) grupos.set(tarea.ambito, []);
+    grupos.get(tarea.ambito).push(tarea);
+  }
+  for (const [ambito, tareas] of grupos) {
+    bloques.push(h('section', { clase: 'mt-5 first:mt-0' },
+      ambito && h('h3', { clase: 'mb-1 flex items-center gap-2 px-2 text-xs font-semibold text-tinta-3' },
+        ambito, h('span', { clase: 'rounded-full bg-niebla/12 px-1.5 text-[0.7rem] tabular-nums' }, tareas.length)),
+      h('ul', { clase: 'grid gap-0.5' }, tareas.map((tarea) => {
+        const texto = tarea.texto.replace(/(^|\s)#auto\b/, '').trim();
+        const corte = texto.indexOf(' → ');
+        const casilla = h('input', { clase: 'casilla', type: 'checkbox', checked: tarea.hecha, 'data-linea': tarea.linea });
+        casilla.addEventListener('change', () => marcar(tarea, casilla));
+        return h('li', { clase: 'tarea' },
+          h('label', { clase: 'grid cursor-pointer grid-cols-[1.25rem_1.15rem_minmax(0,1fr)] items-start gap-2.5 rounded-lg px-2 py-2 transition-colors hover:bg-niebla/6' },
+            turno.has(tarea.linea) ? numero(turno.get(tarea.linea)) : h('span'),
+            casilla,
+            h('span', { clase: 'min-w-0' },
+              h('span', { clase: tarea.hecha ? 'block text-[0.95rem] leading-snug text-tinta-3 line-through' : 'block text-[0.95rem] leading-snug' },
+                enLinea(corte < 0 ? texto : texto.slice(0, corte)),
+                tarea.auto && h('span', { clase: 'ml-2 inline-block rounded-full border border-verde px-1.5 text-[0.7rem] whitespace-nowrap text-verde', title: 'La puede tomar el agente autónomo' }, 'auto')),
+              corte >= 0 && h('span', { clase: 'mt-1 flex items-start gap-1.5 text-xs text-tinta-3' },
+                icono(CARPETA, 13, 'mt-0.5'), h('span', { clase: 'min-w-0 wrap-anywhere' }, enLinea(texto.slice(corte + 3)))))));
+      }))));
   }
 
   if (hechas > 0) {
-    bloques.push(h('button', { clase: 'secundario archivar', type: 'button', on: { click: archivarHechas } },
-      hechas === 1 ? 'Archivar la tarea hecha' : `Archivar las ${hechas} tareas hechas`));
+    bloques.push(h('button', { clase: `${BOTON} archivar mt-5 ml-2`, type: 'button', on: { click: archivarHechas } },
+      icono(HECHO, 14), hechas === 1 ? 'Archivar la tarea hecha' : `Archivar las ${hechas} tareas hechas`));
   }
   return bloques;
 }
 
+// Las entradas de la bitácora son listas «Campo: texto»; cada campo conocido lleva su icono.
+const CAMPOS = {
+  hecho: { trazos: HECHO, clase: 'text-verde' },
+  comprobado: { trazos: HECHO, clase: 'text-verde' },
+  pendiente: { trazos: RELOJ, clase: 'text-oro' },
+  'seguir por': { trazos: FLECHA, clase: 'text-enlace' },
+  'rama y commit': { trazos: RAMA, clase: 'text-tinta-3' },
+  motivo: { trazos: BRUJULA, clase: 'text-violeta' },
+};
+
+function campoDeBitacora(texto) {
+  const partes = texto.match(/^([^:`*]{2,40}):\s+([\s\S]*)$/);
+  if (!partes) return h('div', { clase: 'pl-7 text-sm text-tinta-2' }, enLinea(texto));
+  // «Comprobado con datos reales» cuenta como «Comprobado».
+  const nombre = plano(partes[1]);
+  const clave = Object.keys(CAMPOS).find((campo) => nombre === campo || nombre.startsWith(`${campo} `));
+  const conocido = clave ? CAMPOS[clave] : null;
+  const tono = conocido ? conocido.clase : 'text-tinta-3';
+  return h('div', { clase: 'grid grid-cols-[1.1rem_minmax(0,1fr)] gap-x-2.5' },
+    icono(conocido ? conocido.trazos : PUNTO, 15, `mt-0.5 ${tono}`),
+    h('div', { clase: 'min-w-0' },
+      h('dt', { clase: `text-xs font-semibold ${tono}` }, partes[1]),
+      h('dd', { clase: 'text-sm text-tinta-2' }, enLinea(partes[2]))));
+}
+
 function vistaBitacora(d) {
-  if (!d.bitacora.length) return h('p', { clase: 'vacio' }, 'Todavía no hay entradas. Escribe /bitacora al cerrar una sesión y aparecerá aquí.');
-  return h('ol', { clase: 'bitacora' }, d.bitacora.map((entrada) =>
-    h('li', {}, h('h3', {}, entrada.titulo), markdown(entrada.cuerpo))));
+  if (!d.bitacora.length) return h('p', { clase: VACIO }, 'Todavía no hay entradas. Escribe /bitacora al cerrar una sesión y aparecerá aquí.');
+  return h('ol', { clase: 'relative ml-1.5 border-l border-niebla/25' }, d.bitacora.map((entrada, i) => {
+    const [fecha, ...resto] = entrada.titulo.split(' · ');
+    const elementos = elementosDeLista(entrada.cuerpo);
+    return h('li', { clase: 'relative pb-7 pl-5 last:pb-0' },
+      h('span', {
+        clase: i === 0
+          ? 'absolute top-1.5 -left-[0.33rem] size-2.5 rounded-full bg-oro shadow-[0_0_10px_rgba(242,193,78,0.85)]'
+          : 'absolute top-1.5 -left-[0.33rem] size-2.5 rounded-full bg-tinta-3',
+      }),
+      resto.length > 0 && h('p', { clase: 'text-xs tabular-nums text-tinta-3' }, fecha),
+      h('h3', { clase: 'leading-snug font-semibold' }, resto.length ? resto.join(' · ') : entrada.titulo),
+      elementos ? h('dl', { clase: 'mt-3 grid gap-3' }, elementos.map(campoDeBitacora)) : h('div', { clase: 'mt-2' }, markdown(entrada.cuerpo)));
+  }));
 }
 
 function vistaFicha(d) {
-  return [
-    d.actualizada && h('p', { clase: 'leyenda-tareas' }, `Actualizada el ${d.actualizada}`),
-    markdown(d.ficha, { sinTitulo: true }),
-  ];
+  const cuerpo = markdown(d.ficha, { sinTitulo: true });
+  for (const bloque of [...cuerpo.querySelectorAll('pre')]) {
+    const copiar = h('button', {
+      clase: 'absolute top-2 right-2 inline-flex items-center gap-1 rounded-md border border-niebla/25 bg-panel/90 px-2 py-0.5 text-xs text-tinta-2 opacity-0 transition group-hover:opacity-100 hover:border-oro hover:text-oro focus-visible:opacity-100',
+      type: 'button',
+    }, icono(COPIAR, 12), 'Copiar');
+    copiar.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(bloque.textContent);
+        avisar('Copiado al portapapeles.');
+      } catch {
+        avisar('El navegador no ha dejado copiar.', true);
+      }
+    });
+    const marco = h('div', { clase: 'group relative' });
+    bloque.replaceWith(marco);
+    marco.append(bloque, copiar);
+  }
+  return [d.actualizada && h('p', { clase: 'mb-4 text-xs text-tinta-3' }, `Actualizada el ${d.actualizada}`), cuerpo];
 }
+
+const PESTANAS = [['tareas', 'Tareas', HECHO], ['bitacora', 'Bitácora', LIBRO], ['ficha', 'Ficha', DOCUMENTO]];
 
 function pintarLateral(conservar = false) {
   const d = estado.detalle;
   if (!d.tiene_ficha) {
-    lateral.replaceChildren(h('div', { clase: 'desplaza' },
-      h('h2', { clase: 'titulo-vacio' }, 'Sin ficha todavía'),
-      h('p', { clase: 'vacio' }, 'Esta carpeta no tiene notas en la bóveda. Con su ficha aparecerán aquí sus tareas y su bitácora, y las sesiones nuevas arrancarán con un resumen.')));
+    lateral.replaceChildren(h('div', { clase: `${DESPLAZA} p-5`, 'data-desplaza': true },
+      h('h2', { clase: 'mb-2 font-titulo text-2xl' }, 'Sin ficha todavía'),
+      h('p', { clase: VACIO }, 'Esta carpeta no tiene notas en la bóveda. Con su ficha aparecerán aquí sus tareas y su bitácora, y las sesiones nuevas arrancarán con un resumen.')));
     return;
   }
-  const previo = lateral.querySelector('.desplaza');
+  const previo = lateral.querySelector('[data-desplaza]');
   const altura = conservar && previo ? previo.scrollTop : 0;
   const abiertas = d.tareas.filter((tarea) => !tarea.hecha).length;
-  const pestana = (id, nombre, cuenta) => h('button', {
-    type: 'button', role: 'tab', 'aria-selected': estado.pestana === id ? 'true' : 'false',
-    on: { click: () => cambiarPestana(id) },
-  }, nombre, cuenta != null && h('span', { clase: 'insignia' }, cuenta));
   const vista = { tareas: vistaTareas, bitacora: vistaBitacora, ficha: vistaFicha }[estado.pestana](d);
 
   lateral.replaceChildren(
-    h('div', { clase: 'pestanas', role: 'tablist' },
-      pestana('tareas', 'Tareas', abiertas), pestana('bitacora', 'Bitácora'), pestana('ficha', 'Ficha')),
-    h('div', { clase: `desplaza vista-${estado.pestana}`, role: 'tabpanel' }, vista));
-  lateral.querySelector('.desplaza').scrollTop = altura;
+    h('div', { clase: 'flex flex-none gap-1 border-b border-niebla/15 px-3 pt-2', role: 'tablist' },
+      PESTANAS.map(([id, nombre, trazos]) => h('button', {
+        clase: '-mb-px flex items-center gap-2 border-b-2 border-transparent px-3 pt-2 pb-2.5 font-semibold text-tinta-3 transition-colors hover:text-tinta aria-selected:border-oro aria-selected:text-tinta',
+        type: 'button', role: 'tab', 'aria-selected': estado.pestana === id ? 'true' : 'false',
+        on: { click: () => cambiarPestana(id) },
+      },
+        icono(trazos, 15), nombre,
+        id === 'tareas' && h('span', { clase: 'rounded-full bg-niebla/15 px-1.5 text-xs tabular-nums text-tinta-2' }, abiertas)))),
+    h('div', { clase: `${DESPLAZA} px-4 pt-4 pb-5`, role: 'tabpanel', 'data-desplaza': true }, vista));
+  lateral.querySelector('[data-desplaza]').scrollTop = altura;
 }
 
 function cambiarPestana(id) {
@@ -381,14 +596,13 @@ function cambiarPestana(id) {
 
 function pintarMensaje(titulo, ...parrafos) {
   barraProyectos.replaceChildren();
-  principal.replaceChildren(h('div', { clase: 'mensaje' }, h('h1', {}, titulo), parrafos.map((parrafo) => h('p', {}, parrafo))));
+  principal.replaceChildren(h('div', { clase: 'm-auto max-w-xl rounded-2xl border border-niebla/15 bg-panel/75 px-9 py-8 backdrop-blur-xl' },
+    h('h1', { clase: 'mb-3 font-titulo text-4xl leading-tight' }, titulo),
+    parrafos.map((parrafo) => h('p', { clase: 'mt-2 text-tinta-2' }, parrafo))));
 }
 
 function pintarTodo() {
-  if (!cabina.isConnected) {
-    principal.replaceChildren(cabina);
-    if (!reducido) cabina.classList.add('entrando');
-  }
+  if (!cabina.isConnected) principal.replaceChildren(cabina);
   pintarBarra();
   pintarIdentidad();
   pintarLeyenda();
@@ -403,7 +617,7 @@ function pintarTodo() {
 // ---------- Acciones ----------
 
 async function cargar() {
-  botonActualizar.classList.add('girando');
+  botonActualizar.firstElementChild.classList.add('animate-spin');
   try {
     const datos = await api('/api/proyectos');
     estado.proyectos = datos.proyectos;
@@ -420,7 +634,7 @@ async function cargar() {
     if (!estado.detalle.sesiones.some((sesion) => sesion.id === estado.sesion)) estado.sesion = null;
     pintarTodo();
   } finally {
-    botonActualizar.classList.remove('girando');
+    botonActualizar.firstElementChild.classList.remove('animate-spin');
   }
 }
 
@@ -431,7 +645,7 @@ async function elegir(nombre) {
   guardado('gestor-proyecto', nombre);
   try {
     await cargar();
-    for (const zona of cabina.querySelectorAll('.desplaza')) zona.scrollTop = 0;
+    for (const zona of cabina.querySelectorAll('[data-desplaza]')) zona.scrollTop = 0;
     window.scrollTo(0, 0);
   } catch (error) {
     fallo(error);
@@ -453,6 +667,7 @@ async function lanzar(boton, ruta, extra, hecho) {
 async function repintarTareas(tareas, lineaConFoco) {
   estado.detalle.tareas = tareas;
   pintarLateral(true);
+  pintarIdentidad();
   if (lineaConFoco != null) {
     const casilla = lateral.querySelector(`input[data-linea="${lineaConFoco}"]`);
     if (casilla) casilla.focus();

@@ -152,11 +152,23 @@ class Seguridad(ConServidor):
         self.assertNotIn(TOKEN, pagina)
 
     def test_la_biblioteca_3d_se_sirve_desde_el_propio_gestor(self):
-        for ruta in ("/vendor/three.module.js", "/vendor/three.core.js", "/escena.js", "/md.js"):
+        for ruta in (
+            "/vendor/three.module.js",
+            "/vendor/three.core.js",
+            "/vendor/addons/postprocessing/EffectComposer.js",
+            "/escena.js",
+            "/md.js",
+        ):
             estado, contenido = self.pedir("GET", ruta, token=None)
             self.assertEqual(estado, 200, ruta)
             self.assertTrue(self.tipo.startswith("text/javascript"), ruta)
             self.assertTrue(contenido, ruta)
+
+    def test_la_hoja_de_estilos_compilada_se_sirve_como_css(self):
+        estado, contenido = self.pedir("GET", "/estilo.css", token=None)
+        self.assertEqual(estado, 200)
+        self.assertTrue(self.tipo.startswith("text/css"))
+        self.assertIn("--color-oro", contenido)
 
     def test_la_pagina_no_carga_nada_de_fuera(self):
         _, pagina = self.pedir("GET", "/", token=None)
