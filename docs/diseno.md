@@ -204,3 +204,47 @@ No se modifica nada dentro del repo de Proyecto.
     importación de `three` cambiada a la ruta local).
   - *Rendimiento.* Si el equipo no llega a unos 30 cuadros por segundo, la escena baja sola de
     resolución (hasta la mitad). Pensado para la gráfica integrada del portátil.
+- **2026-11-12 · Fase 3, servicios.**
+  - *Configuración.* Clave nueva `servicios` en `~/.config/gestor/config.json`: nombre del
+    proyecto → lista de servicios. Si algo está mal escrito, `gestor` no arranca y dice qué.
+
+    ```json
+    {"servicios": {"Proyecto": [
+      {"id": "infra", "tipo": "compose", "nombre": "Infraestructura"},
+      {"id": "backend", "tipo": "proceso", "nombre": "Backend", "directorio": "backend",
+       "puerto": 8080, "orden": ["sh", "-c", "./mvnw … clean install … && exec ./mvnw … spring-boot:run …"]},
+      {"id": "frontend", "tipo": "proceso", "nombre": "Frontend", "directorio": "frontend",
+       "puerto": 4200, "orden": ["npm", "start"]}
+    ]}}
+    ```
+
+    `id` (minúsculas, cifras y guiones) y `tipo` son obligatorios; `directorio` es relativo a
+    la raíz del proyecto. Un `proceso` lleva además `orden` (lista: ejecutable y argumentos,
+    sin intérprete de órdenes salvo que se pida `sh -c`), y admite `entorno` y `puerto`.
+  - *compose.* `docker compose up -d`, `stop` y `ps --all --format json` en la carpeta del
+    servicio. Está «en marcha» si hay contenedores arriba y ninguno caído; los que terminaron
+    bien su trabajo (crear los buckets) no cuentan como caídos. «Arrancando» mientras alguno
+    no está sano; «incompleto» si uno ha caído con los demás arriba.
+  - *proceso.* `systemd-run --user --unit=gestor-<proyecto>-<id>.service` con el directorio,
+    el `PATH` con el que se arrancó `gestor` y el `entorno` del servicio. El estado une
+    `systemctl --user is-active` con el puerto (por IPv4 y por IPv6: `ng serve` solo escucha
+    en `::1`): activa sin responder es «arrancando»; inactiva con el puerto ocupado es
+    «puerto ocupado» por algo que no lanzó el panel, y no se arranca encima. Parar es
+    `systemctl --user stop --no-block`, que acaba con todo el grupo de procesos: no queda la
+    JVM viva al matar `mvnw`. Una unidad que falló se limpia (`reset-failed`) al volver a
+    arrancar o al parar. La unidad lleva `SuccessExitStatus=143` para que una JVM a la que se
+    pide parar no cuente como fallo.
+  - *Registro.* `journalctl --user --unit=…` (200 líneas) o `docker compose logs` (60 por
+    contenedor), sin códigos de color y con un tope de 60.000 caracteres.
+  - *API.* `GET /api/servicios?nombre=`, `POST /api/servicio` con `proyecto`, `servicio` y
+    `accion` (`arrancar` o `parar`) y `GET /api/registro?nombre=&servicio=`. El servicio se
+    busca en la configuración; lo demás que mande el navegador se ignora. Una orden que tarda
+    más de 20 s (bajar imágenes) sigue sola en segundo plano y el panel lo dice.
+  - *Panel.* Bloque «Servicios» en la columna izquierda, solo en los proyectos que tienen
+    servicios definidos: luz de estado, contenedores, enlace a `localhost:<puerto>` cuando
+    responde, «Arrancar», «Parar» y «Registro» (se abre en una ventana y se actualiza solo).
+    El estado se vuelve a preguntar cada 6 s, cada 2,5 s si algo está cambiando, y solo con
+    la pestaña a la vista.
+  - *Proyecto.* Las órdenes son las de `.claude/skills/run-proyecto/SKILL.md`. El backend
+    compila siempre antes de arrancar (`clean install`), como pide esa skill; tarda alrededor
+    de un minuto.

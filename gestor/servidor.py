@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from gestor import boveda, config, lanzador, sesiones
+from gestor import boveda, config, lanzador, servicios, sesiones
 
 WEB = Path(__file__).parent / "web"
 TIPOS = {
@@ -59,11 +59,12 @@ class Fallo(Exception):
 class Panel:
     """Lo que el panel sabe hacer, sin HTTP. No guarda estado: lo lee cada vez."""
 
-    def __init__(self, configuracion, lanzar=lanzador.lanzar, hoy=None, claude="claude"):
+    def __init__(self, configuracion, lanzar=lanzador.lanzar, hoy=None, claude="claude", operador=None):
         self.configuracion = configuracion
         self.lanzar = lanzar
         self.hoy = hoy or (lambda: date.today().isoformat())
         self.claude = claude
+        self.operador = operador or servicios.Operador()
 
     def _buscar(self, nombre):
         for proyecto in config.descubrir(self.configuracion):
@@ -77,6 +78,9 @@ class Panel:
     def _tareas(self, proyecto):
         return boveda.leer_tareas(boveda.leer(proyecto.notas / "Tareas.md")) if proyecto.notas else []
 
+    def _definidos(self, proyecto):
+        return self.configuracion.servicios.get(proyecto.nombre, [])
+
     def _basico(self, proyecto):
         return {
             "nombre": proyecto.nombre,
@@ -85,6 +89,7 @@ class Panel:
             "ruta": str(proyecto.ruta),
             "existe": proyecto.existe,
             "tiene_ficha": proyecto.notas is not None,
+            "servicios": len(self._definidos(proyecto)),
         }
 
     def proyectos(self):
@@ -182,6 +187,41 @@ class Panel:
             raise Fallo(409, f"«{nombre}» ya tiene ficha en la bóveda.")
         return self._abrir(proyecto, lanzador.orden_de_ficha(proyecto, self.configuracion, claude=self.claude))
 
+    def _estados(self, proyecto):
+        return [self.operador.estado(proyecto, servicio) for servicio in self._definidos(proyecto)]
+
+    def _servicio(self, proyecto, identificador):
+        for servicio in self._definidos(proyecto):
+            if servicio.id == identificador:
+                return servicio
+        raise Fallo(404, f"«{proyecto.nombre}» no tiene ese servicio en la configuración del gestor.")
+
+    def servicios(self, nombre):
+        return {"servicios": self._estados(self._buscar(nombre))}
+
+    def actuar(self, nombre, identificador, accion):
+        """Arranca o para un servicio. La orden sale de la configuración, no de la petición."""
+        proyecto = self._buscar(nombre)
+        servicio = self._servicio(proyecto, identificador)
+        acciones = {"arrancar": self.operador.arrancar, "parar": self.operador.parar}
+        if accion not in acciones:
+            raise Fallo(400, "La acción debe ser «arrancar» o «parar».")
+        if not proyecto.existe:
+            raise Fallo(409, f"La carpeta {proyecto.ruta} no existe. Corrige «ruta» en la ficha.")
+        try:
+            resultado = acciones[accion](proyecto, servicio)
+        except servicios.Fallo as fallo:
+            raise Fallo(500, f"No se pudo {accion} «{servicio.nombre}»: {fallo}") from fallo
+        return {**resultado, "servicios": self._estados(proyecto)}
+
+    def registro(self, nombre, identificador):
+        proyecto = self._buscar(nombre)
+        servicio = self._servicio(proyecto, identificador)
+        try:
+            return {"registro": self.operador.registro(proyecto, servicio)}
+        except servicios.Fallo as fallo:
+            raise Fallo(500, f"No se pudo leer el registro de «{servicio.nombre}»: {fallo}") from fallo
+
 
 def _campo(datos, clave, tipo):
     valor = datos.get(clave)
@@ -229,8 +269,13 @@ class Manejador(BaseHTTPRequestHandler):
         if metodo == "GET":
             if partes.path == "/api/proyectos":
                 return panel.proyectos()
+            consulta = {clave: valores[0] for clave, valores in parse_qs(partes.query).items()}
             if partes.path == "/api/proyecto":
-                return panel.proyecto(_campo({"nombre": parse_qs(partes.query).get("nombre", [""])[0]}, "nombre", str))
+                return panel.proyecto(_campo(consulta, "nombre", str))
+            if partes.path == "/api/servicios":
+                return panel.servicios(_campo(consulta, "nombre", str))
+            if partes.path == "/api/registro":
+                return panel.registro(_campo(consulta, "nombre", str), _campo(consulta, "servicio", str))
             raise Fallo(404, "No existe.")
 
         datos = self._cuerpo()
@@ -246,6 +291,8 @@ class Manejador(BaseHTTPRequestHandler):
             return panel.abrir_sesion(proyecto, reanudar)
         if partes.path == "/api/ficha":
             return panel.crear_ficha(proyecto)
+        if partes.path == "/api/servicio":
+            return panel.actuar(proyecto, _campo(datos, "servicio", str), _campo(datos, "accion", str))
         raise Fallo(404, "No existe.")
 
     def _cuerpo(self):

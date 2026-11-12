@@ -50,6 +50,31 @@ class Cargar(CarpetaTemporal):
         with self.assertRaisesRegex(config.ConfiguracionInvalida, "bobeda"):
             config.cargar(ruta)
 
+    def test_sin_servicios_definidos_ningun_proyecto_los_tiene(self):
+        self.assertEqual(config.cargar(self.raiz / "no-existe.json").servicios, {})
+
+    def test_los_servicios_se_definen_por_proyecto(self):
+        ruta = self.raiz / "config.json"
+        definicion = {
+            "Demo": [
+                {"id": "infra", "tipo": "compose"},
+                {"id": "api", "tipo": "proceso", "orden": ["npm", "start"], "puerto": 4200},
+            ]
+        }
+        ruta.write_text(json.dumps({"servicios": definicion}), encoding="utf-8")
+        infra, api = config.cargar(ruta).servicios["Demo"]
+        self.assertEqual((infra.id, infra.tipo), ("infra", "compose"))
+        self.assertEqual((api.id, list(api.orden), api.puerto), ("api", ["npm", "start"], 4200))
+
+    def test_un_servicio_mal_definido_es_un_error_que_nombra_el_fichero_y_el_proyecto(self):
+        ruta = self.raiz / "config.json"
+        ruta.write_text(json.dumps({"servicios": {"Demo": [{"id": "api", "tipo": "proceso"}]}}), encoding="utf-8")
+        with self.assertRaises(config.ConfiguracionInvalida) as error:
+            config.cargar(ruta)
+        self.assertIn(str(ruta), str(error.exception))
+        self.assertIn("Demo", str(error.exception))
+        self.assertIn("orden", str(error.exception))
+
 
 class Descubrir(CarpetaTemporal):
     def test_un_proyecto_con_ficha_trae_su_ruta_y_su_carpeta_de_la_boveda(self):

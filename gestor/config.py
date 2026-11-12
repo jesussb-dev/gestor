@@ -4,6 +4,7 @@ import json
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 
+from gestor import servicios
 from gestor.boveda import TOPE_RESUMEN, leer, leer_cabecera
 
 RUTA = Path.home() / ".config" / "gestor" / "config.json"
@@ -24,6 +25,8 @@ class Configuracion:
     terminal: list = field(default_factory=lambda: ["konsole", "--separate", "--workdir", "{dir}", "-e"])
     aviso_contexto: int = 150_000
     tope_resumen: int = TOPE_RESUMEN
+    # Qué se puede arrancar en cada proyecto: nombre → lista de `servicios.Servicio`.
+    servicios: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -65,6 +68,11 @@ def cargar(ruta=RUTA):
         terminal = datos["terminal"]
         if not (isinstance(terminal, list) and terminal and all(isinstance(parte, str) for parte in terminal)):
             raise ConfiguracionInvalida(f"{ruta}: «terminal» debe ser una lista de textos")
+    if "servicios" in datos:
+        try:
+            datos["servicios"] = servicios.definir(datos["servicios"])
+        except servicios.DefinicionInvalida as error:
+            raise ConfiguracionInvalida(f"{ruta}: {error}") from error
     return Configuracion(**datos)
 
 

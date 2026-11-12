@@ -8,6 +8,7 @@ import { crearEscena, colorDeProyecto } from './escena.js';
 const estado = {
   llave: null, proyectos: [], aviso: 150000, elegido: null, detalle: null,
   pestana: 'tareas', busqueda: '', sesion: null, orden: 'recientes',
+  servicios: null, ocupados: new Set(), registro: null,
 };
 
 const barraProyectos = document.getElementById('proyectos');
@@ -31,6 +32,8 @@ const CARPETA = ['M3 7a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2
 const COPIAR = ['M10 9h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z', 'M5 15H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v1'];
 const FLECHA = ['M5 12h14', 'M13 6l6 6-6 6'];
 const PUNTO = ['M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z'];
+const PARAR = ['M7 7h10v10H7z'];
+const SERVIDOR = ['M5 4h14a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z', 'M5 13h14a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z', 'M8 7.500h.01', 'M8 16.500h.01'];
 
 // ---------- Clases que se repiten ----------
 
@@ -51,6 +54,26 @@ const visor = h('div', {
   role: 'img', 'aria-label': 'Las sesiones del proyecto, en órbita según el contexto que arrastran',
 }, capa, leyenda, h('p', { clase: 'pointer-events-none absolute top-1 right-2 text-xs text-tinta-3' }, 'Arrastra para girar'));
 const identidad = h('section', { clase: `${PANEL} animate-entrar`, 'aria-label': 'Proyecto' });
+const bloqueServicios = h('section', { clase: 'mt-5', 'aria-label': 'Servicios' });
+
+// El registro de un servicio se lee en una ventana aparte, que se crea una sola vez.
+const tituloRegistro = h('h2', { id: 'titulo-registro', clase: 'font-titulo text-2xl leading-tight' });
+const pieRegistro = h('p', { clase: 'mt-0.5 text-xs text-tinta-3' });
+const textoRegistro = h('pre', {
+  clase: 'h-[min(36rem,68vh)] overflow-auto px-5 py-4 font-mono text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere text-tinta-2',
+  tabindex: '0',
+});
+const dialogo = h('dialog', {
+  clase: 'm-auto w-[min(68rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-niebla/20 bg-panel/95 p-0 text-tinta shadow-2xl backdrop:bg-abismo/75 backdrop:backdrop-blur-sm',
+  'aria-labelledby': 'titulo-registro',
+},
+  h('div', { clase: 'flex items-start justify-between gap-4 border-b border-niebla/15 px-5 py-3.5' },
+    h('div', { clase: 'min-w-0' }, tituloRegistro, pieRegistro),
+    h('button', { clase: BOTON, type: 'button', on: { click: () => dialogo.close() } }, 'Cerrar')),
+  textoRegistro);
+dialogo.addEventListener('close', () => { estado.registro = null; });
+dialogo.addEventListener('click', (suceso) => { if (suceso.target === dialogo) dialogo.close(); });
+document.body.append(dialogo);
 const panelSesiones = h('section', { clase: `${PANEL} @container animate-entrar [animation-delay:0.15s]`, 'aria-label': 'Sesiones' });
 const lateral = h('section', { clase: `${PANEL} animate-entrar [animation-delay:0.28s] md:col-span-2 cabina:col-span-1`, 'aria-label': 'Notas del proyecto' });
 const cabina = h('div', {
@@ -322,6 +345,7 @@ function pintarIdentidad() {
         clase: 'mt-2.5 inline-flex items-center gap-1 text-left text-xs text-enlace underline decoration-enlace/40 underline-offset-4 hover:decoration-enlace',
         type: 'button', on: { click: () => cambiarPestana(siguiente.pestana) },
       }, siguiente.pie, icono(FLECHA, 12))),
+    d.servicios > 0 && bloqueServicios,
     bloqueUltima,
     indicadores(d),
     d.notas && h('a', {
@@ -439,6 +463,173 @@ if (escena) {
   escena.alSobrevolar = (id) => {
     for (const fila of panelSesiones.querySelectorAll('li[data-id]')) fila.dataset.sobre = fila.dataset.id === id ? 'true' : 'false';
   };
+}
+
+// ---------- Servicios del proyecto ----------
+// Qué se puede arrancar lo dice la configuración del gestor; de aquí solo salen el
+// identificador del servicio y la acción.
+
+const BRILLO_VERDE = 'bg-verde shadow-[0_0_9px_rgba(92,200,184,0.95)]';
+const BRILLO_ORO = 'bg-oro shadow-[0_0_9px_rgba(242,193,78,0.95)]';
+const BRILLO_CORAL = 'bg-coral shadow-[0_0_9px_rgba(255,107,74,0.95)]';
+const ESTADOS = {
+  en_marcha: { nombre: 'En marcha', tono: 'text-verde', luz: BRILLO_VERDE },
+  arrancando: { nombre: 'Arrancando…', tono: 'text-oro', luz: BRILLO_ORO, late: true },
+  parando: { nombre: 'Parando…', tono: 'text-oro', luz: BRILLO_ORO, late: true },
+  parado: { nombre: 'Parado', tono: 'text-tinta-3', luz: 'bg-tinta-3/50' },
+  fallido: { nombre: 'Ha fallado', tono: 'text-coral', luz: BRILLO_CORAL },
+  incompleto: { nombre: 'Incompleto', tono: 'text-coral', luz: BRILLO_CORAL },
+  externo: { nombre: 'Puerto ocupado', tono: 'text-oro', luz: 'bg-oro/70' },
+  desconocido: { nombre: 'No se sabe', tono: 'text-tinta-3', luz: 'bg-tinta-3/50' },
+};
+const ARRANCABLES = ['parado', 'fallido', 'incompleto', 'desconocido'];
+const PARABLES = ['en_marcha', 'arrancando', 'parando', 'incompleto'];
+const DE_PASO = ['arrancando', 'parando'];
+
+function luz(aspecto) {
+  return h('span', { clase: 'relative mt-1.5 grid size-2.5 flex-none place-items-center' },
+    aspecto.late && h('span', { clase: `absolute size-full rounded-full opacity-70 motion-safe:animate-ping ${aspecto.luz}` }),
+    h('span', { clase: `relative size-2.5 rounded-full ${aspecto.luz}` }));
+}
+
+function contenedores(servicio) {
+  if (!servicio.contenedores.length || servicio.estado === 'parado') return null;
+  return h('p', { clase: 'mt-2.5 flex flex-wrap gap-1.5' }, servicio.contenedores.map((contenedor) => {
+    const vivo = contenedor.estado === 'running';
+    let tono = 'bg-tinta-3/50';
+    if (contenedor.salud === 'unhealthy' || ['restarting', 'dead'].includes(contenedor.estado)) tono = 'bg-coral';
+    else if (vivo) tono = contenedor.salud === 'starting' ? 'bg-oro' : 'bg-verde';
+    return h('span', {
+      clase: vivo ? CHIP : `${CHIP} opacity-55`,
+      title: [contenedor.estado, contenedor.salud].filter(Boolean).join(' · '),
+    }, h('span', { clase: `size-1.5 rounded-full ${tono}` }), contenedor.servicio);
+  }));
+}
+
+function filaDeServicio(servicio) {
+  const ocupado = estado.ocupados.has(`${estado.elegido}/${servicio.id}`);
+  // Mientras la orden está en camino (levantar contenedores puede tardar), se dice.
+  const aspecto = ocupado
+    ? { ...ESTADOS.arrancando, nombre: 'Enviando la orden…' }
+    : ESTADOS[servicio.estado] || ESTADOS.desconocido;
+  const boton = (accion, trazos, texto) => h('button', {
+    clase: `${BOTON} disabled:cursor-wait disabled:opacity-50`, type: 'button',
+    disabled: ocupado || servicio.estado === 'parando', 'data-foco': `${accion}-${servicio.id}`,
+    on: { click: () => accionar(servicio, accion) },
+  }, icono(trazos, 13), texto);
+  const responde = servicio.puerto && servicio.estado === 'en_marcha';
+
+  return h('li', { clase: TARJETA },
+    h('div', { clase: 'flex items-start gap-2.5' },
+      luz(aspecto),
+      h('div', { clase: 'min-w-0 flex-1' },
+        h('p', { clase: 'flex flex-wrap items-baseline gap-x-2 leading-tight font-semibold' },
+          servicio.nombre,
+          responde && h('a', {
+            clase: 'inline-flex items-center gap-1 font-mono text-xs font-normal text-enlace underline decoration-enlace/40 underline-offset-4 hover:decoration-enlace',
+            href: `http://localhost:${servicio.puerto}/`, target: '_blank', rel: 'noreferrer',
+          }, `localhost:${servicio.puerto}`, icono(FUERA, 11)),
+          servicio.puerto && !responde && h('span', { clase: 'font-mono text-xs font-normal text-tinta-3' }, `:${servicio.puerto}`)),
+        h('p', { clase: `mt-0.5 text-xs font-semibold ${aspecto.tono}` }, aspecto.nombre),
+        servicio.detalle && h('p', { clase: 'mt-0.5 text-xs text-tinta-3 wrap-anywhere' }, servicio.detalle))),
+    contenedores(servicio),
+    h('div', { clase: 'mt-3 flex flex-wrap items-center gap-2' },
+      ARRANCABLES.includes(servicio.estado) && boton('arrancar', REPRODUCIR, 'Arrancar'),
+      PARABLES.includes(servicio.estado) && boton('parar', PARAR, 'Parar'),
+      h('button', {
+        clase: `${BOTON} ml-auto`, type: 'button', 'data-foco': `registro-${servicio.id}`,
+        on: { click: () => abrirRegistro(servicio) },
+      }, icono(DOCUMENTO, 13), 'Registro')));
+}
+
+function pintarServicios() {
+  const lista = estado.servicios;
+  const titulo = (resumen) => h('h2', { clase: 'flex items-center gap-2 text-sm font-semibold text-tinta-2' },
+    icono(SERVIDOR, 16), 'Servicios',
+    h('span', { clase: 'ml-auto text-xs font-normal tabular-nums text-tinta-3' }, resumen));
+  if (!lista) {
+    bloqueServicios.replaceChildren(titulo(''), h('p', { clase: 'mt-2 text-xs text-tinta-3' }, 'Preguntando a docker y a systemd…'));
+    return;
+  }
+  const foco = bloqueServicios.contains(document.activeElement) ? document.activeElement.dataset.foco : null;
+  const arriba = lista.filter((servicio) => servicio.estado === 'en_marcha').length;
+  bloqueServicios.replaceChildren(
+    titulo(`${arriba} de ${lista.length} en marcha`),
+    h('ul', { clase: 'mt-2.5 grid gap-2' }, lista.map(filaDeServicio)));
+  if (foco) bloqueServicios.querySelector(`[data-foco="${foco}"]`)?.focus();
+}
+
+// Pregunta el estado cada pocos segundos mientras la pestaña está a la vista: más deprisa
+// si algo está arrancando o parando, o si el registro está abierto.
+let relojServicios;
+let turnoServicios = 0;
+
+async function vigilar() {
+  clearTimeout(relojServicios);
+  const turno = ++turnoServicios;
+  const d = estado.detalle;
+  if (!d || !d.servicios || document.hidden) return;
+  try {
+    const datos = await api(`/api/servicios?nombre=${encodeURIComponent(d.nombre)}`);
+    if (turno !== turnoServicios) return;
+    if (JSON.stringify(datos.servicios) !== JSON.stringify(estado.servicios)) {
+      estado.servicios = datos.servicios;
+      pintarServicios();
+    }
+    if (dialogo.open) await leerRegistro();
+  } catch (error) {
+    if (error instanceof SinLlave) {
+      fallo(error);
+      return;
+    }
+    // Un fallo suelto no corta la vigilancia: se vuelve a preguntar en el turno siguiente.
+  }
+  if (turno !== turnoServicios) return;
+  const deprisa = dialogo.open || (estado.servicios || []).some((servicio) => DE_PASO.includes(servicio.estado));
+  relojServicios = setTimeout(vigilar, deprisa ? 2500 : 6000);
+}
+
+async function accionar(servicio, accion) {
+  const proyecto = estado.elegido;
+  const clave = `${proyecto}/${servicio.id}`;
+  estado.ocupados.add(clave);
+  pintarServicios();
+  try {
+    const datos = await api('/api/servicio', { proyecto, servicio: servicio.id, accion });
+    if (estado.elegido === proyecto) estado.servicios = datos.servicios;
+    if (datos.pendiente) avisar(`«${servicio.nombre}» tarda: la orden sigue en segundo plano.`);
+    else avisar(accion === 'arrancar' ? `«${servicio.nombre}» está arrancando.` : `«${servicio.nombre}» se está parando.`);
+  } catch (error) {
+    fallo(error);
+  } finally {
+    estado.ocupados.delete(clave);
+    if (estado.elegido === proyecto) pintarServicios();
+    vigilar();
+  }
+}
+
+function abrirRegistro(servicio) {
+  estado.registro = { id: servicio.id, proyecto: estado.elegido };
+  tituloRegistro.textContent = `Registro de ${servicio.nombre}`;
+  pieRegistro.textContent = servicio.tipo === 'compose'
+    ? 'Las últimas líneas de cada contenedor. Se actualiza solo.'
+    : 'Las últimas líneas de su diario en systemd. Se actualiza solo.';
+  textoRegistro.textContent = 'Leyendo…';
+  dialogo.showModal();
+  leerRegistro(true).catch(fallo);
+  vigilar();
+}
+
+async function leerRegistro(primera = false) {
+  const { id, proyecto } = estado.registro;
+  const datos = await api(`/api/registro?nombre=${encodeURIComponent(proyecto)}&servicio=${encodeURIComponent(id)}`);
+  if (!estado.registro || estado.registro.id !== id || estado.registro.proyecto !== proyecto) return;
+  const texto = datos.registro.trim() ? datos.registro : 'Todavía no ha escrito nada.';
+  if (textoRegistro.textContent === texto) return;
+  // Si se estaba leyendo el final, se sigue al final; si se había subido, no se mueve.
+  const alFinal = primera || textoRegistro.scrollTop + textoRegistro.clientHeight >= textoRegistro.scrollHeight - 30;
+  textoRegistro.textContent = texto;
+  if (alFinal) textoRegistro.scrollTop = textoRegistro.scrollHeight;
 }
 
 // ---------- Columna derecha: tareas, bitácora y ficha ----------
@@ -604,6 +795,7 @@ function pintarMensaje(titulo, ...parrafos) {
 function pintarTodo() {
   if (!cabina.isConnected) principal.replaceChildren(cabina);
   pintarBarra();
+  pintarServicios();
   pintarIdentidad();
   pintarLeyenda();
   pintarSesiones();
@@ -633,6 +825,7 @@ async function cargar() {
     estado.detalle = await api(`/api/proyecto?nombre=${encodeURIComponent(estado.elegido)}`);
     if (!estado.detalle.sesiones.some((sesion) => sesion.id === estado.sesion)) estado.sesion = null;
     pintarTodo();
+    vigilar();
   } finally {
     botonActualizar.firstElementChild.classList.remove('animate-spin');
   }
@@ -642,6 +835,8 @@ async function elegir(nombre) {
   if (nombre === estado.elegido) return;
   estado.elegido = nombre;
   estado.sesion = null;
+  estado.servicios = null;
+  if (dialogo.open) dialogo.close();
   guardado('gestor-proyecto', nombre);
   try {
     await cargar();
