@@ -179,6 +179,21 @@ class LeerBitacora(unittest.TestCase):
         self.assertEqual([e.titulo for e in entradas], ["2026-11-12 · Segunda sesión"])
 
 
+class SeguirPor(unittest.TestCase):
+    def test_saca_el_paso_siguiente_de_la_entrada(self):
+        entrada = boveda.leer_bitacora(BITACORA, 1)[0]
+        self.assertEqual(boveda.seguir_por(entrada.cuerpo), "`fichero.py`")
+
+    def test_une_las_lineas_de_continuacion(self):
+        cuerpo = "- Hecho: algo\n- Seguir por: fase 3, empezando por\n  `gestor/servicios.py` y sus pruebas.\n- Rama y commit: `main`"
+        self.assertEqual(
+            boveda.seguir_por(cuerpo), "fase 3, empezando por `gestor/servicios.py` y sus pruebas."
+        )
+
+    def test_una_entrada_sin_paso_siguiente_da_cadena_vacia(self):
+        self.assertEqual(boveda.seguir_por("- Hecho: lo primero"), "")
+
+
 class ConstruirResumen(CarpetaTemporal):
     def preparar(self, ficha=FICHA, tareas=TAREAS):
         self.escribir("Ficha.md", ficha)

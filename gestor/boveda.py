@@ -10,6 +10,8 @@ TAREAS_EN_RESUMEN = 5
 
 _CASILLA = re.compile(r"^(\s*[-*] \[)([ xX])(\] )(.*)$")
 _AUTO = re.compile(r"(^|\s)#auto\b")
+_ITEM = re.compile(r"^\s*[-*]\s+")
+_SEGUIR_POR = re.compile(r"^\s*[-*]\s+Seguir por:\s*(.*)$", re.IGNORECASE)
 
 
 class TareaNoEncontrada(Exception):
@@ -176,6 +178,22 @@ def leer_bitacora(texto, limite=None):
     for entrada in entradas:
         entrada.cuerpo = entrada.cuerpo.strip("\n")
     return entradas
+
+
+def seguir_por(cuerpo):
+    """Paso siguiente que dejó apuntado una entrada de la bitácora, o cadena vacía."""
+    lineas = cuerpo.splitlines()
+    for indice, linea in enumerate(lineas):
+        hallado = _SEGUIR_POR.match(linea)
+        if not hallado:
+            continue
+        partes = [hallado.group(1)]
+        for siguiente in lineas[indice + 1 :]:
+            if not siguiente.strip() or _ITEM.match(siguiente):
+                break
+            partes.append(siguiente)
+        return " ".join(parte.strip() for parte in partes if parte.strip())
+    return ""
 
 
 def construir_resumen(nombre, carpeta, reglas, tope=TOPE_RESUMEN):

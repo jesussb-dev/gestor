@@ -21,11 +21,25 @@ from urllib.parse import parse_qs, urlsplit
 from gestor import boveda, config, lanzador, sesiones
 
 WEB = Path(__file__).parent / "web"
-ESTATICOS = {
-    "/": ("index.html", "text/html; charset=utf-8"),
-    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
-    "/estilo.css": ("estilo.css", "text/css; charset=utf-8"),
+TIPOS = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
 }
+
+
+def _estaticos():
+    """Lista cerrada de lo que se sirve: los ficheros de la web que hay al arrancar."""
+    mapa = {
+        "/" + ruta.relative_to(WEB).as_posix(): (ruta, TIPOS[ruta.suffix])
+        for ruta in WEB.rglob("*")
+        if ruta.is_file() and ruta.suffix in TIPOS
+    }
+    mapa["/"] = mapa["/index.html"]
+    return mapa
+
+
+ESTATICOS = _estaticos()
 CUERPO_MAXIMO = 65_536
 ENTRADAS_DE_BITACORA = 5
 CARACTERES_POR_TOKEN = 3.6
@@ -97,6 +111,7 @@ class Panel:
             "bitacora": [],
             "arranque": None,
             "notas": None,
+            "seguir_por": None,
         }
         if proyecto.notas:
             cabecera, ficha = boveda.leer_cabecera(boveda.leer(proyecto.notas / "Ficha.md"))
@@ -118,6 +133,9 @@ class Panel:
                 },
                 notas=str(proyecto.notas),
             )
+            paso = boveda.seguir_por(entradas[0].cuerpo) if entradas else ""
+            if paso:
+                datos["seguir_por"] = {"texto": paso, "entrada": entradas[0].titulo}
         return datos
 
     def _con_ficha(self, nombre):
@@ -248,8 +266,8 @@ class Manejador(BaseHTTPRequestHandler):
     def _estatico(self, ruta):
         if ruta not in ESTATICOS:
             return self._json(404, {"error": "No existe."})
-        nombre, tipo = ESTATICOS[ruta]
-        self._responder(200, tipo, (WEB / nombre).read_bytes())
+        fichero, tipo = ESTATICOS[ruta]
+        self._responder(200, tipo, fichero.read_bytes())
 
     def _json(self, estado, datos):
         self._responder(estado, "application/json; charset=utf-8", json.dumps(datos, ensure_ascii=False).encode())

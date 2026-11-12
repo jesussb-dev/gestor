@@ -36,6 +36,7 @@ BITACORA = """# Bitácora — Demo
 ## 2026-11-12 · Sesión de ayer
 
 - Hecho: algo
+- Seguir por: `fichero.py`
 """
 
 
@@ -105,6 +106,7 @@ class ConServidor(unittest.TestCase):
         conexion.endheaders(datos)
         respuesta = conexion.getresponse()
         contenido = respuesta.read()
+        self.tipo = respuesta.getheader("Content-Type", "")
         if respuesta.getheader("Content-Type", "").startswith("application/json"):
             return respuesta.status, json.loads(contenido)
         return respuesta.status, contenido.decode("utf-8")
@@ -149,8 +151,27 @@ class Seguridad(ConServidor):
         self.assertIn("<title>", pagina)
         self.assertNotIn(TOKEN, pagina)
 
+    def test_la_biblioteca_3d_se_sirve_desde_el_propio_gestor(self):
+        for ruta in ("/vendor/three.module.js", "/vendor/three.core.js", "/escena.js", "/md.js"):
+            estado, contenido = self.pedir("GET", ruta, token=None)
+            self.assertEqual(estado, 200, ruta)
+            self.assertTrue(self.tipo.startswith("text/javascript"), ruta)
+            self.assertTrue(contenido, ruta)
+
+    def test_la_pagina_no_carga_nada_de_fuera(self):
+        _, pagina = self.pedir("GET", "/", token=None)
+        self.assertNotIn("http://", pagina)
+        self.assertNotIn("https://", pagina)
+
     def test_solo_se_sirven_los_ficheros_de_la_web(self):
-        for ruta in ("/../servidor.py", "/%2e%2e/servidor.py", "/servidor.py", "/web/../config.py"):
+        for ruta in (
+            "/../servidor.py",
+            "/%2e%2e/servidor.py",
+            "/servidor.py",
+            "/web/../config.py",
+            "/vendor/../../servidor.py",
+            "/vendor/LICENSE-three.txt",
+        ):
             estado, _ = self.pedir("GET", ruta, token=None)
             self.assertEqual(estado, 404, ruta)
 
@@ -176,10 +197,17 @@ class Proyectos(ConServidor):
         )
         self.assertEqual(datos["bitacora"][0]["titulo"], "2026-11-12 · Sesión de ayer")
         self.assertEqual(
+            datos["seguir_por"], {"texto": "`fichero.py`", "entrada": "2026-11-12 · Sesión de ayer"}
+        )
+        self.assertEqual(
             [(s["id"], s["titulo"], s["contexto"]) for s in datos["sesiones"]],
             [(ID, "Una sesión", 200000)],
         )
         self.assertLessEqual(datos["arranque"]["caracteres"], 7000)
+
+    def test_un_proyecto_sin_ficha_no_tiene_paso_siguiente(self):
+        _, datos = self.pedir("GET", "/api/proyecto?nombre=SinFicha")
+        self.assertIsNone(datos["seguir_por"])
 
     def test_un_proyecto_que_no_existe_da_404(self):
         estado, datos = self.pedir("GET", "/api/proyecto?nombre=Nada")

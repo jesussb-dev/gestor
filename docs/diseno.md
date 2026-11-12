@@ -163,3 +163,22 @@ No se modifica nada dentro del repo de Proyecto.
     `sesiones`, `cache`, `terminal`, `aviso_contexto` y `tope_resumen`.
   - *Proyectos.* Los que tienen ficha en la bóveda, más las carpetas de `proyectos` sin ficha,
     que ofrecen «Crear ficha».
+- **2026-11-12 · Rediseño de la interfaz, a petición del usuario.** La primera interfaz (una
+  página larga, sin dependencias) le pareció poco atractiva y poco usable. Ahora es una cabina
+  de una sola pantalla: a la izquierda, qué es el proyecto, «Nueva sesión» y por dónde seguir;
+  en el centro, una escena 3D y la lista de sesiones; a la derecha, tareas, bitácora y ficha en
+  pestañas; arriba, los proyectos y un buscador de tareas y sesiones.
+  - *three.js.* Deja de cumplirse «sin dependencias en la web»: `gestor/web/vendor/` lleva
+    three.js 0.187.0 (MIT), copiado del paquete de npm. Sigue sin haber CDN, paso de
+    compilación ni dependencias de Python.
+  - *Escena* (`gestor/web/escena.js`). El proyecto es un astro y sus sesiones lo orbitan:
+    distancia al centro = contexto (escala de raíz cuadrada), anillo dorado = umbral, tamaño =
+    coste, color = ligera o pesada. Es otra vista de la lista, no la sustituye: sin WebGL el
+    visor se oculta y el panel funciona igual; con «reducir movimiento» la escena no se anima.
+  - *HyperFrames* se descartó: sus bloques son primitivas para vídeo renderizado, atadas a una
+    línea de tiempo y cargadas desde una CDN.
+  - *Ficheros estáticos.* El servidor sirve los `.html`, `.js` y `.css` que hay en
+    `gestor/web/` al arrancar; sigue siendo una lista cerrada. Tras cambiar la web hay que
+    reiniciar `gestor`.
+  - *Por dónde seguir.* El detalle del proyecto trae la línea «Seguir por» de la última entrada
+    de la bitácora; si no la hay, la interfaz enseña la primera tarea abierta.
