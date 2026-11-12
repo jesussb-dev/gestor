@@ -1,0 +1,70 @@
+"""Compone la orden de `claude` para un proyecto y la abre en una terminal."""
+
+import subprocess
+import threading
+from pathlib import Path
+
+from gestor import boveda, sesiones
+
+ENCARGO_DE_FICHA = """Da de alta este proyecto en mi bóveda de Obsidian ({boveda}).
+
+1. Crea la carpeta `{notas}` y copia en ella `{plantillas}/Ficha.md` y `{plantillas}/Mapa.md`.
+2. Rellena `Ficha.md` (5.000 caracteres como máximo) a partir del README, de `CLAUDE.md` si existe, \
+de la estructura del repo y de `git log`. En la cabecera pon `proyecto: {nombre}` y `ruta: {ruta}`.
+3. Rellena `Mapa.md` con punteros al repo (tema → ruta · parte que leer). No copies contenido.
+4. Crea `Tareas.md`, `Tareas-hechas.md` y `Bitacora.md` con el mismo formato que los de otro \
+proyecto de `{boveda}/Proyectos/`. Pregúntame qué tareas hay pendientes.
+5. Añade el enlace a la ficha en `{boveda}/Inicio.md`.
+
+No escribas en la bóveda secretos, credenciales ni datos personales. No modifiques este repo."""
+
+
+def orden_de_sesion(proyecto, configuracion, resumen, hoy, reanudar=None, claude="claude"):
+    """Orden de `claude` para abrir una sesión nueva del proyecto o reanudar una."""
+    orden = [claude, "--add-dir", str(configuracion.boveda), "--append-system-prompt-file", str(resumen)]
+    if reanudar is None:
+        return [*orden, "-n", f"{proyecto.nombre} · {hoy}"]
+    if not sesiones.es_id(reanudar):
+        raise ValueError(f"No es un identificador de sesión: {reanudar!r}")
+    return [*orden, "--resume", reanudar]
+
+
+def orden_de_ficha(proyecto, configuracion, claude="claude"):
+    """Orden de `claude` para una sesión que redacta la ficha de un proyecto que no la tiene."""
+    encargo = ENCARGO_DE_FICHA.format(
+        boveda=configuracion.boveda,
+        notas=configuracion.boveda / "Proyectos" / proyecto.nombre,
+        plantillas=configuracion.boveda / "Plantillas",
+        nombre=proyecto.nombre,
+        ruta=proyecto.ruta,
+    )
+    return [claude, "--add-dir", str(configuracion.boveda), "-n", f"Ficha · {proyecto.nombre}", encargo]
+
+
+def orden_de_terminal(configuracion, directorio, orden):
+    return [parte.replace("{dir}", str(directorio)) for parte in configuracion.terminal] + list(orden)
+
+
+def guardar_resumen(proyecto, configuracion):
+    """Escribe el resumen de arranque del proyecto y devuelve su ruta."""
+    reglas = boveda.leer(configuracion.boveda / "Agente" / "Reglas.md")
+    texto = boveda.construir_resumen(proyecto.nombre, proyecto.notas, reglas, configuracion.tope_resumen)
+    ruta = Path(configuracion.cache) / "resumen" / f"{proyecto.nombre}.md"
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    ruta.write_text(texto, encoding="utf-8")
+    return ruta
+
+
+def lanzar(configuracion, directorio, orden, abrir=subprocess.Popen):
+    """Abre la terminal con la orden y vuelve sin esperar a que termine."""
+    proceso = abrir(
+        orden_de_terminal(configuracion, directorio, orden),
+        cwd=str(directorio),
+        start_new_session=True,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    # Alguien tiene que recoger el proceso cuando se cierre la terminal, o queda como zombi.
+    threading.Thread(target=proceso.wait, daemon=True).start()
+    return proceso

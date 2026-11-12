@@ -1,0 +1,116 @@
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from gestor import config, lanzador
+
+ID = "11111111-1111-4111-8111-111111111111"
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.raiz = Path(tmp.name)
+        self.notas = self.raiz / "Boveda" / "Proyectos" / "Demo"
+        self.notas.mkdir(parents=True)
+        (self.raiz / "Boveda" / "Agente").mkdir()
+        self.configuracion = config.Configuracion(
+            boveda=self.raiz / "Boveda", proyectos=self.raiz / "Projects", cache=self.raiz / "cache"
+        )
+        self.proyecto = config.Proyecto("Demo", Path("/tmp/demo"), self.notas, {}, True)
+
+
+class OrdenDeSesion(Base):
+    def test_una_sesion_nueva_lleva_nombre_boveda_y_resumen(self):
+        orden = lanzador.orden_de_sesion(self.proyecto, self.configuracion, Path("/c/Demo.md"), hoy="2026-11-12")
+        self.assertEqual(
+            orden,
+            [
+                "claude",
+                "--add-dir",
+                str(self.raiz / "Boveda"),
+                "--append-system-prompt-file",
+                "/c/Demo.md",
+                "-n",
+                "Demo · 2026-11-12",
+            ],
+        )
+
+    def test_al_reanudar_se_pasa_el_identificador_y_no_se_cambia_el_nombre(self):
+        orden = lanzador.orden_de_sesion(
+            self.proyecto, self.configuracion, Path("/c/Demo.md"), hoy="2026-11-12", reanudar=ID
+        )
+        self.assertEqual(orden[-2:], ["--resume", ID])
+        self.assertNotIn("-n", orden)
+        self.assertIn("--append-system-prompt-file", orden)
+
+    def test_no_reanuda_algo_que_no_sea_un_identificador_de_sesion(self):
+        with self.assertRaises(ValueError):
+            lanzador.orden_de_sesion(
+                self.proyecto, self.configuracion, Path("/c/Demo.md"), hoy="2026-11-12", reanudar="--dangerously"
+            )
+
+
+class OrdenDeFicha(Base):
+    def test_abre_una_sesion_con_la_boveda_y_el_encargo_de_redactar_la_ficha(self):
+        nuevo = config.Proyecto("Nuevo", Path("/tmp/nuevo"), None, {}, True)
+        orden = lanzador.orden_de_ficha(nuevo, self.configuracion)
+        self.assertEqual(orden[:5], ["claude", "--add-dir", str(self.raiz / "Boveda"), "-n", "Ficha · Nuevo"])
+        encargo = orden[5]
+        self.assertEqual(len(orden), 6)
+        self.assertIn(str(self.raiz / "Boveda" / "Proyectos" / "Nuevo"), encargo)
+        self.assertIn("ruta: /tmp/nuevo", encargo)
+        self.assertIn(str(self.raiz / "Boveda" / "Plantillas"), encargo)
+
+
+class OrdenDeTerminal(Base):
+    def test_pone_la_carpeta_del_proyecto_y_la_orden_detras(self):
+        self.assertEqual(
+            lanzador.orden_de_terminal(self.configuracion, Path("/tmp/demo"), ["claude", "-n", "x"]),
+            ["konsole", "--separate", "--workdir", "/tmp/demo", "-e", "claude", "-n", "x"],
+        )
+
+
+class GuardarResumen(Base):
+    def test_escribe_el_resumen_del_proyecto_con_las_reglas_de_la_boveda(self):
+        (self.notas / "Ficha.md").write_text("# Demo\n\nUna cosa de prueba.\n", encoding="utf-8")
+        (self.raiz / "Boveda" / "Agente" / "Reglas.md").write_text("Busca primero en la bóveda.\n", encoding="utf-8")
+        ruta = lanzador.guardar_resumen(self.proyecto, self.configuracion)
+        self.assertEqual(ruta, self.raiz / "cache" / "resumen" / "Demo.md")
+        texto = ruta.read_text(encoding="utf-8")
+        self.assertIn("Una cosa de prueba.", texto)
+        self.assertIn("Busca primero en la bóveda.", texto)
+
+
+class Lanzar(Base):
+    def test_abre_la_terminal_en_la_carpeta_del_proyecto_sin_esperar(self):
+        llamadas = []
+
+        class Proceso:
+            def wait(self):
+                return 0
+
+        def abrir(orden, **opciones):
+            llamadas.append((orden, opciones))
+            return Proceso()
+
+        lanzador.lanzar(self.configuracion, Path("/tmp/demo"), ["claude", "-n", "x"], abrir=abrir)
+        ((orden, opciones),) = llamadas
+        self.assertEqual(orden, ["konsole", "--separate", "--workdir", "/tmp/demo", "-e", "claude", "-n", "x"])
+        self.assertEqual(opciones["cwd"], "/tmp/demo")
+        self.assertTrue(opciones["start_new_session"])
+
+    def test_recoge_el_proceso_cuando_termina_para_no_dejar_zombis(self):
+        self.configuracion.terminal = [sys.executable, "-c", "pass"]
+        proceso = lanzador.lanzar(self.configuracion, self.raiz, ["sin-uso"])
+        limite = time.monotonic() + 5
+        while proceso.returncode is None and time.monotonic() < limite:
+            time.sleep(0.01)
+        self.assertEqual(proceso.returncode, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,131 @@
+"""Índice de las sesiones de Claude Code de un proyecto.
+
+Cada sesión es un `.jsonl` que puede pesar cientos de megas. El título, el coste y el uso del
+último turno están siempre cerca del final, así que solo se lee la cola del fichero.
+"""
+
+import json
+import re
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+VENTANA = 262_144
+VENTANA_MAXIMA = 16 * VENTANA
+
+_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+_cache = {}
+
+
+@dataclass
+class Sesion:
+    id: str
+    titulo: str
+    fecha: str
+    contexto: int | None
+    coste: float | None
+    rama: str
+    tamano: int
+
+
+def es_id(texto):
+    return isinstance(texto, str) and bool(_ID.match(texto))
+
+
+def carpeta_de_sesiones(ruta_proyecto, base=None):
+    """Carpeta donde Claude Code guarda las sesiones abiertas en `ruta_proyecto`."""
+    base = Path(base) if base else Path.home() / ".claude" / "projects"
+    return base / re.sub(r"[^A-Za-z0-9]", "-", str(ruta_proyecto))
+
+
+def _cola(ruta, tamano, cuanto):
+    """Entradas completas de los últimos `cuanto` bytes del registro."""
+    inicio = max(0, tamano - cuanto)
+    with open(ruta, "rb") as fichero:
+        fichero.seek(inicio)
+        lineas = fichero.read().split(b"\n")
+    if inicio:
+        lineas = lineas[1:]
+    for linea in lineas:
+        if not linea.strip():
+            continue
+        try:
+            entrada = json.loads(linea)
+        except ValueError:
+            continue
+        if isinstance(entrada, dict):
+            yield entrada
+
+
+def leer_sesion(ruta):
+    ruta = Path(ruta)
+    estado = ruta.stat()
+    tamano = estado.st_size
+    cuanto = VENTANA
+    while True:
+        hallado = _extraer(_cola(ruta, tamano, cuanto))
+        if hallado["contexto"] is not None or cuanto >= tamano or cuanto >= VENTANA_MAXIMA:
+            break
+        cuanto *= 4
+
+    titulo = hallado["a_mano"] or hallado["de_la_ia"] or hallado["ultimo_mensaje"] or ""
+    fecha = hallado["fecha"] or datetime.fromtimestamp(estado.st_mtime, timezone.utc).strftime(
+        "%Y-%m-%dT%H:%M:%S.000Z"
+    )
+    return Sesion(
+        id=ruta.stem,
+        titulo=" ".join(titulo.split()),
+        fecha=fecha,
+        contexto=hallado["contexto"],
+        coste=hallado["coste"],
+        rama=hallado["rama"] or "",
+        tamano=tamano,
+    )
+
+
+def _extraer(entradas):
+    hallado = dict.fromkeys(["a_mano", "de_la_ia", "ultimo_mensaje", "fecha", "contexto", "coste", "rama"])
+    for entrada in entradas:
+        tipo = entrada.get("type")
+        if isinstance(entrada.get("timestamp"), str):
+            hallado["fecha"] = entrada["timestamp"]
+        if tipo == "custom-title":
+            hallado["a_mano"] = entrada.get("customTitle")
+        elif tipo == "ai-title":
+            hallado["de_la_ia"] = entrada.get("aiTitle")
+        elif tipo == "last-prompt":
+            hallado["ultimo_mensaje"] = entrada.get("lastPrompt")
+        elif tipo == "cost-state":
+            hallado["coste"] = entrada.get("totalCostUSD")
+        elif tipo == "assistant" and not entrada.get("isSidechain"):
+            mensaje = entrada.get("message")
+            uso = mensaje.get("usage") if isinstance(mensaje, dict) else None
+            if not isinstance(uso, dict):
+                continue
+            contexto = sum(
+                uso.get(clave) or 0
+                for clave in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+            )
+            if contexto:
+                hallado["contexto"] = contexto
+                hallado["rama"] = entrada.get("gitBranch")
+    return hallado
+
+
+def listar(carpeta):
+    """Sesiones de una carpeta de Claude Code, de la más reciente a la más antigua."""
+    carpeta = Path(carpeta)
+    if not carpeta.is_dir():
+        return []
+    sesiones = []
+    for ruta in carpeta.glob("*.jsonl"):
+        if not (es_id(ruta.stem) and ruta.is_file()):
+            continue
+        estado = ruta.stat()
+        clave = (estado.st_size, estado.st_mtime_ns)
+        guardada = _cache.get(ruta)
+        if not guardada or guardada[0] != clave:
+            guardada = (clave, leer_sesion(ruta))
+            _cache[ruta] = guardada
+        sesiones.append(guardada[1])
+    return sorted(sesiones, key=lambda s: s.fecha, reverse=True)

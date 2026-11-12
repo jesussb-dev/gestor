@@ -1,0 +1,165 @@
+# Gestor de proyectos: bóveda Obsidian + panel web local
+
+## Contexto
+
+El usuario quiere un sistema para gestionar sus proyectos: ver de qué trata cada uno, arrancar
+cuando quiera sesiones de Claude Code, los servicios del proyecto y un agente autónomo sobre una
+tarea, y gestionar las sesiones. Le preocupa el consumo de tokens y de ventana de contexto.
+
+Lo que se midió en su máquina (2026-11-11) y condiciona el diseño:
+
+- Las sesiones de Proyecto arrancan en 68k–88k tokens y llegan a picos de 585k–967k, con hasta 50
+  compactaciones. **El gasto está en sesiones maratón, no en dónde viven las notas.** Reanudar una
+  sesión pesada vuelve a enviar todo ese contexto.
+- Obsidian 1.15.0 está instalado, sin bóveda y sin MCP. Leer una nota por MCP cuesta lo mismo que
+  leer el archivo, así que el MCP no ahorra tokens.
+- Proyecto ya tiene su conocimiento en el repo (`especificaciones/`, `.claude/rules/` con carga por
+  ruta, `docs/operaciones/decisiones-pendientes.md` con tabla índice en las líneas 1–45).
+- Claude Code 2.1.322 trae de serie lo necesario: `--append-system-prompt-file`, `--add-dir`,
+  `-n/--name`, `--resume`, `-w/--worktree`, `--bg`, `claude agents --json`, `claude logs`,
+  `claude attach`, `claude stop`, `claude rm`. Los `.jsonl` de sesión guardan título (`ai-title`),
+  coste (`cost-state`) y uso de tokens por turno.
+- Entorno: Arch, KDE Wayland, Konsole, Python 3.14, systemd de usuario activo, docker. No hay
+  `jq`, `fzf` ni `tmux`.
+
+## Decisiones tomadas con el usuario
+
+1. Acceso a la bóveda por archivos; MCP de Obsidian opcional, no se instala ahora.
+2. La bóveda es una capa fina sobre los repos; no se migra nada.
+3. Se enciende: sesiones de Claude Code, servicios del proyecto y agente autónomo sobre una tarea.
+4. Interfaz principal: panel web local.
+
+## Diseño
+
+### Bóveda (`~/Boveda`, ruta cambiable; `git init` local para tener historial)
+
+```
+Inicio.md                    índice: enlace a cada ficha
+Proyectos/<Nombre>/
+  Ficha.md                   ≤1,5k tokens. Cabecera `clave: valor` (proyecto, resumen, ruta, estado)
+                             + qué es, estado, cómo arrancarlo, punteros a documentos del repo
+  Tareas.md                  casillas `- [ ]` por ámbito (Desarrollo / Producción / Otros);
+                             `#auto` marca las que puede tomar el agente autónomo
+  Tareas-hechas.md           archivo de completadas
+  Bitacora.md                una entrada por sesión, la más reciente arriba, ≤8 líneas
+Agente/Lecciones.md          lecciones generales entre proyectos, tope ~40 líneas
+Plantillas/Ficha.md
+```
+
+- **Carga:** al iniciar sesión solo un resumen ≤2k tokens (~7.000 caracteres) = Ficha + hasta 5
+  tareas abiertas + última entrada de bitácora + reglas de uso de la bóveda. Lo demás, bajo demanda.
+- **Escritura:** el agente marca la tarea cuando cambia; la skill `/bitacora` añade la entrada de
+  cierre, archiva las hechas y propone lecciones. Las lecciones de un proyecto siguen en la memoria
+  nativa de Claude Code.
+- **Nunca** secretos ni datos personales del producto (invariantes 6 y 7 de Proyecto).
+
+### Gestor (`~/Projects/Gestor`, repo nuevo; solo biblioteca estándar de Python)
+
+Orden `gestor` (enlace en `~/.local/bin`): arranca el servidor en `127.0.0.1` en un puerto libre,
+abre el navegador y se para con Ctrl+C. El panel no guarda estado: lo lee cada vez de la bóveda,
+de `~/.claude/projects`, de docker, de systemd y de `claude agents`. No llama a ningún modelo,
+así que navegar por él no gasta tokens.
+
+```
+bin/gestor
+gestor/config.py      ~/.config/gestor/config.json; descubre carpetas de ~/Projects y fichas
+gestor/boveda.py      lee Ficha/Tareas/Bitácora, marca tareas, construye el resumen con su tope
+gestor/sesiones.py    índice de sesiones leyendo la cola de cada .jsonl (título, fecha, contexto
+                      del último turno, coste); caché por tamaño y fecha
+gestor/lanzador.py    compone la orden de `claude` y abre Konsole
+gestor/servicios.py   docker compose y unidades transitorias de systemd de usuario
+gestor/agentes.py     envuelve `claude --bg`, `agents --json`, `logs`, `stop`, `rm`
+gestor/servidor.py    API JSON + archivos estáticos
+gestor/web/           index.html, app.js, estilo.css (sin dependencias ni compilación)
+skills/bitacora/SKILL.md   enlazada en ~/.claude/skills/bitacora
+tests/                unittest por módulo
+```
+
+**Panel:** tarjetas de proyecto (resumen, servicios, tareas abiertas, última actividad); al entrar
+en uno: ficha, tareas con casillas, últimas entradas de bitácora, sesiones, servicios y agentes.
+Enlace «Abrir en Obsidian». Un proyecto sin ficha ofrece «Crear ficha» (abre una sesión que la
+redacta con la plantilla).
+
+**Sesiones:**
+- Nueva: `konsole --separate --workdir <ruta> -e claude -n "<Proyecto> · <fecha>" --add-dir
+  ~/Boveda --append-system-prompt-file ~/.cache/gestor/resumen/<Proyecto>.md`
+- Reanudar: igual con `--resume <id>`. La lista muestra el contexto que arrastra cada sesión y
+  avisa por encima de 150k tokens, proponiendo sesión nueva con resumen.
+- Cerrar: el usuario escribe `/bitacora` en la sesión.
+
+**Servicios** (definidos en `config.json`, nunca desde el navegador):
+- `compose`: `docker compose up -d` / `stop` / `ps --format json`.
+- `proceso`: `systemd-run --user --unit=gestor-<proyecto>-<id>` con directorio y entorno; estado
+  con `systemctl --user is-active` y comprobación de puerto; registro con `journalctl --user`.
+  Siguen vivos aunque se cierre el panel.
+- Proyecto: infra (compose), backend `:8080`, frontend `:4200`. Las órdenes exactas se toman de
+  `CLAUDE.md §Comandos` y `.claude/skills/run-proyecto/SKILL.md`.
+
+**Agente autónomo** (solo tareas marcadas `#auto`):
+- Lanza `claude --bg -w auto-<tarea> -n "auto · <Proyecto> · <tarea>" --permission-mode auto
+  --add-dir ~/Boveda --append-system-prompt-file <resumen + reglas>` con la tarea como mensaje.
+- Reglas: trabaja solo en su worktree; sin push, merge ni PR; si la tarea toca un área de revisión
+  manual del proyecto o falta una decisión, se detiene y deja la pregunta en la bitácora; al
+  acabar hace commit en su rama, escribe la bitácora y deja la tarea «pendiente de revisión».
+- Tope de tiempo (30 min por defecto) con un temporizador de systemd que ejecuta `claude stop`,
+  activo aunque el panel esté cerrado. `--max-budget-usd` solo existe en modo `--print`.
+- El panel lista los agentes en marcha y ofrece ver registro, adjuntar en Konsole y parar.
+
+**Seguridad del panel:** escucha solo en `127.0.0.1`; token aleatorio por arranque exigido en
+cabecera en toda la API; se validan `Host` y `Origin`; la API solo acepta proyecto, identificador
+y acción, nunca órdenes; el Markdown de la bóveda se muestra escapado.
+
+## Fases (parada para que el usuario pruebe tras cada una)
+
+1. **Bóveda.** Crear la estructura y `git init`; redactar la ficha de Proyecto a partir de
+   `CLAUDE.md`, `README.md` y `git log`, con punteros a `especificaciones/`, `.claude/rules/` y
+   `decisiones-pendientes.md`; `Tareas.md` con lo que dicte el usuario; skill `/bitacora`. El
+   usuario abre la carpeta en Obsidian («Abrir carpeta como bóveda»).
+2. **Panel base.** Repo `Gestor` con el diseño guardado en `docs/diseno.md`; `config`, `boveda`,
+   `sesiones`, `lanzador`, `servidor` y la web: proyectos, ficha, tareas, bitácora, sesiones.
+   Pruebas primero en lectores y constructores.
+3. **Servicios.** `servicios.py`, configuración de Proyecto y su bloque en el panel.
+4. **Agente autónomo.** Empieza con una prueba corta en un repo desechable para confirmar el
+   comportamiento real de `--bg` con mensaje inicial, `-w` y modo de permisos; después
+   `agentes.py` y su bloque en el panel.
+
+Fuera de alcance: MCP de Obsidian, migrar o trocear documentos de Proyecto, y un perfil ligero de
+arranque (queda pendiente de medir con `/context` qué parte de los ~70k iniciales es recortable).
+No se modifica nada dentro del repo de Proyecto.
+
+## Verificación
+
+- **Fase 1:** el resumen generado no pasa de 7.000 caracteres; una sesión nueva lanzada con las
+  opciones de arriba sube el contexto del primer turno en ~2k (campo `usage` del `.jsonl`);
+  `/bitacora` añade la entrada y se ve en Obsidian.
+- **Fase 2:** `python -m unittest` en verde; `gestor` abre el panel y muestra Proyecto con sus 13
+  sesiones y títulos iguales a los de `/resume`; «Nueva sesión» abre Konsole con el nombre y el
+  acceso a la bóveda; marcar una tarea cambia `Tareas.md` (`git -C ~/Boveda diff`); una llamada a
+  la API sin token o con otro `Host` devuelve 403.
+- **Fase 3:** el estado coincide con `docker ps` y `systemctl --user`; arrancar y parar backend y
+  frontend desde el panel; el registro se ve; los servicios siguen tras cerrar el panel.
+- **Fase 4:** en el repo desechable, una tarea `#auto` crea su worktree y su rama, no hace push,
+  escribe la bitácora y el tope de tiempo la detiene; solo entonces se habilita en Proyecto.
+
+## Cambios desde la aprobación
+
+- **2026-11-12 · Orden de búsqueda y mapa.** A petición del usuario, `Agente/Reglas.md` fija el
+  orden: resumen → bóveda → punto exacto del repo → explorar el repo como último recurso. Cada
+  proyecto tiene `Mapa.md` (punteros al repo; no entra en el resumen). La bóveda dice dónde está
+  algo y cómo va el trabajo; qué dice el código solo lo dice el repo.
+- **2026-11-12 · Fase 2, decisiones de detalle.**
+  - *Llave.* Va en el fragmento del enlace que imprime `gestor` (`#t=…`). La página la guarda en
+    `sessionStorage` y la borra de la dirección; el HTML no la contiene. Toda la API la exige en
+    la cabecera `X-Gestor-Token`, y se rechaza cualquier `Host` u `Origin` que no sea el propio.
+  - *Sesiones.* Solo se lee la cola de cada `.jsonl` (256 KB, ampliable hasta 4 MB): ahí están
+    siempre el título, el coste y el último turno. Título: el puesto a mano, si no el de la IA,
+    si no el último mensaje. Contexto: tokens de entrada más caché del último turno del hilo
+    principal; no cuentan los subagentes ni los mensajes `<synthetic>` con el uso a cero. La
+    caché es en memoria, por tamaño y fecha del fichero.
+  - *Tareas.* Marcar una casilla cambia `[ ]` por `[x]` en `Tareas.md`; «Archivar las hechas»
+    las pasa a `Tareas-hechas.md` con la fecha. El panel no hace commits en la bóveda: los hace
+    `/bitacora`.
+  - *Configuración.* `~/.config/gestor/config.json` es opcional. Claves: `boveda`, `proyectos`,
+    `sesiones`, `cache`, `terminal`, `aviso_contexto` y `tope_resumen`.
+  - *Proyectos.* Los que tienen ficha en la bóveda, más las carpetas de `proyectos` sin ficha,
+    que ofrecen «Crear ficha».

@@ -1,0 +1,303 @@
+"""Panel web local: API JSON y ficheros estáticos, solo en 127.0.0.1.
+
+El navegador nunca envía órdenes: solo el nombre de un proyecto, un identificador y una acción.
+Toda la API exige el token de este arranque y se comprueban `Host` y `Origin`.
+"""
+
+import argparse
+import hmac
+import json
+import secrets
+import shutil
+import sys
+import traceback
+import webbrowser
+from dataclasses import asdict
+from datetime import date
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from gestor import boveda, config, lanzador, sesiones
+
+WEB = Path(__file__).parent / "web"
+ESTATICOS = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/estilo.css": ("estilo.css", "text/css; charset=utf-8"),
+}
+CUERPO_MAXIMO = 65_536
+ENTRADAS_DE_BITACORA = 5
+CARACTERES_POR_TOKEN = 3.6
+POLITICA = (
+    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+    "img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+)
+
+
+class Fallo(Exception):
+    def __init__(self, estado, mensaje):
+        super().__init__(mensaje)
+        self.estado = estado
+        self.mensaje = mensaje
+
+
+class Panel:
+    """Lo que el panel sabe hacer, sin HTTP. No guarda estado: lo lee cada vez."""
+
+    def __init__(self, configuracion, lanzar=lanzador.lanzar, hoy=None, claude="claude"):
+        self.configuracion = configuracion
+        self.lanzar = lanzar
+        self.hoy = hoy or (lambda: date.today().isoformat())
+        self.claude = claude
+
+    def _buscar(self, nombre):
+        for proyecto in config.descubrir(self.configuracion):
+            if proyecto.nombre == nombre:
+                return proyecto
+        raise Fallo(404, f"No hay ningún proyecto llamado «{nombre}».")
+
+    def _sesiones(self, proyecto):
+        return sesiones.listar(sesiones.carpeta_de_sesiones(proyecto.ruta, self.configuracion.sesiones))
+
+    def _tareas(self, proyecto):
+        return boveda.leer_tareas(boveda.leer(proyecto.notas / "Tareas.md")) if proyecto.notas else []
+
+    def _basico(self, proyecto):
+        return {
+            "nombre": proyecto.nombre,
+            "resumen": proyecto.cabecera.get("resumen", ""),
+            "estado": proyecto.cabecera.get("estado", ""),
+            "ruta": str(proyecto.ruta),
+            "existe": proyecto.existe,
+            "tiene_ficha": proyecto.notas is not None,
+        }
+
+    def proyectos(self):
+        lista = []
+        for proyecto in config.descubrir(self.configuracion):
+            las_sesiones = self._sesiones(proyecto)
+            lista.append(
+                {
+                    **self._basico(proyecto),
+                    "tareas_abiertas": sum(not tarea.hecha for tarea in self._tareas(proyecto)),
+                    "sesiones": len(las_sesiones),
+                    "ultima_actividad": las_sesiones[0].fecha if las_sesiones else None,
+                }
+            )
+        return {"proyectos": lista, "aviso_contexto": self.configuracion.aviso_contexto}
+
+    def proyecto(self, nombre):
+        proyecto = self._buscar(nombre)
+        datos = {
+            **self._basico(proyecto),
+            "sesiones": [asdict(sesion) for sesion in self._sesiones(proyecto)],
+            "tareas": [asdict(tarea) for tarea in self._tareas(proyecto)],
+            "ficha": "",
+            "bitacora": [],
+            "arranque": None,
+            "notas": None,
+        }
+        if proyecto.notas:
+            cabecera, ficha = boveda.leer_cabecera(boveda.leer(proyecto.notas / "Ficha.md"))
+            entradas = boveda.leer_bitacora(boveda.leer(proyecto.notas / "Bitacora.md"), ENTRADAS_DE_BITACORA)
+            resumen = boveda.construir_resumen(
+                proyecto.nombre,
+                proyecto.notas,
+                boveda.leer(self.configuracion.boveda / "Agente" / "Reglas.md"),
+                self.configuracion.tope_resumen,
+            )
+            datos.update(
+                ficha=ficha,
+                actualizada=cabecera.get("actualizada", ""),
+                bitacora=[asdict(entrada) for entrada in entradas],
+                arranque={
+                    "caracteres": len(resumen),
+                    "tokens": round(len(resumen) / CARACTERES_POR_TOKEN),
+                    "tope": self.configuracion.tope_resumen,
+                },
+                notas=str(proyecto.notas),
+            )
+        return datos
+
+    def _con_ficha(self, nombre):
+        proyecto = self._buscar(nombre)
+        if not proyecto.notas:
+            raise Fallo(409, f"«{nombre}» todavía no tiene ficha en la bóveda.")
+        return proyecto
+
+    def marcar_tarea(self, nombre, linea, texto, hecha):
+        proyecto = self._con_ficha(nombre)
+        try:
+            boveda.marcar_tarea(proyecto.notas / "Tareas.md", linea, texto, hecha)
+        except boveda.TareaNoEncontrada:
+            raise Fallo(409, "Esa tarea ya no está en Tareas.md. Se ha vuelto a cargar la lista.") from None
+        return {"tareas": [asdict(tarea) for tarea in self._tareas(proyecto)]}
+
+    def archivar(self, nombre):
+        proyecto = self._con_ficha(nombre)
+        movidas = boveda.archivar_hechas(proyecto.notas, self.hoy())
+        return {"movidas": movidas, "tareas": [asdict(tarea) for tarea in self._tareas(proyecto)]}
+
+    def _abrir(self, proyecto, orden):
+        if not proyecto.existe:
+            raise Fallo(409, f"La carpeta {proyecto.ruta} no existe. Corrige «ruta» en la ficha.")
+        try:
+            self.lanzar(self.configuracion, proyecto.ruta, orden)
+        except OSError as error:
+            raise Fallo(500, f"No se pudo abrir la terminal: {error}") from error
+        return {"abierta": True}
+
+    def abrir_sesion(self, nombre, reanudar=None):
+        proyecto = self._con_ficha(nombre)
+        if reanudar is not None and reanudar not in {sesion.id for sesion in self._sesiones(proyecto)}:
+            raise Fallo(404, "Esa sesión no es de este proyecto.")
+        resumen = lanzador.guardar_resumen(proyecto, self.configuracion)
+        orden = lanzador.orden_de_sesion(
+            proyecto, self.configuracion, resumen, self.hoy(), reanudar=reanudar, claude=self.claude
+        )
+        return self._abrir(proyecto, orden)
+
+    def crear_ficha(self, nombre):
+        proyecto = self._buscar(nombre)
+        if proyecto.notas:
+            raise Fallo(409, f"«{nombre}» ya tiene ficha en la bóveda.")
+        return self._abrir(proyecto, lanzador.orden_de_ficha(proyecto, self.configuracion, claude=self.claude))
+
+
+def _campo(datos, clave, tipo):
+    valor = datos.get(clave)
+    if not isinstance(valor, tipo) or isinstance(valor, bool) != (tipo is bool) or valor == "":
+        raise Fallo(400, f"Falta «{clave}» o no tiene el tipo esperado.")
+    return valor
+
+
+class Manejador(BaseHTTPRequestHandler):
+    server_version = "Gestor"
+
+    def do_GET(self):
+        self._atender("GET")
+
+    def do_POST(self):
+        self._atender("POST")
+
+    def log_message(self, formato, *argumentos):
+        pass
+
+    def _atender(self, metodo):
+        if self.headers.get("Host") not in self.server.hosts:
+            return self._json(403, {"error": "Host no permitido."})
+        origen = self.headers.get("Origin")
+        if origen is not None and origen not in self.server.origenes:
+            return self._json(403, {"error": "Origen no permitido."})
+
+        partes = urlsplit(self.path)
+        if not partes.path.startswith("/api/"):
+            return self._estatico(partes.path) if metodo == "GET" else self._json(405, {"error": "Solo GET."})
+
+        recibido = self.headers.get("X-Gestor-Token", "").encode("latin-1", "replace")
+        if not hmac.compare_digest(recibido, self.server.token.encode()):
+            return self._json(403, {"error": "Falta el token de este arranque."})
+        try:
+            self._json(200, self._api(metodo, partes))
+        except Fallo as fallo:
+            self._json(fallo.estado, {"error": fallo.mensaje})
+        except Exception:
+            traceback.print_exc()
+            self._json(500, {"error": "Error interno del gestor. El detalle está en su terminal."})
+
+    def _api(self, metodo, partes):
+        panel = self.server.panel
+        if metodo == "GET":
+            if partes.path == "/api/proyectos":
+                return panel.proyectos()
+            if partes.path == "/api/proyecto":
+                return panel.proyecto(_campo({"nombre": parse_qs(partes.query).get("nombre", [""])[0]}, "nombre", str))
+            raise Fallo(404, "No existe.")
+
+        datos = self._cuerpo()
+        proyecto = _campo(datos, "proyecto", str)
+        if partes.path == "/api/tarea":
+            return panel.marcar_tarea(
+                proyecto, _campo(datos, "linea", int), _campo(datos, "texto", str), _campo(datos, "hecha", bool)
+            )
+        if partes.path == "/api/archivar":
+            return panel.archivar(proyecto)
+        if partes.path == "/api/sesion":
+            reanudar = _campo(datos, "reanudar", str) if "reanudar" in datos else None
+            return panel.abrir_sesion(proyecto, reanudar)
+        if partes.path == "/api/ficha":
+            return panel.crear_ficha(proyecto)
+        raise Fallo(404, "No existe.")
+
+    def _cuerpo(self):
+        try:
+            longitud = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            raise Fallo(400, "Content-Length no válido.") from None
+        if not 0 < longitud <= CUERPO_MAXIMO:
+            raise Fallo(400, "El cuerpo falta o es demasiado grande.")
+        try:
+            datos = json.loads(self.rfile.read(longitud))
+        except ValueError:
+            raise Fallo(400, "El cuerpo no es JSON.") from None
+        if not isinstance(datos, dict):
+            raise Fallo(400, "El cuerpo debe ser un objeto JSON.")
+        return datos
+
+    def _estatico(self, ruta):
+        if ruta not in ESTATICOS:
+            return self._json(404, {"error": "No existe."})
+        nombre, tipo = ESTATICOS[ruta]
+        self._responder(200, tipo, (WEB / nombre).read_bytes())
+
+    def _json(self, estado, datos):
+        self._responder(estado, "application/json; charset=utf-8", json.dumps(datos, ensure_ascii=False).encode())
+
+    def _responder(self, estado, tipo, contenido):
+        self.send_response(estado)
+        self.send_header("Content-Type", tipo)
+        self.send_header("Content-Length", str(len(contenido)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", POLITICA)
+        self.end_headers()
+        self.wfile.write(contenido)
+
+
+def crear_servidor(panel, token, puerto=0):
+    servidor = ThreadingHTTPServer(("127.0.0.1", puerto), Manejador)
+    servidor.daemon_threads = True
+    puerto = servidor.server_address[1]
+    servidor.panel = panel
+    servidor.token = token
+    servidor.hosts = {f"127.0.0.1:{puerto}", f"localhost:{puerto}"}
+    servidor.origenes = {f"http://{host}" for host in servidor.hosts}
+    return servidor
+
+
+def main(argumentos=None):
+    analizador = argparse.ArgumentParser(prog="gestor", description="Panel local para gestionar proyectos.")
+    analizador.add_argument("--puerto", type=int, default=0, help="puerto en 127.0.0.1 (por defecto, uno libre)")
+    analizador.add_argument("--no-abrir", action="store_true", help="no abrir el navegador")
+    opciones = analizador.parse_args(argumentos)
+
+    try:
+        configuracion = config.cargar()
+    except config.ConfiguracionInvalida as error:
+        sys.exit(f"gestor: {error}")
+
+    token = secrets.token_urlsafe(32)
+    panel = Panel(configuracion, claude=shutil.which("claude") or "claude")
+    servidor = crear_servidor(panel, token, opciones.puerto)
+    direccion = f"http://127.0.0.1:{servidor.server_address[1]}/#t={token}"
+    print(f"Gestor en marcha. Ábrelo con este enlace (vale hasta que lo pares con Ctrl+C):\n\n  {direccion}\n", flush=True)
+    if not opciones.no_abrir:
+        webbrowser.open(direccion)
+    try:
+        servidor.serve_forever()
+    except KeyboardInterrupt:
+        print("\nGestor parado.")
+    finally:
+        servidor.server_close()
