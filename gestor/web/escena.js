@@ -12,7 +12,8 @@ import { UnrealBloomPass } from './vendor/addons/postprocessing/UnrealBloomPass.
 import { OutputPass } from './vendor/addons/postprocessing/OutputPass.js';
 
 const ORO = 0xf2c14e;
-const ASTROS = ['#ffd98a', '#b9d2ff', '#ffb48f', '#d8c8ff', '#a8f0dc'];
+// Todos los astros son soles: cada proyecto lleva un tono entre el amarillo y el naranja.
+const ASTROS = ['#ffc24d', '#ffb03b', '#ff9f38', '#ffcc5e', '#ffa648'];
 // Cada paleta: fondo, tono medio y luces.
 const PALETAS = {
   ligera: [['#0b3a47', '#2fa39a', '#c4f7ea'], ['#0c3550', '#38a9c4', '#d0f4ff'], ['#0d4636', '#5cc8b8', '#e6fff5']],
@@ -25,6 +26,8 @@ const R_MAX = 13.5;
 const TAU = Math.PI * 2;
 const CAMPO = 42;
 const COSTE_CON_ANILLOS = 100;
+const RADIO_ASTRO = 1.2;
+const LADO_CORONA = 8;
 
 function semillaDe(texto) {
   let valor = 2166136261;
@@ -141,7 +144,8 @@ const VERTICE_ASTRO = `
   }
 `;
 
-// Superficie del astro: granulación en movimiento y limbo encendido.
+// Superficie del astro: granulación en movimiento, de brasa en lo hondo a amarillo encendido
+// en las crestas, y un borde que se oscurece hacia el naranja como el de un sol.
 const FRAGMENTO_ASTRO = `${RUIDO}
   uniform float uTiempo;
   uniform vec3 uColor;
@@ -154,28 +158,30 @@ const FRAGMENTO_ASTRO = `${RUIDO}
     float grande = fbm(p * 3.0 + vec3(t, -t * 0.6, t * 0.4));
     float fino = fbm(p * 9.5 + vec3(-t * 1.6, t, 0.0));
     float celdas = smoothstep(0.3, 0.8, grande * 0.62 + fino * 0.5);
-    float limbo = pow(1.0 - max(dot(normalize(vNormalV), normalize(-vPosV)), 0.0), 2.0);
-    vec3 caliente = mix(uColor, vec3(1.0), 0.8);
-    vec3 color = mix(uColor * 0.5, caliente, celdas);
-    color += uColor * limbo * 0.45;
-    gl_FragColor = vec4(color * (0.75 + 1.05 * celdas), 1.0);
+    float centro = max(dot(normalize(vNormalV), normalize(-vPosV)), 0.0);
+    vec3 hondo = uColor * vec3(0.8, 0.42, 0.3);
+    vec3 cresta = mix(uColor, vec3(1.0, 0.86, 0.34), 0.6);
+    vec3 color = mix(hondo, cresta, celdas) * (0.8 + 0.75 * celdas);
+    color *= mix(vec3(0.78, 0.52, 0.38), vec3(1.0), pow(centro, 0.55));
+    gl_FragColor = vec4(color, 1.0);
   }
 `;
 
-// Corona: un plano que mira siempre a la cámara, con rayos que respiran.
-const FRAGMENTO_CORONA = `${RUIDO}
+// Corona: un plano que mira siempre a la cámara, con una capa fina y pareja de brillo pegada
+// al limbo. vPlano va en unidades de la escena: el limbo queda a RADIO_ASTRO del centro.
+const FRAGMENTO_CORONA = `
   uniform float uTiempo;
   uniform vec3 uColor;
-  varying vec2 vUv;
+  varying vec2 vPlano;
   void main() {
-    vec2 q = vUv - 0.5;
-    float r = length(q) * 2.0;
-    vec2 giro = q / max(length(q), 0.0001);
-    float rayos = noise(vec3(giro * 2.4, r * 1.6 - uTiempo * 0.12));
-    rayos = 0.55 * rayos + 0.45 * noise(vec3(giro * 7.0, uTiempo * 0.07 + 5.0));
-    float caida = pow(max(0.0, 1.0 - r), 2.4);
-    float fuerza = caida * (0.35 + 1.1 * rayos);
-    gl_FragColor = vec4(uColor * fuerza * 0.8, fuerza);
+    float r = length(vPlano);
+    float d = max(r - ${RADIO_ASTRO.toFixed(2)}, 0.0);
+    // La capa, apretada contra el limbo, y debajo un velo muy tenue que la funde con el cielo.
+    float brillo = 0.55 * exp(-d * 5.0) + 0.08 * exp(-d * 1.3);
+    brillo *= 1.0 + 0.04 * sin(uTiempo * 0.8);
+    brillo *= smoothstep(${(LADO_CORONA / 2).toFixed(2)}, ${(LADO_CORONA * 0.4).toFixed(2)}, r);
+    vec3 color = mix(mix(uColor, vec3(1.0, 0.86, 0.34), 0.5), uColor, smoothstep(0.0, 0.5, d));
+    gl_FragColor = vec4(color * brillo, 1.0);
   }
 `;
 
@@ -293,6 +299,56 @@ const ANILLOS = {
     }`,
 };
 
+// Estela: una cinta que nace detrás del planeta y da siempre la cara a la cámara. Sale casi
+// blanca, toma el color del planeta y se enfría hacia el violeta mientras se deshilacha.
+// La geometría solo lleva el largo (x, 0 en el planeta) y el lado (y): el arco se traza aquí.
+const ESTELA = {
+  vertexShader: `
+    uniform float uRadio;
+    uniform float uArco;
+    uniform float uAncho;
+    varying vec2 vCinta;
+    void main() {
+      float t = position.x;
+      float angulo = -t * uArco;
+      vec3 centro = vec3(cos(angulo), 0.0, sin(angulo)) * uRadio;
+      vec3 avance = vec3(-sin(angulo), 0.0, cos(angulo));
+      vec4 mv = modelViewMatrix * vec4(centro, 1.0);
+      vec3 lateral = cross(normalize(mat3(modelViewMatrix) * avance), normalize(mv.xyz));
+      lateral /= max(length(lateral), 0.0001);
+      mv.xyz += lateral * position.y * uAncho * 0.5 * pow(1.0 - t, 0.6);
+      vCinta = vec2(t, position.y);
+      gl_Position = projectionMatrix * mv;
+    }`,
+  fragmentShader: `${RUIDO}
+    uniform vec3 uCabeza;
+    uniform vec3 uCuerpo;
+    uniform vec3 uCola;
+    uniform float uTiempo;
+    uniform float uSemilla;
+    uniform float uInicio;
+    uniform float uFuerza;
+    varying vec2 vCinta;
+    void main() {
+      // uInicio es el tramo que queda dentro del planeta: la estela asoma justo al salir de él.
+      float nace = smoothstep(uInicio * 0.75, uInicio * 1.2, vCinta.x);
+      float s = clamp((vCinta.x - uInicio) / (1.0 - uInicio), 0.0, 1.0);
+      float lado = abs(vCinta.y);
+
+      // A lo ancho: un hilo encendido por el centro y un velo que se deshace hacia el borde.
+      float velo = pow(1.0 - lado * lado, 2.0);
+      float hilo = exp(-lado * lado * 30.0);
+      // Hebras largas que se quedan atrás al paso del planeta; hacia la cola quedan cada vez menos.
+      float hebras = noise(vec3(vCinta.y * 3.0 + uSemilla, s * 3.5 - uTiempo * 0.14, uSemilla * 1.7));
+      float deshecho = smoothstep(s * 0.55 - 0.2, s * 0.55 + 0.45, hebras);
+      float brillo = nace * pow(1.0 - s, 1.5) * (0.5 * velo * deshecho + 0.3 * hilo * (1.0 - s));
+
+      vec3 color = mix(uCabeza, uCuerpo, smoothstep(0.0, 0.22, s));
+      color = mix(color, uCola, smoothstep(0.2, 0.85, s));
+      gl_FragColor = vec4(color * brillo * uFuerza, 1.0);
+    }`,
+};
+
 // Polvo dorado del cinturón del umbral: la posición sale del ángulo, el radio y el tiempo.
 const POLVO = {
   vertexShader: `
@@ -352,30 +408,6 @@ function texturaAro() {
       g.stroke();
     }
   }, 256);
-}
-
-// Cuatro puntas finas, como el destello de una estrella en una placa fotográfica.
-function texturaDestello() {
-  return textura((g, n) => {
-    g.translate(n / 2, n / 2);
-    for (const giro of [0, Math.PI / 2]) {
-      g.save();
-      g.rotate(giro);
-      const degradado = g.createLinearGradient(-n / 2, 0, n / 2, 0);
-      degradado.addColorStop(0, 'rgba(255,255,255,0)');
-      degradado.addColorStop(0.5, 'rgba(255,255,255,0.95)');
-      degradado.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = degradado;
-      g.beginPath();
-      g.moveTo(-n / 2, 0);
-      g.lineTo(0, -n * 0.009);
-      g.lineTo(n / 2, 0);
-      g.lineTo(0, n * 0.009);
-      g.closePath();
-      g.fill();
-      g.restore();
-    }
-  }, 512);
 }
 
 // Estrella fugaz: una raya que se apaga hacia la cola (a la izquierda).
@@ -517,36 +549,33 @@ function anillo(radio, grosor, color, opacidad, intensidad = 1) {
   return malla;
 }
 
-// Estela que deja un planeta en su órbita: un arco que se afina y se apaga hacia atrás.
-function geometriaEstela(radio, ancho, color) {
-  const pasos = 40;
-  const arco = Math.min(1.5, 6 / radio);
-  const tinte = new THREE.Color(color);
+// Cinta común a todas las estelas: x recorre el largo (0 en el planeta) e y cruza el ancho.
+function geometriaCinta() {
+  const pasos = 48;
   const posicion = new Float32Array((pasos + 1) * 6);
-  const colores = new Float32Array((pasos + 1) * 6);
   const indices = [];
   for (let i = 0; i <= pasos; i += 1) {
-    const t = i / pasos;
-    const angulo = -t * arco;
-    const medio = ancho * 0.5 * (1 - t);
-    const brillo = 0.6 * (1 - t) ** 2;
-    [radio - medio, radio + medio].forEach((r, lado) => {
-      const k = (i * 2 + lado) * 3;
-      posicion.set([Math.cos(angulo) * r, 0, Math.sin(angulo) * r], k);
-      colores.set([tinte.r * brillo, tinte.g * brillo, tinte.b * brillo], k);
-    });
+    posicion.set([i / pasos, -1, 0, i / pasos, 1, 0], i * 6);
     if (i < pasos) indices.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
   }
   const geometria = new THREE.BufferGeometry();
   geometria.setAttribute('position', new THREE.BufferAttribute(posicion, 3));
-  geometria.setAttribute('color', new THREE.BufferAttribute(colores, 3));
   geometria.setIndex(indices);
+  geometria.compartida = true;
   return geometria;
+}
+
+// Color de la cola de una estela: el del planeta, un paso hacia el violeta y más saturado.
+function colorDeCola(medio) {
+  const hsl = new THREE.Color(medio).getHSL({}, THREE.SRGBColorSpace);
+  const haciaVioleta = ((0.75 - hsl.h + 1.5) % 1) - 0.5;
+  const tono = (hsl.h + Math.sign(haciaVioleta) * Math.min(Math.abs(haciaVioleta), 0.1) + 1) % 1;
+  return new THREE.Color().setHSL(tono, Math.min(1, hsl.s * 1.15 + 0.1), 0.5, THREE.SRGBColorSpace);
 }
 
 function soltar(objeto) {
   objeto.traverse((nodo) => {
-    // La geometría de los sprites y la de los planetas son comunes: no se sueltan.
+    // La geometría de los sprites, la de los planetas y la de las estelas son comunes: no se sueltan.
     if (nodo.isMesh && !nodo.geometry.compartida) nodo.geometry.dispose();
     if (nodo.material) nodo.material.dispose();
   });
@@ -611,20 +640,16 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
   const colorAstro = new THREE.Color(ASTROS[0]);
   const colorAstroObjetivo = new THREE.Color(ASTROS[0]);
   const uniformesAstro = { uTiempo: reloj, uColor: { value: colorAstro } };
-  const nucleo = new THREE.Mesh(new THREE.SphereGeometry(1.2, 64, 48), new THREE.ShaderMaterial({
+  const nucleo = new THREE.Mesh(new THREE.SphereGeometry(RADIO_ASTRO, 64, 48), new THREE.ShaderMaterial({
     uniforms: uniformesAstro, vertexShader: VERTICE_ASTRO, fragmentShader: FRAGMENTO_ASTRO,
   }));
-  const corona = new THREE.Mesh(new THREE.PlaneGeometry(15, 15), new THREE.ShaderMaterial({
+  const corona = new THREE.Mesh(new THREE.PlaneGeometry(LADO_CORONA, LADO_CORONA), new THREE.ShaderMaterial({
     uniforms: uniformesAstro,
-    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    vertexShader: 'varying vec2 vPlano; void main() { vPlano = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: FRAGMENTO_CORONA,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   }));
-  const puntas = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: texturaDestello(), color: colorAstro, transparent: true, opacity: 0.38, blending: THREE.AdditiveBlending, depthWrite: false,
-  }));
-  puntas.scale.setScalar(13);
-  sistema.add(nucleo, corona, puntas);
+  sistema.add(nucleo, corona);
 
   const guias = new THREE.Group();
   const polvo = crearPolvo(escalaPixel, reloj);
@@ -632,6 +657,7 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
 
   const geometriaCuerpo = new THREE.SphereGeometry(1, 48, 32);
   geometriaCuerpo.compartida = true;
+  const geometriaEstela = geometriaCinta();
   const marcador = new THREE.Sprite(new THREE.SpriteMaterial({
     map: texturaAro(), color: ORO, transparent: true, depthWrite: false, depthTest: false,
   }));
@@ -715,8 +741,10 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
       cuerpo.anillos.material.uniforms.uB.value.set(medio);
       cuerpo.anillos.material.uniforms.uC.value.set(luces);
     }
-    cuerpo.color = medio;
-    cuerpo.estela.radio = -1;
+    const estela = cuerpo.estela.material.uniforms;
+    estela.uCabeza.value.set(luces).lerp(new THREE.Color(medio), 0.35);
+    estela.uCuerpo.value.set(medio);
+    estela.uCola.value.copy(colorDeCola(medio));
   }
 
   function crearCuerpo(sesion, orden) {
@@ -759,10 +787,17 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
     const radio = radioDe(sesion.contexto);
     const orbita = anillo(1, 0.028 / radio, 0xb6c2ff, 0.12);
     orbita.scale.setScalar(radio);
-    const estela = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({
-      vertexColors: true, transparent: true, opacity: 0, side: THREE.DoubleSide,
-      depthWrite: false, blending: THREE.AdditiveBlending,
+    const estela = new THREE.Mesh(geometriaEstela, new THREE.ShaderMaterial({
+      ...ESTELA,
+      uniforms: {
+        uCabeza: { value: new THREE.Color() }, uCuerpo: { value: new THREE.Color() }, uCola: { value: new THREE.Color() },
+        uRadio: { value: radio }, uArco: { value: 1 }, uAncho: { value: 0 }, uInicio: { value: 0 },
+        uTiempo: reloj, uSemilla: { value: (semilla % 1000) / 10 }, uFuerza: { value: 0 },
+      },
+      side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     }));
+    // El arco se traza en el sombreador: la caja de la geometría no sirve para descartarla.
+    estela.frustumCulled = false;
     estela.visible = !reducido;
     sistema.add(grupo, orbita, estela);
 
@@ -775,7 +810,6 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
       anillos,
       orbita,
       estela,
-      color: '#ffffff',
       radio,
       radioObjetivo: radio,
       angulo: (semilla / 4294967296) * TAU,
@@ -1050,9 +1084,6 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
     }
     colorAstro.lerp(colorAstroObjetivo, suavizado(dt, 3));
     corona.quaternion.copy(camara.quaternion);
-    const pulso = 1 + 0.03 * Math.sin(tiempo * 1.3);
-    puntas.scale.setScalar(13 * pulso);
-    puntas.material.rotation = tiempo * 0.02;
     nucleo.rotation.y = tiempo * 0.03;
 
     // Rótulos de los anillos: en el extremo derecho de cada elipse, vista desde la cámara.
@@ -1100,13 +1131,15 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
       if (cuerpo.anillos) cuerpo.anillos.material.uniforms.uAtenuado.value = cuerpo.atenuado;
       cuerpo.orbita.scale.setScalar(cuerpo.radio);
       cuerpo.orbita.material.opacity = (0.12 + 0.4 * cuerpo.realce) * cuerpo.escala * (1 - 0.7 * cuerpo.atenuado);
-      if (Math.abs(cuerpo.estela.radio - cuerpo.radio) > 0.04) {
-        cuerpo.estela.geometry.dispose();
-        cuerpo.estela.geometry = geometriaEstela(cuerpo.radio, cuerpo.tamano * 1.3, cuerpo.color);
-        cuerpo.estela.radio = cuerpo.radio;
-      }
+      // Estela: tan ancha como el planeta al nacer y de largo parecido en todas las órbitas.
+      const arco = Math.min(1.7, 7 / cuerpo.radio);
+      const estela = cuerpo.estela.material.uniforms;
+      estela.uRadio.value = cuerpo.radio;
+      estela.uArco.value = arco;
+      estela.uAncho.value = tamano * 2;
+      estela.uInicio.value = Math.min(0.5, tamano / (arco * cuerpo.radio));
+      estela.uFuerza.value = cuerpo.escala * (1 - 0.85 * cuerpo.atenuado) * (1 + 0.5 * cuerpo.realce);
       cuerpo.estela.rotation.y = -cuerpo.angulo;
-      cuerpo.estela.material.opacity = cuerpo.escala * (1 - 0.85 * cuerpo.atenuado);
 
       const p = aPantalla(x, 0, z);
       const borde = aPantalla(x, tamano, z);
