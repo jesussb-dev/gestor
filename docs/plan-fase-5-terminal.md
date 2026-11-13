@@ -122,7 +122,7 @@ except OSError as error:
 
 Sin `preexec_fn` ni `pty.fork()` (el servidor tiene hilos). Un hilo demonio por terminal lee `os.read(maestro, 65536)`; con `OSError` o lectura vacía: `codigo = proceso.wait()`, `viva = False`, suceso `fin`, cerrar el maestro.
 
-- [ ] **Pruebas** en `tests/test_terminales.py`. Base común:
+- [x] **Pruebas** en `tests/test_terminales.py`. Base común:
 
 ```python
 PY = sys.executable
@@ -168,9 +168,9 @@ class Base(unittest.TestCase):
 | `test_la_salida_no_parte_los_caracteres` | `[PY, "-c", "print('ñ' * 5000)"]` | tras `fin`, `"ñ" * 5000 in salida.decode()` |
 | `test_quien_deja_de_escuchar_no_estorba` | `sh -c 'sleep 0.2; echo x'` | tras `desuscribir`, `self.t.escuchan == 0` y la orden termina sin error |
 
-- [ ] Ejecutar `python3 -m unittest tests.test_terminales -v`: fallan por `ModuleNotFoundError`.
-- [ ] Implementar lo de «Produce». Ejecutar: pasan.
-- [ ] Commit: «Terminales: órdenes en pseudoterminal y reparto de su salida».
+- [x] Ejecutar `python3 -m unittest tests.test_terminales -v`: fallan por `ModuleNotFoundError`.
+- [x] Implementar lo de «Produce». Ejecutar: pasan.
+- [x] Commit: «Terminales: órdenes en pseudoterminal y reparto de su salida».
 
 ### Tarea 3 · `terminales`: teclas, tamaño, cierre y memoria
 

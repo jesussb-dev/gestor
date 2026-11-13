@@ -1,0 +1,187 @@
+"""Terminales abiertas dentro del panel: una orden por pseudoterminal y su salida, repartida.
+
+Cada orden corre en su propia sesión, con la pseudoterminal como terminal de control, así que
+recibe los cambios de tamaño y muere si el panel desaparece. Un hilo por terminal lee lo que
+pinta, guarda lo reciente (para repintar una página que se recarga) y lo reparte a quien escucha.
+Qué orden se abre lo decide quien llama, nunca el navegador.
+"""
+
+import base64
+import os
+import pty
+import queue
+import secrets
+import signal
+import subprocess
+import sys
+import termios
+import threading
+import time
+
+MEMORIA = 512 * 1024  # bytes de salida reciente que se guardan por terminal
+ESPERA_AL_CERRAR = 3.0  # segundos entre SIGHUP y SIGKILL
+LECTURA = 65536  # bytes por lectura de la pseudoterminal
+
+# Lo que ejecuta el hijo antes de la orden: sesión propia y la pseudoterminal como terminal de
+# control. Va en un proceso aparte (y no en `preexec_fn`) porque el servidor tiene hilos.
+TRAMPOLIN = """\
+import fcntl, os, sys, termios
+os.setsid()
+fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+try:
+    os.execvp(sys.argv[1], sys.argv[1:])
+except OSError as error:
+    sys.exit(f"gestor: no se pudo ejecutar {sys.argv[1]}: {error}")
+"""
+
+
+class NoExiste(Exception):
+    """No hay ninguna terminal abierta con ese identificador."""
+
+
+class Terminada(Exception):
+    """La orden de esa terminal ya acabó."""
+
+
+class _Terminal:
+    def __init__(self, proyecto, titulo, sesion, proceso, maestro):
+        self.id = secrets.token_urlsafe(12)
+        self.proyecto = proyecto
+        self.titulo = titulo
+        self.sesion = sesion
+        self.proceso = proceso
+        self.maestro = maestro
+        self.memoria = bytearray()
+        self.viva = True
+        self.codigo = None
+
+    def descripcion(self):
+        return {
+            "id": self.id,
+            "proyecto": self.proyecto,
+            "sesion": self.sesion,
+            "titulo": self.titulo,
+            "viva": self.viva,
+            "codigo": self.codigo,
+        }
+
+
+def _en_base64(datos):
+    return base64.b64encode(datos).decode("ascii")
+
+
+def _senalar(proceso, senal):
+    """Manda la señal al grupo de la orden; si el grupo aún no existe, al proceso.
+
+    Solo mientras el proceso no se haya recogido: después su número puede ser ya de otro.
+    """
+    if proceso.poll() is not None:
+        return
+    try:
+        os.killpg(proceso.pid, senal)
+    except ProcessLookupError:
+        proceso.send_signal(senal)
+
+
+class Terminales:
+    def __init__(self):
+        # Un solo cerrojo para el registro, la memoria de cada terminal y las colas: quien se
+        # suscribe ve una foto coherente y, desde ahí, cada suceso una sola vez y en orden.
+        self._cerrojo = threading.Lock()
+        self._abiertas = {}
+        self._colas = []
+
+    @property
+    def escuchan(self):
+        with self._cerrojo:
+            return len(self._colas)
+
+    def abrir(self, proyecto, titulo, directorio, orden, sesion=None, filas=30, columnas=120):
+        maestro, esclavo = pty.openpty()
+        try:
+            termios.tcsetwinsize(esclavo, (filas, columnas))
+            proceso = subprocess.Popen(
+                [sys.executable, "-I", "-c", TRAMPOLIN, *orden],
+                cwd=directorio,
+                stdin=esclavo,
+                stdout=esclavo,
+                stderr=esclavo,
+                close_fds=True,
+                env={**os.environ, "TERM": "xterm-256color", "COLORTERM": "truecolor"},
+            )
+        except BaseException:
+            os.close(maestro)
+            raise
+        finally:
+            os.close(esclavo)
+        terminal = _Terminal(proyecto, titulo, sesion, proceso, maestro)
+        with self._cerrojo:
+            self._abiertas[terminal.id] = terminal
+            descripcion = terminal.descripcion()
+            self._repartir({"t": "alta", "terminal": descripcion})
+        threading.Thread(
+            target=self._leer, args=(terminal,), name=f"terminal-{terminal.id}", daemon=True
+        ).start()
+        return descripcion
+
+    def lista(self):
+        with self._cerrojo:
+            return [terminal.descripcion() for terminal in self._abiertas.values()]
+
+    def suscribir(self):
+        """Una cola de sucesos que empieza con la foto de lo que hay y acaba esa foto en `al_dia`."""
+        cola = queue.Queue()
+        with self._cerrojo:
+            for terminal in self._abiertas.values():
+                cola.put({"t": "alta", "terminal": terminal.descripcion()})
+                if terminal.memoria:
+                    cola.put(
+                        {"t": "salida", "id": terminal.id, "d": _en_base64(terminal.memoria)}
+                    )
+            cola.put({"t": "al_dia"})
+            self._colas.append(cola)
+        return cola
+
+    def desuscribir(self, cola):
+        with self._cerrojo:
+            if cola in self._colas:
+                self._colas.remove(cola)
+
+    def cerrar_todas(self):
+        """Síncrona: al volver no queda ninguna orden viva."""
+        with self._cerrojo:
+            terminales = list(self._abiertas.values())
+            self._abiertas.clear()
+        for terminal in terminales:
+            _senalar(terminal.proceso, signal.SIGHUP)
+        limite = time.monotonic() + ESPERA_AL_CERRAR
+        for terminal in terminales:
+            try:
+                terminal.proceso.wait(max(0.0, limite - time.monotonic()))
+            except subprocess.TimeoutExpired:
+                _senalar(terminal.proceso, signal.SIGKILL)
+                terminal.proceso.wait()
+
+    def _repartir(self, suceso):
+        """Con el cerrojo ya tomado."""
+        for cola in self._colas:
+            cola.put(suceso)
+
+    def _leer(self, terminal):
+        """Hilo de cada terminal: reparte lo que pinta la orden y avisa cuando acaba."""
+        while True:
+            try:
+                datos = os.read(terminal.maestro, LECTURA)
+            except OSError:  # error 5: la orden cerró su extremo
+                break
+            if not datos:
+                break
+            with self._cerrojo:
+                terminal.memoria += datos
+                self._repartir({"t": "salida", "id": terminal.id, "d": _en_base64(datos)})
+        codigo = terminal.proceso.wait()
+        with self._cerrojo:
+            terminal.viva = False
+            terminal.codigo = codigo
+            self._repartir({"t": "fin", "id": terminal.id, "codigo": codigo})
+        os.close(terminal.maestro)
