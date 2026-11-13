@@ -50,7 +50,8 @@ class _Terminal:
         self.titulo = titulo
         self.sesion = sesion
         self.proceso = proceso
-        self.maestro = maestro
+        self.maestro = maestro  # None cuando ya se ha cerrado
+        self.uso = threading.Lock()  # quien escribe en el maestro, lo redimensiona o lo cierra
         self.memoria = bytearray()
         self.viva = True
         self.codigo = None
@@ -81,6 +82,14 @@ def _senalar(proceso, senal):
         os.killpg(proceso.pid, senal)
     except ProcessLookupError:
         proceso.send_signal(senal)
+
+
+def _rematar(proceso, espera):
+    """Hilo de `cerrar`: si la orden no ha hecho caso de la primera señal, la mata."""
+    try:
+        proceso.wait(espera)
+    except subprocess.TimeoutExpired:
+        _senalar(proceso, signal.SIGKILL)
 
 
 class Terminales:
@@ -147,6 +156,51 @@ class Terminales:
             if cola in self._colas:
                 self._colas.remove(cola)
 
+    def de_sesion(self, sesion):
+        """La terminal viva de esa sesión de Claude Code, si el panel la tiene abierta."""
+        with self._cerrojo:
+            for terminal in self._abiertas.values():
+                if terminal.viva and terminal.sesion == sesion:
+                    return terminal.descripcion()
+        return None
+
+    def escribir(self, id, datos):
+        """Teclas hacia la orden. `Terminada` si ya acabó."""
+        terminal = self._buscar(id)
+        with terminal.uso:
+            if not terminal.viva or terminal.maestro is None:
+                raise Terminada(id)
+            pendiente = memoryview(datos)
+            while pendiente:
+                try:
+                    enviados = os.write(terminal.maestro, pendiente)
+                except OSError as error:  # la orden acabó a media escritura
+                    raise Terminada(id) from error
+                pendiente = pendiente[enviados:]
+
+    def redimensionar(self, id, filas, columnas):
+        """Cambia el tamaño; la orden se entera con SIGWINCH. En una terminada no hace nada."""
+        terminal = self._buscar(id)
+        with terminal.uso:
+            if terminal.maestro is not None:
+                termios.tcsetwinsize(terminal.maestro, (filas, columnas))
+
+    def cerrar(self, id):
+        """La quita, avisa de la baja y mata lo que quede, sin esperar a que muera."""
+        with self._cerrojo:
+            terminal = self._abiertas.pop(id, None)
+            if terminal is None:
+                raise NoExiste(id)
+            self._repartir({"t": "baja", "id": id})
+        if terminal.proceso.poll() is None:
+            _senalar(terminal.proceso, signal.SIGHUP)
+            threading.Thread(
+                target=_rematar,
+                args=(terminal.proceso, ESPERA_AL_CERRAR),
+                name=f"cierre-{id}",
+                daemon=True,
+            ).start()
+
     def cerrar_todas(self):
         """Síncrona: al volver no queda ninguna orden viva."""
         with self._cerrojo:
@@ -161,6 +215,13 @@ class Terminales:
             except subprocess.TimeoutExpired:
                 _senalar(terminal.proceso, signal.SIGKILL)
                 terminal.proceso.wait()
+
+    def _buscar(self, id):
+        with self._cerrojo:
+            terminal = self._abiertas.get(id)
+        if terminal is None:
+            raise NoExiste(id)
+        return terminal
 
     def _repartir(self, suceso):
         """Con el cerrojo ya tomado."""
@@ -177,11 +238,26 @@ class Terminales:
             if not datos:
                 break
             with self._cerrojo:
-                terminal.memoria += datos
-                self._repartir({"t": "salida", "id": terminal.id, "d": _en_base64(datos)})
+                if self._abiertas.get(terminal.id) is terminal:
+                    self._guardar(terminal, datos)
+                    self._repartir({"t": "salida", "id": terminal.id, "d": _en_base64(datos)})
         codigo = terminal.proceso.wait()
         with self._cerrojo:
             terminal.viva = False
             terminal.codigo = codigo
-            self._repartir({"t": "fin", "id": terminal.id, "codigo": codigo})
-        os.close(terminal.maestro)
+            if self._abiertas.get(terminal.id) is terminal:
+                self._repartir({"t": "fin", "id": terminal.id, "codigo": codigo})
+        # Con el cerrojo de uso: nadie puede estar escribiendo en un número de fichero que,
+        # una vez cerrado, el sistema puede dar a otra cosa.
+        with terminal.uso:
+            os.close(terminal.maestro)
+            terminal.maestro = None
+
+    @staticmethod
+    def _guardar(terminal, datos):
+        """Añade a la memoria; si se pasa, tira lo más antiguo y deja el principio en una línea."""
+        terminal.memoria += datos
+        sobra = len(terminal.memoria) - MEMORIA
+        if sobra > 0:
+            salto = terminal.memoria.find(b"\n", sobra)
+            del terminal.memoria[: sobra if salto < 0 else salto + 1]

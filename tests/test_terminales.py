@@ -6,6 +6,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from gestor import terminales
 
@@ -201,6 +202,157 @@ class AbrirYRepartir(Base):
         self.t.desuscribir(cola)
         self.t.desuscribir(cola)
         self.assertEqual(self.t.escuchan, 0)
+
+
+RECIBE_UN_PEGADO = """\
+import sys, tty
+tty.setraw(0)
+print('listo', flush=True)
+n = 0
+while n < 200000: n += len(sys.stdin.buffer.read1(65536))
+print('total', n, flush=True)
+"""
+
+AVISA_DEL_TAMANO = """\
+import os, signal, time
+signal.signal(signal.SIGWINCH, lambda *a: print(os.get_terminal_size(), flush=True))
+print('listo', flush=True)
+while True: time.sleep(0.05)
+"""
+
+IGNORA_LA_SENAL = 'trap "" HUP; echo $$; while :; do sleep 0.1; done'
+
+
+class TeclasTamanoYCierre(Base):
+    def listo(self, cola):
+        self.hasta(cola, lambda sucesos, salida: b"listo" in salida)
+
+    def test_lo_que_se_escribe_llega_a_la_orden(self):
+        cola = self.t.suscribir()
+        descripcion = self.abrir(["cat"])
+        self.t.escribir(descripcion["id"], b"hola\n")
+        # Una vez lo repite la terminal (el eco) y otra lo devuelve `cat`.
+        self.hasta(cola, lambda sucesos, salida: salida.count(b"hola") == 2)
+
+    def test_un_pegado_largo_llega_entero(self):
+        cola = self.t.suscribir()
+        descripcion = self.abrir([PY, "-c", RECIBE_UN_PEGADO])
+        self.listo(cola)
+        self.t.escribir(descripcion["id"], b"x" * 200000)
+        self.hasta(cola, lambda sucesos, salida: b"total 200000" in salida)
+
+    def test_cambiar_el_tamano_avisa_a_la_orden(self):
+        cola = self.t.suscribir()
+        descripcion = self.abrir([PY, "-c", AVISA_DEL_TAMANO])
+        self.listo(cola)
+        self.t.redimensionar(descripcion["id"], 40, 100)
+        self.hasta(cola, lambda sucesos, salida: b"columns=100, lines=40" in salida)
+
+    def test_lo_que_no_existe_se_dice(self):
+        with self.assertRaises(terminales.NoExiste):
+            self.t.escribir("nada", b"x")
+        with self.assertRaises(terminales.NoExiste):
+            self.t.redimensionar("nada", 30, 100)
+        with self.assertRaises(terminales.NoExiste):
+            self.t.cerrar("nada")
+
+    def test_no_se_escribe_en_una_terminada(self):
+        cola = self.t.suscribir()
+        descripcion = self.abrir(["sh", "-c", "exit 0"])
+        self.hasta_el_fin(cola)
+        with self.assertRaises(terminales.Terminada):
+            self.t.escribir(descripcion["id"], b"x")
+
+    def test_cambiar_el_tamano_de_una_terminada_no_falla(self):
+        cola = self.t.suscribir()
+        descripcion = self.abrir(["sh", "-c", "exit 0"])
+        self.hasta_el_fin(cola)
+        self.t.redimensionar(descripcion["id"], 40, 100)
+
+    def test_cerrar_mata_la_orden_y_la_da_de_baja(self):
+        cola = self.t.suscribir()
+        descripcion = self.abrir(["sh", "-c", "echo $$; exec cat"])
+        pid = self.pid_de(cola)
+
+        self.t.cerrar(descripcion["id"])
+
+        self.assertIn({"t": "baja", "id": descripcion["id"]}, self.pendientes(cola))
+        self.assertEqual(self.t.lista(), [])
+        self.muere(pid)
+
+    def test_tras_la_baja_no_llega_nada_mas_de_esa_terminal(self):
+        cola = self.t.suscribir()
+        descripcion = self.abrir(["sh", "-c", "echo $$; exec cat"])
+        pid = self.pid_de(cola)
+
+        self.t.cerrar(descripcion["id"])
+        self.muere(pid)
+        time.sleep(0.2)
+
+        self.assertEqual(self.pendientes(cola)[-1], {"t": "baja", "id": descripcion["id"]})
+
+    def test_una_orden_que_ignora_la_senal_muere_igual(self):
+        cola = self.t.suscribir()
+        descripcion = self.abrir(["sh", "-c", IGNORA_LA_SENAL])
+        pid = self.pid_de(cola)
+        with mock.patch.object(terminales, "ESPERA_AL_CERRAR", 0.2):
+            self.t.cerrar(descripcion["id"])
+            self.muere(pid)
+
+    def test_cerrar_todas_mata_tambien_a_la_que_ignora_la_senal(self):
+        cola = self.t.suscribir()
+        self.abrir(["sh", "-c", IGNORA_LA_SENAL])
+        pid = self.pid_de(cola)
+        with mock.patch.object(terminales, "ESPERA_AL_CERRAR", 0.2):
+            self.t.cerrar_todas()
+        self.assertFalse(Path(f"/proc/{pid}").exists())
+
+    def test_cerrar_una_terminada_solo_la_quita(self):
+        cola = self.t.suscribir()
+        descripcion = self.abrir(["sh", "-c", "exit 0"])
+        self.hasta_el_fin(cola)
+        self.t.cerrar(descripcion["id"])
+        self.assertEqual(self.t.lista(), [])
+
+    def test_la_memoria_guarda_lo_reciente_y_empieza_en_linea(self):
+        orden = [PY, "-c", "for i in range(300): print(f'linea {i:03}')\ninput()"]
+        with mock.patch.object(terminales, "MEMORIA", 2000):
+            cola = self.t.suscribir()
+            self.abrir(orden)
+            self.hasta(cola, lambda sucesos, salida: b"linea 299" in salida)
+            sucesos = self.pendientes(self.t.suscribir())
+
+        self.assertEqual([s["t"] for s in sucesos], ["alta", "salida", "al_dia"])
+        guardado = base64.b64decode(sucesos[1]["d"])
+        self.assertLessEqual(len(guardado), 2000)
+        self.assertGreater(len(guardado), 1900)
+        self.assertTrue(guardado.startswith(b"linea "), guardado[:20])
+        self.assertIn(b"linea 299", guardado)
+        self.assertNotIn(b"linea 000", guardado)
+
+    def test_la_memoria_sin_saltos_de_linea_guarda_el_final(self):
+        orden = [PY, "-c", "print('a' * 5000 + 'fin', end='', flush=True); input()"]
+        with mock.patch.object(terminales, "MEMORIA", 2000):
+            cola = self.t.suscribir()
+            self.abrir(orden)
+            self.hasta(cola, lambda sucesos, salida: b"fin" in salida)
+            sucesos = self.pendientes(self.t.suscribir())
+
+        guardado = base64.b64decode(sucesos[1]["d"])
+        self.assertEqual(guardado, b"a" * 1997 + b"fin")
+
+    def test_de_sesion_da_la_terminal_viva(self):
+        descripcion = self.abrir(["cat"], sesion=ID)
+        self.assertEqual(self.t.de_sesion(ID)["id"], descripcion["id"])
+        self.assertIsNone(self.t.de_sesion("22222222-2222-4222-8222-222222222222"))
+        self.t.cerrar(descripcion["id"])
+        self.assertIsNone(self.t.de_sesion(ID))
+
+    def test_de_sesion_no_da_una_terminada(self):
+        cola = self.t.suscribir()
+        self.abrir(["sh", "-c", "exit 0"], sesion=ID)
+        self.hasta_el_fin(cola)
+        self.assertIsNone(self.t.de_sesion(ID))
 
 
 if __name__ == "__main__":

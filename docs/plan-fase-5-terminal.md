@@ -189,7 +189,7 @@ class Base(unittest.TestCase):
 - `cerrar`: si vive, la misma señal que `cerrar_todas`; la quita del registro y emite `baja` sin esperar; un hilo demonio manda `SIGKILL` si a los `ESPERA_AL_CERRAR` segundos sigue viva.
 - Memoria: al pasar de `MEMORIA` se descarta lo más antiguo y se conserva desde el primer salto de línea posterior al corte.
 
-- [ ] **Pruebas** (añadir a `tests/test_terminales.py`):
+- [x] **Pruebas** (añadir a `tests/test_terminales.py`):
 
 | Prueba | Orden | Debe cumplirse |
 |---|---|---|
@@ -204,8 +204,8 @@ class Base(unittest.TestCase):
 | `test_la_memoria_guarda_lo_reciente_y_empieza_en_linea` | `[PY, "-c", "for i in range(300): print(f'linea {i:03}')\ninput()"]`, con `MEMORIA` a 2000 | quien llega tarde recibe ≤ 2000 bytes, que empiezan por `b"linea "`, contienen `linea 299` y no `linea 000` |
 | `test_de_sesion_da_la_terminal_viva` | `["cat"]`, `sesion=ID` | `de_sesion(ID)["id"] == id`; otra sesión → `None`; tras `cerrar`, `None` |
 
-- [ ] Ejecutar: fallan por `AttributeError`. Implementar. Ejecutar: pasan.
-- [ ] Commit: «Terminales: teclas, tamaño, cierre y memoria de la salida».
+- [x] Ejecutar: fallan por `AttributeError`. Implementar. Ejecutar: pasan.
+- [x] Commit: «Terminales: teclas, tamaño, cierre y memoria de la salida».
 
 ### Tarea 4 · La sesión nueva nace con identificador
 
