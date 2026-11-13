@@ -58,7 +58,14 @@ class Espia(terminales.Terminales):
 
     def abrir(self, proyecto, titulo, directorio, orden, sesion=None, **mas):
         self.pedidas.append(
-            {"proyecto": proyecto, "titulo": titulo, "directorio": directorio, "orden": orden, "sesion": sesion}
+            {
+                "proyecto": proyecto,
+                "titulo": titulo,
+                "directorio": directorio,
+                "orden": orden,
+                "sesion": sesion,
+                "entorno": mas.get("entorno"),
+            }
         )
         time.sleep(self.pausa)
         return super().abrir(proyecto, titulo, directorio, ["cat"], sesion=sesion, **mas)
@@ -472,6 +479,17 @@ class SesionesDentro(ConServidor):
         self.assertEqual(datos["terminal"]["titulo"], "Demo · 2026-11-12")
         self.assertIs(datos["terminal"]["viva"], True)
         self.assertEqual(self.lanzamientos, [])
+
+    def test_la_sesion_no_hereda_las_marcas_de_otra_sesion_de_claude(self):
+        marcas = {"CLAUDE_CODE_CHILD_SESSION": "1", "CLAUDECODE": "1", "GESTOR_DE_PRUEBA": "si"}
+        with mock.patch.dict("os.environ", marcas):
+            self.pedir("POST", "/api/sesion", {"proyecto": "Demo"})
+            self.pedir("POST", "/api/ficha", {"proyecto": "SinFicha"})
+        for pedida in self.abiertas.pedidas:
+            self.assertEqual(pedida["entorno"].get("GESTOR_DE_PRUEBA"), "si")
+            self.assertNotIn("CLAUDE_CODE_CHILD_SESSION", pedida["entorno"])
+            self.assertNotIn("CLAUDECODE", pedida["entorno"])
+        self.assertEqual(len(self.abiertas.pedidas), 2)
 
     def test_cada_sesion_nueva_nace_con_un_identificador_distinto(self):
         _, una = self.pedir("POST", "/api/sesion", {"proyecto": "Demo"})

@@ -203,7 +203,9 @@ class Panel:
         if not proyecto.existe:
             raise Fallo(409, f"La carpeta {proyecto.ruta} no existe. Corrige «ruta» en la ficha.")
         try:
-            terminal = self.abiertas.abrir(proyecto.nombre, titulo, proyecto.ruta, orden, sesion=sesion)
+            terminal = self.abiertas.abrir(
+                proyecto.nombre, titulo, proyecto.ruta, orden, sesion=sesion, entorno=lanzador.entorno_de_sesion()
+            )
         except OSError as error:
             raise Fallo(500, f"No se pudo abrir la terminal: {error}") from error
         return {"terminal": terminal}

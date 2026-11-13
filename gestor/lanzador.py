@@ -1,5 +1,6 @@
 """Compone la orden de `claude` para un proyecto y la abre en una terminal."""
 
+import os
 import subprocess
 import threading
 from pathlib import Path
@@ -17,6 +18,30 @@ proyecto de `{boveda}/Proyectos/`. Pregúntame qué tareas hay pendientes.
 5. Añade el enlace a la ficha en `{boveda}/Inicio.md`.
 
 No escribas en la bóveda secretos, credenciales ni datos personales. No modifiques este repo."""
+
+# Lo que Claude Code deja en el entorno de lo que lanza para reconocerlo como cosa suya. Si el
+# gestor se arrancó desde una sesión de Claude Code, las que abre el panel no deben heredarlo:
+# con `CLAUDE_CODE_CHILD_SESSION`, por ejemplo, no guardarían su transcripción.
+MARCAS_DE_SESION = frozenset(
+    {
+        "AI_AGENT",
+        "CLAUDECODE",
+        "CLAUDE_CODE_CHILD_SESSION",
+        "CLAUDE_CODE_ENTRYPOINT",
+        "CLAUDE_CODE_EXECPATH",
+        "CLAUDE_CODE_MESSAGING_SOCKET",
+        "CLAUDE_CODE_MESSAGING_TOKEN",
+        "CLAUDE_CODE_SESSION_ATTENDED",
+        "CLAUDE_CODE_SESSION_ID",
+        "CLAUDE_PID",
+    }
+)
+
+
+def entorno_de_sesion(entorno=None):
+    """El entorno del gestor sin las marcas de la sesión de Claude Code desde la que se arrancó."""
+    entorno = os.environ if entorno is None else entorno
+    return {clave: valor for clave, valor in entorno.items() if clave not in MARCAS_DE_SESION}
 
 
 def orden_de_sesion(proyecto, configuracion, resumen, hoy, reanudar=None, claude="claude", nueva=None):

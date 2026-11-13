@@ -1,4 +1,5 @@
 import base64
+import os
 import queue
 import re
 import sys
@@ -108,6 +109,21 @@ class AbrirYRepartir(Base):
         _, salida = self.hasta(cola, lambda sucesos, salida: b"truecolor" in salida)
         self.assertIn(str(self.carpeta.resolve()).encode(), salida)
         self.assertIn(b"xterm-256color truecolor", salida)
+
+    def test_con_un_entorno_pedido_no_se_hereda_el_del_gestor(self):
+        cola = self.t.suscribir()
+        with mock.patch.dict(os.environ, {"MARCA": "heredada"}):
+            self.abrir(
+                ["sh", "-c", "echo [$MARCA] [$OTRA] [$TERM]; read x"],
+                entorno={"PATH": os.environ["PATH"], "OTRA": "pedida"},
+            )
+        self.hasta(cola, lambda sucesos, salida: b"[] [pedida] [xterm-256color]" in salida)
+
+    def test_sin_entorno_pedido_se_hereda_el_del_gestor(self):
+        cola = self.t.suscribir()
+        with mock.patch.dict(os.environ, {"MARCA": "heredada"}):
+            self.abrir(["sh", "-c", "echo [$MARCA]; read x"])
+        self.hasta(cola, lambda sucesos, salida: b"[heredada]" in salida)
 
     def test_tiene_terminal_de_control_y_el_tamano_pedido(self):
         cola = self.t.suscribir()

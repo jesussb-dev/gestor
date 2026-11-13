@@ -3,6 +3,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from gestor import config, lanzador
 
@@ -71,6 +72,41 @@ class OrdenDeSesion(Base):
             lanzador.orden_de_sesion(
                 self.proyecto, self.configuracion, Path("/c/Demo.md"), hoy="2026-11-12", reanudar=ID, nueva=ID
             )
+
+
+class EntornoDeSesion(unittest.TestCase):
+    def test_no_hereda_las_marcas_de_la_sesion_de_claude_desde_la_que_se_arranco_el_gestor(self):
+        heredado = {
+            "PATH": "/usr/bin",
+            "HOME": "/home/alguien",
+            "CLAUDECODE": "1",
+            "CLAUDE_CODE_CHILD_SESSION": "1",
+            "CLAUDE_CODE_ENTRYPOINT": "cli",
+            "CLAUDE_CODE_EXECPATH": "/x/claude",
+            "CLAUDE_CODE_MESSAGING_SOCKET": "/run/x.sock",
+            "CLAUDE_CODE_MESSAGING_TOKEN": "secreto",
+            "CLAUDE_CODE_SESSION_ATTENDED": "1",
+            "CLAUDE_CODE_SESSION_ID": ID,
+            "CLAUDE_PID": "1989",
+            "AI_AGENT": "claude-code",
+        }
+        self.assertEqual(lanzador.entorno_de_sesion(heredado), {"PATH": "/usr/bin", "HOME": "/home/alguien"})
+
+    def test_conserva_lo_que_la_persona_haya_configurado_para_claude(self):
+        suyo = {
+            "PATH": "/usr/bin",
+            "ANTHROPIC_API_KEY": "clave",
+            "CLAUDE_CONFIG_DIR": "/c",
+            "CLAUDE_CODE_USE_BEDROCK": "1",
+            "CLAUDE_EFFORT": "high",
+        }
+        self.assertEqual(lanzador.entorno_de_sesion(suyo), suyo)
+
+    def test_sin_argumento_parte_del_entorno_del_gestor(self):
+        with mock.patch.dict("os.environ", {"CLAUDE_CODE_CHILD_SESSION": "1", "GESTOR_DE_PRUEBA": "si"}):
+            entorno = lanzador.entorno_de_sesion()
+        self.assertEqual(entorno.get("GESTOR_DE_PRUEBA"), "si")
+        self.assertNotIn("CLAUDE_CODE_CHILD_SESSION", entorno)
 
 
 class OrdenDeFicha(Base):

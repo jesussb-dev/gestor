@@ -110,7 +110,9 @@ class Terminales:
         with self._cerrojo:
             return len(self._colas)
 
-    def abrir(self, proyecto, titulo, directorio, orden, sesion=None, filas=30, columnas=120):
+    def abrir(self, proyecto, titulo, directorio, orden, sesion=None, filas=30, columnas=120, entorno=None):
+        """Abre la orden en una pseudoterminal. Sin `entorno`, hereda el del gestor."""
+        entorno = os.environ if entorno is None else entorno
         maestro, esclavo = pty.openpty()
         try:
             termios.tcsetwinsize(esclavo, (filas, columnas))
@@ -121,7 +123,7 @@ class Terminales:
                 stdout=esclavo,
                 stderr=esclavo,
                 close_fds=True,
-                env={**os.environ, "TERM": "xterm-256color", "COLORTERM": "truecolor"},
+                env={**entorno, "TERM": "xterm-256color", "COLORTERM": "truecolor"},
             )
         except BaseException:
             os.close(maestro)
