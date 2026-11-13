@@ -347,7 +347,7 @@ Clase `TerminalesPorHttp(ConServidor)`; `self.id` sale de `self.abiertas.abrir("
 
 **Ficheros:** crear `gestor/web/vendor/xterm/` y `gestor/web/terminal.js`; `gestor/web/index.html`; `tests/test_servidor.py`.
 
-- [ ] Traer la librería (en una carpeta temporal fuera del repo) y copiar cuatro ficheros, renombrando `.mjs` a `.js` y quitando la línea `//# sourceMappingURL=…`:
+- [x] Traer la librería (en una carpeta temporal fuera del repo) y copiar cuatro ficheros, renombrando `.mjs` a `.js` y quitando la línea `//# sourceMappingURL=…`:
 
 ```bash
 npm pack @xterm/xterm@6.0.0 @xterm/addon-fit@0.11.0 @xterm/addon-webgl@0.19.0
@@ -355,9 +355,9 @@ npm pack @xterm/xterm@6.0.0 @xterm/addon-fit@0.11.0 @xterm/addon-webgl@0.19.0
 # lib/addon-webgl.mjs → addon-webgl.js · css/xterm.css → xterm.css · LICENSE → LICENSE-xterm.txt
 ```
 
-- [ ] `index.html`: `<link rel="stylesheet" href="/vendor/xterm/xterm.css">` antes de `/estilo.css`.
-- [ ] Prueba en `Seguridad`, `test_la_terminal_web_se_sirve_desde_el_propio_gestor`: `/vendor/xterm/xterm.js` → 200 y `text/javascript`, con `export{` dentro; `/vendor/xterm/xterm.css` → 200 y `text/css`; `/vendor/xterm/LICENSE-xterm.txt` → 404. `test_la_pagina_no_carga_nada_de_fuera` sigue en verde.
-- [ ] `gestor/web/terminal.js`:
+- [x] `index.html`: `<link rel="stylesheet" href="/vendor/xterm/xterm.css">` antes de `/estilo.css`.
+- [x] Prueba en `Seguridad`, `test_la_terminal_web_se_sirve_desde_el_propio_gestor`: `/vendor/xterm/xterm.js` → 200 y `text/javascript`, con `export{` dentro; `/vendor/xterm/xterm.css` → 200 y `text/css`; `/vendor/xterm/LICENSE-xterm.txt` → 404. `test_la_pagina_no_carga_nada_de_fuera` sigue en verde.
+- [x] `gestor/web/terminal.js`:
 
 ```js
 export const TEMA = {
@@ -378,7 +378,7 @@ export function crearTerminal({ alTeclear, alCambiarTamano })
   - `escribir` vale antes de `mostrar` (xterm guarda lo escrito). `mostrar()` abre la terminal en `nodo` la primera vez, carga WebGL (con `try`; ante `onContextLoss`, se suelta y sigue el pintado normal), ajusta con `FitAddon` y vigila el tamaño de `nodo` con `ResizeObserver` (un ajuste por cuadro). `ocultar()` suelta WebGL y deja de vigilar: solo la terminal a la vista gasta un contexto WebGL.
   - `onData` → `alTeclear`; `onResize` → `alCambiarTamano(rows, cols)`.
   - Ctrl+Mayús+C copia la selección (`navigator.clipboard.writeText`) con `preventDefault`, sin enviar nada a la sesión. Pegar lo hace el navegador.
-- [ ] Pasa la prueba nueva. Commit: «xterm.js copiada en vendor y envoltorio de la terminal».
+- [x] Pasa la prueba nueva. Commit: «xterm.js copiada en vendor y envoltorio de la terminal».
 
 ### Tarea 8 · Modo sesión en la página
 

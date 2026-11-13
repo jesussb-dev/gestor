@@ -244,6 +244,38 @@ class Seguridad(ConServidor):
             self.assertTrue(self.tipo.startswith("text/javascript"), ruta)
             self.assertTrue(contenido, ruta)
 
+    def test_la_terminal_web_se_sirve_desde_el_propio_gestor(self):
+        for ruta, exporta in (
+            ("/vendor/xterm/xterm.js", "Terminal"),
+            ("/vendor/xterm/addon-fit.js", "FitAddon"),
+            ("/vendor/xterm/addon-webgl.js", "WebglAddon"),
+            ("/terminal.js", "crearTerminal"),
+        ):
+            estado, contenido = self.pedir("GET", ruta, token=None)
+            self.assertEqual(estado, 200, ruta)
+            self.assertTrue(self.tipo.startswith("text/javascript"), ruta)
+            self.assertRegex(contenido, r"export\s*(\{|function|const)", ruta)
+            self.assertIn(exporta, contenido, ruta)
+            self.assertNotIn("sourceMappingURL", contenido, ruta)
+        estado, estilos = self.pedir("GET", "/vendor/xterm/xterm.css", token=None)
+        self.assertEqual(estado, 200)
+        self.assertTrue(self.tipo.startswith("text/css"))
+        self.assertIn(".xterm", estilos)
+        estado, _ = self.pedir("GET", "/vendor/xterm/LICENSE-xterm.txt", token=None)
+        self.assertEqual(estado, 404)
+
+    def test_la_pagina_carga_los_estilos_de_la_terminal_antes_que_los_suyos(self):
+        _, pagina = self.pedir("GET", "/", token=None)
+        self.assertIn('href="/vendor/xterm/xterm.css"', pagina)
+        self.assertLess(pagina.index("/vendor/xterm/xterm.css"), pagina.index('href="/estilo.css"'))
+
+    def test_la_terminal_web_no_carga_nada_de_fuera(self):
+        importado = re.compile(r"""(?:from|import)\s*["']([^"']+)["']""")
+        for ruta in ("/vendor/xterm/addon-fit.js", "/vendor/xterm/addon-webgl.js", "/terminal.js"):
+            _, contenido = self.pedir("GET", ruta, token=None)
+            for modulo in importado.findall(contenido):
+                self.assertTrue(modulo.startswith(("/", "./")), f"{ruta} importa {modulo}")
+
     def test_la_hoja_de_estilos_compilada_se_sirve_como_css(self):
         estado, contenido = self.pedir("GET", "/estilo.css", token=None)
         self.assertEqual(estado, 200)
