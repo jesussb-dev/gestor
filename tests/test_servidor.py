@@ -1,5 +1,6 @@
 import http.client
 import json
+import re
 import tempfile
 import threading
 import unittest
@@ -124,8 +125,11 @@ class ConServidor(unittest.TestCase):
         respuesta = conexion.getresponse()
         contenido = respuesta.read()
         self.tipo = respuesta.getheader("Content-Type", "")
-        if respuesta.getheader("Content-Type", "").startswith("application/json"):
+        self.politica = respuesta.getheader("Content-Security-Policy", "")
+        if self.tipo.startswith("application/json"):
             return respuesta.status, json.loads(contenido)
+        if self.tipo.startswith("font/"):
+            return respuesta.status, contenido
         return respuesta.status, contenido.decode("utf-8")
 
 
@@ -186,6 +190,21 @@ class Seguridad(ConServidor):
         self.assertEqual(estado, 200)
         self.assertTrue(self.tipo.startswith("text/css"))
         self.assertIn("--color-oro", contenido)
+
+    def test_las_tipografias_se_sirven_desde_el_propio_gestor(self):
+        _, estilos = self.pedir("GET", "/estilo.css", token=None)
+        rutas = sorted(set(re.findall(r"url\([\"']?([^)\"']+)", estilos)))
+        self.assertTrue(rutas, "la hoja de estilos no declara ninguna tipografía")
+        for ruta in rutas:
+            self.assertTrue(ruta.startswith("/vendor/fuentes/"), ruta)
+            estado, contenido = self.pedir("GET", ruta, token=None)
+            self.assertEqual(estado, 200, ruta)
+            self.assertEqual(self.tipo, "font/woff2", ruta)
+            self.assertEqual(contenido[:4], b"wOF2", ruta)
+
+    def test_la_politica_solo_deja_cargar_tipografias_del_propio_gestor(self):
+        self.pedir("GET", "/", token=None)
+        self.assertIn("font-src 'self';", self.politica)
 
     def test_la_pagina_no_carga_nada_de_fuera(self):
         _, pagina = self.pedir("GET", "/", token=None)

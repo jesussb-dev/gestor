@@ -320,3 +320,32 @@ No se modifica nada dentro del repo de Proyecto.
     parada. Sin comprobar: el botón «Adjuntar» en sí (abre esa orden en Konsole igual que
     «Nueva sesión»), que el agente se abstenga de `git push` habiendo remoto (el repo de la
     prueba no lo tiene) y una tarea real de Proyecto.
+- **2026-11-13 · Tipografía, a petición del usuario.** Pidió una letra más agradable. El panel
+  usaba las del sistema (Noto Serif Display en los títulos y Noto Sans en el texto); ahora todo
+  va en Outfit (OFL 1.1), una sola familia variable copiada en
+  `gestor/web/vendor/fuentes/outfit.woff2` desde `@fontsource-variable/outfit` 5.3.0 (solo el
+  juego latino). Sigue sin haber CDN. El código sigue en la monoespaciada del sistema.
+  - *Servidor.* Sirve también los `.woff2` y la política de contenido añade `font-src 'self'`.
+  - *Tamaño.* Su `@font-face` lleva `size-adjust: 108%`: la x de Outfit es más baja que la de
+    Noto Sans y sin eso el texto se veía más pequeño. `text-wrap: pretty` evita que la última
+    línea de un párrafo se quede en una palabra suelta.
+  - *Descartadas tras verlas en el panel:* Jost (x muy baja: los rótulos pequeños no se leían),
+    Plus Jakarta Sans (las palabras quedaban muy juntas), Manrope (correcta, sin más) y Figtree
+    con títulos en Fraunces (la más legible, pero la serif desentona con la escena 3D).
+- **2026-11-13 · Medido el arranque de una sesión.** Quedaba pendiente saber qué parte de los
+  ~70k tokens iniciales es recortable. Medido con sesiones sin interfaz que solo responden «ok»
+  (`claude -p … --model haiku --no-session-persistence --output-format json`, sumando la
+  entrada del primer turno); `/context` se queda corto porque no cuenta las herramientas.
+  - *En Proyecto: 61,1k.* 17,3k son de Claude Code (lo que queda con `--safe-mode`; no se
+    recorta), 26,6k son instrucciones del propio repo (`CLAUDE.md` 4,7k y sus tres reglas:
+    seguridad 8,3k, vocabulario 7,8k, invariantes 5,4k) y unos 17k son plugins, conectores y
+    ganchos del usuario.
+  - *En el Gestor: 34,5k.* Los mismos 17,3k de base; sin conectores (`--strict-mcp-config`)
+    baja 4,9k; sin skills (`--disable-slash-commands`) baja 6,3k; sin las dos cosas, 9,8k.
+  - *Una sesión con interfaz* pesa unos 20k más (54,8k en una carpeta sin instrucciones,
+    70k–80k en Proyecto): son herramientas propias de Claude Code y tampoco se recortan.
+  - *Conclusión.* Un «perfil ligero» puesto por el panel con esas opciones ahorraría como mucho
+    10k de 61k y se llevaría por delante `/bitacora`: no compensa. Lo que más pesa y sí se
+    puede recortar está fuera del panel: las reglas de Proyecto (cargarlas solo en las rutas a
+    las que aplican) y los plugins que no se usan al programar (Adobe, brand-voice,
+    HyperFrames…), que se pueden desactivar por proyecto. Las dos cosas las decide el usuario.

@@ -4,9 +4,9 @@ Panel web local para gestionar proyectos: de qué trata cada uno, sus tareas y s
 (guardadas en una bóveda de Obsidian), sus sesiones de Claude Code con el contexto que arrastra
 cada una, y un botón para abrir o reanudar una sesión con un resumen corto ya cargado.
 
-Solo usa la biblioteca estándar de Python. La web lleva three.js copiado en
-`gestor/web/vendor/` y sus estilos ya compilados (sin CDN ni paso de compilación al arrancar). No llama a ningún modelo: navegar por él
-no gasta tokens.
+Solo usa la biblioteca estándar de Python. La web lleva three.js y su tipografía (Outfit)
+copiados en `gestor/web/vendor/` y sus estilos ya compilados (sin CDN ni paso de compilación al
+arrancar). No llama a ningún modelo: navegar por él no gasta tokens.
 
 ```bash
 gestor                 # arranca en 127.0.0.1, en un puerto libre, y abre el navegador
