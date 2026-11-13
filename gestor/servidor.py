@@ -10,7 +10,9 @@ import json
 import secrets
 import shutil
 import sys
+import threading
 import traceback
+import uuid
 import webbrowser
 from dataclasses import asdict
 from datetime import date
@@ -18,7 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from gestor import agentes, boveda, config, lanzador, servicios, sesiones
+from gestor import agentes, boveda, config, lanzador, servicios, sesiones, terminales
 
 WEB = Path(__file__).parent / "web"
 TIPOS = {
@@ -58,10 +60,20 @@ class Fallo(Exception):
 
 
 class Panel:
-    """Lo que el panel sabe hacer, sin HTTP. No guarda estado: lo lee cada vez."""
+    """Lo que el panel sabe hacer, sin HTTP.
+
+    Solo guarda una cosa, las terminales que tiene abiertas; lo demás lo lee cada vez.
+    """
 
     def __init__(
-        self, configuracion, lanzar=lanzador.lanzar, hoy=None, claude="claude", operador=None, encargado=None
+        self,
+        configuracion,
+        lanzar=lanzador.lanzar,
+        hoy=None,
+        claude="claude",
+        operador=None,
+        encargado=None,
+        abiertas=None,
     ):
         self.configuracion = configuracion
         self.lanzar = lanzar
@@ -69,6 +81,8 @@ class Panel:
         self.claude = claude
         self.operador = operador or servicios.Operador()
         self.encargado = encargado or agentes.Agentes(claude=claude)
+        self.abiertas = abiertas or terminales.Terminales()
+        self._apertura = threading.Lock()  # mirar si una sesión ya está abierta y abrirla, de una vez
 
     def _buscar(self, nombre):
         for proyecto in config.descubrir(self.configuracion):
@@ -167,6 +181,7 @@ class Panel:
         return {"movidas": movidas, "tareas": [asdict(tarea) for tarea in self._tareas(proyecto)]}
 
     def _abrir(self, proyecto, orden):
+        """Fuera del panel: en la terminal de la configuración (Konsole)."""
         if not proyecto.existe:
             raise Fallo(409, f"La carpeta {proyecto.ruta} no existe. Corrige «ruta» en la ficha.")
         try:
@@ -175,21 +190,69 @@ class Panel:
             raise Fallo(500, f"No se pudo abrir la terminal: {error}") from error
         return {"abierta": True}
 
-    def abrir_sesion(self, nombre, reanudar=None):
+    def _abrir_dentro(self, proyecto, titulo, orden, sesion=None):
+        """Dentro del panel: en una terminal propia, que la página pinta."""
+        if not proyecto.existe:
+            raise Fallo(409, f"La carpeta {proyecto.ruta} no existe. Corrige «ruta» en la ficha.")
+        try:
+            terminal = self.abiertas.abrir(proyecto.nombre, titulo, proyecto.ruta, orden, sesion=sesion)
+        except OSError as error:
+            raise Fallo(500, f"No se pudo abrir la terminal: {error}") from error
+        return {"terminal": terminal}
+
+    def abrir_sesion(self, nombre, reanudar=None, fuera=False):
+        """Sesión nueva o reanudada: dentro del panel o, con `fuera`, en Konsole.
+
+        Dentro, la nueva nace con su identificador y reanudar una ya abierta lleva a su terminal.
+        """
         proyecto = self._con_ficha(nombre)
-        if reanudar is not None and reanudar not in {sesion.id for sesion in self._sesiones(proyecto)}:
+        las_sesiones = {sesion.id: sesion for sesion in self._sesiones(proyecto)}
+        if reanudar is not None and reanudar not in las_sesiones:
             raise Fallo(404, "Esa sesión no es de este proyecto.")
+        hoy = self.hoy()
+        nueva = str(uuid.uuid4()) if reanudar is None and not fuera else None
         resumen = lanzador.guardar_resumen(proyecto, self.configuracion)
         orden = lanzador.orden_de_sesion(
-            proyecto, self.configuracion, resumen, self.hoy(), reanudar=reanudar, claude=self.claude
+            proyecto, self.configuracion, resumen, hoy, reanudar=reanudar, claude=self.claude, nueva=nueva
         )
-        return self._abrir(proyecto, orden)
+        if fuera:
+            return self._abrir(proyecto, orden)
+        if reanudar is None:
+            return self._abrir_dentro(proyecto, f"{proyecto.nombre} · {hoy}", orden, sesion=nueva)
+        with self._apertura:
+            abierta = self.abiertas.de_sesion(reanudar)
+            if abierta:
+                return {"terminal": abierta}
+            titulo = las_sesiones[reanudar].titulo or "Sin título"
+            return self._abrir_dentro(proyecto, titulo, orden, sesion=reanudar)
 
-    def crear_ficha(self, nombre):
+    def crear_ficha(self, nombre, fuera=False):
         proyecto = self._buscar(nombre)
         if proyecto.notas:
             raise Fallo(409, f"«{nombre}» ya tiene ficha en la bóveda.")
-        return self._abrir(proyecto, lanzador.orden_de_ficha(proyecto, self.configuracion, claude=self.claude))
+        orden = lanzador.orden_de_ficha(proyecto, self.configuracion, claude=self.claude)
+        if fuera:
+            return self._abrir(proyecto, orden)
+        return self._abrir_dentro(proyecto, f"Ficha · {proyecto.nombre}", orden)
+
+    def _con_terminal(self, accion, *argumentos):
+        try:
+            accion(*argumentos)
+        except terminales.NoExiste:
+            raise Fallo(404, "Esa terminal ya no está abierta.") from None
+        except terminales.Terminada:
+            raise Fallo(409, "Esa sesión ya terminó.") from None
+        return {"hecho": True}
+
+    def teclear(self, identificador, texto):
+        """Las teclas van tal cual a una terminal que el propio panel abrió."""
+        return self._con_terminal(self.abiertas.escribir, identificador, texto.encode("utf-8", "replace"))
+
+    def redimensionar(self, identificador, filas, columnas):
+        return self._con_terminal(self.abiertas.redimensionar, identificador, filas, columnas)
+
+    def cerrar_terminal(self, identificador):
+        return self._con_terminal(self.abiertas.cerrar, identificador)
 
     def _estados(self, proyecto):
         return [self.operador.estado(proyecto, servicio) for servicio in self._definidos(proyecto)]
@@ -363,9 +426,9 @@ class Manejador(BaseHTTPRequestHandler):
             return panel.archivar(proyecto)
         if partes.path == "/api/sesion":
             reanudar = _campo(datos, "reanudar", str) if "reanudar" in datos else None
-            return panel.abrir_sesion(proyecto, reanudar)
+            return panel.abrir_sesion(proyecto, reanudar, fuera=datos.get("fuera") is True)
         if partes.path == "/api/ficha":
-            return panel.crear_ficha(proyecto)
+            return panel.crear_ficha(proyecto, fuera=datos.get("fuera") is True)
         if partes.path == "/api/servicio":
             return panel.actuar(proyecto, _campo(datos, "servicio", str), _campo(datos, "accion", str))
         if partes.path == "/api/agente":

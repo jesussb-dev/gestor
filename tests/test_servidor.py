@@ -1,12 +1,15 @@
+import base64
 import http.client
 import json
+import queue
 import re
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 
-from gestor import agentes, config, servicios, servidor, sesiones
+from gestor import agentes, config, servicios, servidor, sesiones, terminales
 from tests.test_servicios import Maquina, contenedor
 
 TOKEN = "token-de-prueba"
@@ -40,6 +43,22 @@ BITACORA = """# Bitácora — Demo
 - Hecho: algo
 - Seguir por: `fichero.py`
 """
+
+
+class Espia(terminales.Terminales):
+    """Terminales de verdad que apuntan lo que se les pide y ejecutan `cat` en su lugar."""
+
+    def __init__(self):
+        super().__init__()
+        self.pedidas = []
+        self.pausa = 0
+
+    def abrir(self, proyecto, titulo, directorio, orden, sesion=None, **mas):
+        self.pedidas.append(
+            {"proyecto": proyecto, "titulo": titulo, "directorio": directorio, "orden": orden, "sesion": sesion}
+        )
+        time.sleep(self.pausa)
+        return super().abrir(proyecto, titulo, directorio, ["cat"], sesion=sesion, **mas)
 
 
 class ConServidor(unittest.TestCase):
@@ -92,6 +111,8 @@ class ConServidor(unittest.TestCase):
 
         self.lanzamientos = []
         self.maquina = Maquina()
+        self.abiertas = Espia()
+        self.addCleanup(self.abiertas.cerrar_todas)
         panel = servidor.Panel(
             self.configuracion,
             lanzar=lambda configuracion, directorio, orden: self.lanzamientos.append((directorio, orden)),
@@ -100,6 +121,7 @@ class ConServidor(unittest.TestCase):
                 ejecutar=self.maquina.ejecutar, puerto_abierto=self.maquina.puerto_abierto, camino="/usr/bin"
             ),
             encargado=agentes.Agentes(ejecutar=self.maquina.ejecutar, claude="claude", camino="/usr/bin"),
+            abiertas=self.abiertas,
         )
         self.servidor = servidor.crear_servidor(panel, TOKEN)
         self.puerto = self.servidor.server_address[1]
@@ -298,8 +320,10 @@ class Tareas(ConServidor):
 
 
 class Sesiones(ConServidor):
+    """Lo que se abre fuera del panel, en la terminal de la configuración (Konsole)."""
+
     def test_sesion_nueva_abre_claude_en_la_carpeta_del_proyecto_con_el_resumen(self):
-        estado, _ = self.pedir("POST", "/api/sesion", {"proyecto": "Demo"})
+        estado, _ = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "fuera": True})
         self.assertEqual(estado, 200)
         ((directorio, orden),) = self.lanzamientos
         self.assertEqual(directorio, self.repo)
@@ -308,35 +332,37 @@ class Sesiones(ConServidor):
         self.assertEqual(orden[-2:], ["-n", "Demo · 2026-11-12"])
 
     def test_reanudar_pasa_el_identificador_de_una_sesion_del_proyecto(self):
-        estado, _ = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "reanudar": ID})
+        estado, _ = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "reanudar": ID, "fuera": True})
         self.assertEqual(estado, 200)
         self.assertEqual(self.lanzamientos[0][1][-2:], ["--resume", ID])
 
     def test_no_reanuda_una_sesion_que_no_es_del_proyecto(self):
-        estado, _ = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "reanudar": OTRO_ID})
+        estado, _ = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "reanudar": OTRO_ID, "fuera": True})
         self.assertEqual(estado, 404)
         self.assertEqual(self.lanzamientos, [])
 
     def test_lo_que_mande_el_navegador_de_mas_no_llega_a_la_orden(self):
-        self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "orden": ["rm", "-rf", "/"], "modelo": "--bare"})
+        cuerpo = {"proyecto": "Demo", "fuera": True, "orden": ["rm", "-rf", "/"], "modelo": "--bare"}
+        self.pedir("POST", "/api/sesion", cuerpo)
         orden = self.lanzamientos[0][1]
         self.assertNotIn("rm", orden)
         self.assertNotIn("--bare", orden)
+        self.assertNotIn("--session-id", orden)
 
     def test_un_proyecto_sin_ficha_no_abre_sesion_con_resumen(self):
-        estado, _ = self.pedir("POST", "/api/sesion", {"proyecto": "SinFicha"})
+        estado, _ = self.pedir("POST", "/api/sesion", {"proyecto": "SinFicha", "fuera": True})
         self.assertEqual(estado, 409)
         self.assertEqual(self.lanzamientos, [])
 
     def test_crear_ficha_abre_una_sesion_con_el_encargo(self):
-        estado, _ = self.pedir("POST", "/api/ficha", {"proyecto": "SinFicha"})
+        estado, _ = self.pedir("POST", "/api/ficha", {"proyecto": "SinFicha", "fuera": True})
         self.assertEqual(estado, 200)
         directorio, orden = self.lanzamientos[0]
         self.assertEqual(directorio.name, "SinFicha")
         self.assertIn("Ficha · SinFicha", orden)
 
     def test_no_se_crea_la_ficha_de_un_proyecto_que_ya_la_tiene(self):
-        estado, _ = self.pedir("POST", "/api/ficha", {"proyecto": "Demo"})
+        estado, _ = self.pedir("POST", "/api/ficha", {"proyecto": "Demo", "fuera": True})
         self.assertEqual(estado, 409)
         self.assertEqual(self.lanzamientos, [])
 
@@ -345,9 +371,198 @@ class Sesiones(ConServidor):
             raise FileNotFoundError("konsole")
 
         self.servidor.panel.lanzar = falla
-        estado, datos = self.pedir("POST", "/api/sesion", {"proyecto": "Demo"})
+        estado, datos = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "fuera": True})
         self.assertEqual(estado, 500)
         self.assertIn("konsole", datos["error"])
+
+    def test_fuera_solo_vale_si_es_verdadero(self):
+        estado, datos = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "fuera": "sí"})
+        self.assertEqual(estado, 200)
+        self.assertIn("terminal", datos)
+        self.assertEqual(self.lanzamientos, [])
+
+
+class SesionesDentro(ConServidor):
+    """Lo que se abre dentro del panel: la orden de siempre, en una terminal propia."""
+
+    def test_la_sesion_nueva_se_abre_dentro_con_su_identificador(self):
+        estado, datos = self.pedir("POST", "/api/sesion", {"proyecto": "Demo"})
+        self.assertEqual(estado, 200)
+        nueva = datos["terminal"]["sesion"]
+        self.assertTrue(sesiones.es_id(nueva))
+        (pedida,) = self.abiertas.pedidas
+        orden = pedida["orden"]
+        self.assertEqual(orden[orden.index("--session-id") + 1], nueva)
+        self.assertEqual(orden[-2:], ["-n", "Demo · 2026-11-12"])
+        resumen = Path(orden[orden.index("--append-system-prompt-file") + 1])
+        self.assertIn("Una cosa de prueba.", resumen.read_text(encoding="utf-8"))
+        self.assertEqual(pedida["directorio"], self.repo)
+        self.assertEqual(pedida["proyecto"], "Demo")
+        self.assertEqual(pedida["titulo"], "Demo · 2026-11-12")
+        self.assertEqual(pedida["sesion"], nueva)
+        self.assertEqual(datos["terminal"]["titulo"], "Demo · 2026-11-12")
+        self.assertIs(datos["terminal"]["viva"], True)
+        self.assertEqual(self.lanzamientos, [])
+
+    def test_cada_sesion_nueva_nace_con_un_identificador_distinto(self):
+        _, una = self.pedir("POST", "/api/sesion", {"proyecto": "Demo"})
+        _, otra = self.pedir("POST", "/api/sesion", {"proyecto": "Demo"})
+        self.assertNotEqual(una["terminal"]["sesion"], otra["terminal"]["sesion"])
+        self.assertNotEqual(una["terminal"]["id"], otra["terminal"]["id"])
+
+    def test_reanudar_dentro_lleva_el_identificador(self):
+        estado, datos = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "reanudar": ID})
+        self.assertEqual(estado, 200)
+        (pedida,) = self.abiertas.pedidas
+        self.assertEqual(pedida["orden"][-2:], ["--resume", ID])
+        self.assertNotIn("--session-id", pedida["orden"])
+        self.assertEqual(datos["terminal"]["sesion"], ID)
+        self.assertEqual(datos["terminal"]["titulo"], "Una sesión")
+
+    def test_reanudar_una_sesion_sin_titulo_le_pone_uno(self):
+        registros = sesiones.carpeta_de_sesiones(self.repo, self.configuracion.sesiones)
+        (registros / f"{OTRO_ID}.jsonl").write_text(
+            json.dumps({"type": "assistant", "isSidechain": False, "timestamp": "2026-11-11T10:00:00.000Z"}) + "\n",
+            encoding="utf-8",
+        )
+        estado, datos = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "reanudar": OTRO_ID})
+        self.assertEqual(estado, 200)
+        self.assertEqual(datos["terminal"]["titulo"], "Sin título")
+
+    def test_reanudar_una_sesion_ya_abierta_lleva_a_la_misma_terminal(self):
+        _, primera = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "reanudar": ID})
+        _, segunda = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "reanudar": ID})
+        self.assertEqual(primera["terminal"]["id"], segunda["terminal"]["id"])
+        self.assertEqual(len(self.abiertas.pedidas), 1)
+
+    def test_dos_reanudaciones_a_la_vez_abren_una_sola_terminal(self):
+        self.abiertas.pausa = 0.2
+        respuestas = []
+
+        def reanudar():
+            respuestas.append(self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "reanudar": ID}))
+
+        hilos = [threading.Thread(target=reanudar) for _ in range(2)]
+        for hilo in hilos:
+            hilo.start()
+        for hilo in hilos:
+            hilo.join()
+
+        self.assertEqual([estado for estado, _ in respuestas], [200, 200])
+        self.assertEqual(len({datos["terminal"]["id"] for _, datos in respuestas}), 1)
+        self.assertEqual(len(self.abiertas.pedidas), 1)
+
+    def test_con_fuera_se_abre_en_konsole(self):
+        estado, datos = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "fuera": True})
+        self.assertEqual(estado, 200)
+        self.assertEqual(datos, {"abierta": True})
+        self.assertEqual(len(self.lanzamientos), 1)
+        self.assertEqual(self.abiertas.pedidas, [])
+
+    def test_la_ficha_se_redacta_dentro(self):
+        estado, datos = self.pedir("POST", "/api/ficha", {"proyecto": "SinFicha"})
+        self.assertEqual(estado, 200)
+        self.assertIsNone(datos["terminal"]["sesion"])
+        self.assertEqual(datos["terminal"]["titulo"], "Ficha · SinFicha")
+        self.assertEqual(datos["terminal"]["proyecto"], "SinFicha")
+        (pedida,) = self.abiertas.pedidas
+        self.assertIn("Ficha · SinFicha", pedida["orden"])
+        self.assertEqual(pedida["directorio"].name, "SinFicha")
+        self.assertEqual(self.lanzamientos, [])
+
+    def test_la_ficha_con_fuera_se_redacta_en_konsole(self):
+        estado, datos = self.pedir("POST", "/api/ficha", {"proyecto": "SinFicha", "fuera": True})
+        self.assertEqual(datos, {"abierta": True})
+        self.assertEqual(self.abiertas.pedidas, [])
+
+    def test_lo_que_mande_el_navegador_de_mas_no_llega_a_la_orden(self):
+        cuerpo = {"proyecto": "Demo", "orden": ["rm"], "modelo": "--bare", "nueva": "x"}
+        estado, _ = self.pedir("POST", "/api/sesion", cuerpo)
+        self.assertEqual(estado, 200)
+        orden = self.abiertas.pedidas[0]["orden"]
+        for intruso in ("rm", "--bare", "x"):
+            self.assertNotIn(intruso, orden)
+
+    def test_sin_ficha_o_con_sesion_ajena_no_se_abre_nada(self):
+        estado, _ = self.pedir("POST", "/api/sesion", {"proyecto": "SinFicha"})
+        self.assertEqual(estado, 409)
+        estado, _ = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "reanudar": OTRO_ID})
+        self.assertEqual(estado, 404)
+        estado, _ = self.pedir("POST", "/api/ficha", {"proyecto": "Demo"})
+        self.assertEqual(estado, 409)
+        self.assertEqual(self.abiertas.pedidas, [])
+
+    def test_no_se_abre_nada_en_un_proyecto_cuya_carpeta_no_existe(self):
+        self.repo.rmdir()
+        estado, datos = self.pedir("POST", "/api/sesion", {"proyecto": "Demo"})
+        self.assertEqual(estado, 409)
+        self.assertIn(str(self.repo), datos["error"])
+        self.assertEqual(self.abiertas.pedidas, [])
+
+    def test_si_la_terminal_de_dentro_no_arranca_se_dice_por_que(self):
+        def falla(*argumentos, **mas):
+            raise OSError("no quedan pseudoterminales")
+
+        self.abiertas.abrir = falla
+        estado, datos = self.pedir("POST", "/api/sesion", {"proyecto": "Demo"})
+        self.assertEqual(estado, 500)
+        self.assertIn("No se pudo abrir la terminal: no quedan pseudoterminales", datos["error"])
+
+
+class TerminalesDelPanel(ConServidor):
+    """Lo que el panel hace con una terminal ya abierta, sin HTTP."""
+
+    def setUp(self):
+        super().setUp()
+        self.panel = self.servidor.panel
+        self.cola = self.abiertas.suscribir()
+        self.id = self.abiertas.abrir("Demo", "prueba", self.repo, ["x"])["id"]
+
+    def llega(self, texto, plazo=5):
+        """Espera a que la terminal pinte ese texto."""
+        salida, fin = b"", time.monotonic() + plazo
+        while time.monotonic() < fin:
+            try:
+                suceso = self.cola.get(timeout=0.1)
+            except queue.Empty:
+                continue
+            if suceso["t"] == "salida":
+                salida += base64.b64decode(suceso["d"])
+            if texto in salida:
+                return
+        self.fail(f"No llegó {texto!r}: {salida!r}")
+
+    def falla(self, estado, mensaje, accion, *argumentos):
+        with self.assertRaises(servidor.Fallo) as fallo:
+            accion(*argumentos)
+        self.assertEqual(fallo.exception.estado, estado)
+        self.assertEqual(fallo.exception.mensaje, mensaje)
+
+    def test_teclear_escribe_en_la_terminal(self):
+        self.assertEqual(self.panel.teclear(self.id, "año\n"), {"hecho": True})
+        self.llega("año".encode())
+
+    def test_teclear_no_se_atraganta_con_un_caracter_roto(self):
+        self.assertEqual(self.panel.teclear(self.id, "a\ud800b\n"), {"hecho": True})
+        self.llega(b"a?b")
+
+    def test_redimensionar_y_cerrar_responden_hecho(self):
+        self.assertEqual(self.panel.redimensionar(self.id, 40, 100), {"hecho": True})
+        self.assertEqual(self.panel.cerrar_terminal(self.id), {"hecho": True})
+        self.assertEqual(self.abiertas.lista(), [])
+
+    def test_una_terminal_que_no_existe_da_404(self):
+        mensaje = "Esa terminal ya no está abierta."
+        self.falla(404, mensaje, self.panel.teclear, "nada", "x")
+        self.falla(404, mensaje, self.panel.redimensionar, "nada", 40, 100)
+        self.falla(404, mensaje, self.panel.cerrar_terminal, "nada")
+
+    def test_teclear_en_una_sesion_que_ya_termino_da_409(self):
+        terminada = terminales.Terminales.abrir(self.abiertas, "Demo", "fin", self.repo, ["true"])["id"]
+        fin = time.monotonic() + 5
+        while self.abiertas.lista()[-1]["viva"] and time.monotonic() < fin:
+            time.sleep(0.02)
+        self.falla(409, "Esa sesión ya terminó.", self.panel.teclear, terminada, "x")
 
 
 class Servicios(ConServidor):

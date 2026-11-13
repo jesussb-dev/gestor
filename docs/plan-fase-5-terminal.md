@@ -257,7 +257,7 @@ Panel.cerrar_terminal(identificador) -> dict
 - «Adjuntar» a un agente no cambia: sigue en Konsole.
 - Actualizar el comentario de la clase: el panel ya guarda una cosa, las terminales abiertas.
 
-- [ ] **Pruebas.** En `tests/test_servidor.py`, un doble que apunta lo pedido y ejecuta `cat` en su lugar, y el `Panel` de `ConServidor` con `abiertas=self.abiertas`:
+- [x] **Pruebas.** En `tests/test_servidor.py`, un doble que apunta lo pedido y ejecuta `cat` en su lugar, y el `Panel` de `ConServidor` con `abiertas=self.abiertas`:
 
 ```python
 class Espia(terminales.Terminales):
@@ -285,7 +285,7 @@ Las pruebas de `Sesiones` que hoy miran `self.lanzamientos` pasan a enviar `"fue
 
 (Estas pruebas ya pasan por HTTP: la ruta `/api/sesion` solo necesita pasar `fuera`; el resto de rutas llega en la tarea 6.)
 
-- [ ] Fallan → implementar (`Panel` y, en `_api`, `fuera = datos.get("fuera") is True` para `/api/sesion` y `/api/ficha`) → pasa todo `tests.test_servidor` → commit: «El panel abre las sesiones dentro; Konsole queda como alternativa».
+- [x] Fallan → implementar (`Panel` y, en `_api`, `fuera = datos.get("fuera") is True` para `/api/sesion` y `/api/ficha`) → pasa todo `tests.test_servidor` → commit: «El panel abre las sesiones dentro; Konsole queda como alternativa».
 
 ### Tarea 6 · HTTP: flujo, terminal, política y parada
 
