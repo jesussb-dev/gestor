@@ -45,7 +45,7 @@ class Terminada(Exception):
 
 
 class _Terminal:
-    def __init__(self, proyecto, titulo, sesion, proceso, maestro):
+    def __init__(self, proyecto, titulo, sesion, proceso, maestro, filas, columnas):
         self.id = secrets.token_urlsafe(12)
         self.proyecto = proyecto
         self.titulo = titulo
@@ -54,6 +54,8 @@ class _Terminal:
         self.maestro = maestro  # None cuando ya se ha cerrado
         self.uso = threading.Lock()  # quien escribe en el maestro, lo redimensiona o lo cierra
         self.memoria = bytearray()
+        self.filas = filas  # el tamaño de ahora: quien repinta la memoria tiene que usar el mismo
+        self.columnas = columnas
         self.viva = True
         self.codigo = None
 
@@ -65,6 +67,8 @@ class _Terminal:
             "titulo": self.titulo,
             "viva": self.viva,
             "codigo": self.codigo,
+            "filas": self.filas,
+            "columnas": self.columnas,
         }
 
 
@@ -124,7 +128,7 @@ class Terminales:
             raise
         finally:
             os.close(esclavo)
-        terminal = _Terminal(proyecto, titulo, sesion, proceso, maestro)
+        terminal = _Terminal(proyecto, titulo, sesion, proceso, maestro, filas, columnas)
         with self._cerrojo:
             self._abiertas[terminal.id] = terminal
             descripcion = terminal.descripcion()
@@ -189,6 +193,8 @@ class Terminales:
         with terminal.uso:
             if terminal.maestro is not None:
                 termios.tcsetwinsize(terminal.maestro, (filas, columnas))
+                with self._cerrojo:
+                    terminal.filas, terminal.columnas = filas, columnas
 
     def cerrar(self, id):
         """La quita, avisa de la baja y mata lo que quede, sin esperar a que muera."""

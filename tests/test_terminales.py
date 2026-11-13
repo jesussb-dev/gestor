@@ -12,7 +12,7 @@ from gestor import terminales
 
 PY = sys.executable
 ID = "11111111-1111-4111-8111-111111111111"
-CLAVES = {"id", "proyecto", "sesion", "titulo", "viva", "codigo"}
+CLAVES = {"id", "proyecto", "sesion", "titulo", "viva", "codigo", "filas", "columnas"}
 
 
 class Base(unittest.TestCase):
@@ -79,6 +79,12 @@ class AbrirYRepartir(Base):
         self.assertIs(descripcion["viva"], True)
         self.assertIsNone(descripcion["codigo"])
         self.assertEqual(self.t.lista(), [descripcion])
+
+    def test_la_descripcion_dice_el_tamano_con_el_que_nace(self):
+        descripcion = self.abrir(["cat"], filas=41, columnas=133)
+        self.assertEqual((descripcion["filas"], descripcion["columnas"]), (41, 133))
+        porDefecto = self.abrir(["cat"])
+        self.assertEqual((porDefecto["filas"], porDefecto["columnas"]), (30, 120))
 
     def test_cada_terminal_tiene_su_identificador(self):
         self.assertNotEqual(self.abrir(["cat"])["id"], self.abrir(["cat"])["id"])
@@ -266,6 +272,13 @@ class TeclasTamanoYCierre(Base):
         self.listo(cola)
         self.t.redimensionar(descripcion["id"], 40, 100)
         self.hasta(cola, lambda sucesos, salida: b"columns=100, lines=40" in salida)
+
+    def test_quien_llega_tarde_sabe_el_tamano_que_tiene_ahora(self):
+        descripcion = self.abrir(["cat"])
+        self.t.redimensionar(descripcion["id"], 40, 100)
+        alta = self.pendientes(self.t.suscribir())[0]["terminal"]
+        self.assertEqual((alta["filas"], alta["columnas"]), (40, 100))
+        self.assertEqual(self.t.lista()[0], alta)
 
     def test_lo_que_no_existe_se_dice(self):
         with self.assertRaises(terminales.NoExiste):
