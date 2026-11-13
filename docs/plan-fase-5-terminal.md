@@ -299,7 +299,7 @@ Las pruebas de `Sesiones` que hoy miran `self.lanzamientos` pasan a enviar `"fue
 - `main`: en el `finally`, `panel.abiertas.cerrar_todas()` antes de `servidor.server_close()`.
 - Cabecera de `servidor.py`: la regla gana su excepción («las teclas hacia una terminal que el propio panel abrió»).
 
-- [ ] **Pruebas.** Ayudas en `ConServidor`:
+- [x] **Pruebas.** Ayudas en `ConServidor`:
 
 ```python
 def flujo(self, token=TOKEN):
@@ -341,7 +341,7 @@ Clase `TerminalesPorHttp(ConServidor)`; `self.id` sale de `self.abiertas.abrir("
 | `test_una_accion_desconocida_da_400` | `accion: "borrar"` → 400 |
 | `test_la_politica_admite_los_estilos_de_la_terminal` | `"style-src 'self' 'unsafe-inline';"` y `"script-src 'self';"` en `self.politica` |
 
-- [ ] Fallan → implementar → pasan todas las pruebas del repo → commit: «API de las terminales: flujo, teclas, tamaño y cierre».
+- [x] Fallan → implementar → pasan todas las pruebas del repo → commit: «API de las terminales: flujo, teclas, tamaño y cierre».
 
 ### Tarea 7 · xterm.js en `vendor/` y `terminal.js`
 

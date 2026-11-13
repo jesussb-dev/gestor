@@ -197,6 +197,25 @@ class AbrirYRepartir(Base):
         self.assertIn(b"x", salida)
         self.assertEqual(self.pendientes(cola), [{"t": "al_dia"}])
 
+    def test_a_quien_se_atrasa_se_le_corta_y_los_demas_siguen(self):
+        diez_lineas = "for i in 0 1 2 3 4 5 6 7 8 9; do echo linea $i; sleep 0.03; done"
+        with mock.patch.object(terminales, "ATRASO", 4):
+            atento, atrasado = self.t.suscribir(), self.t.suscribir()
+            self.abrir(["sh", "-c", diez_lineas])
+            _, salida = self.hasta_el_fin(atento)
+
+        self.assertIn(b"linea 9", salida)
+        self.assertEqual(self.pendientes(atrasado), [{"t": "corte"}])
+        self.assertEqual(self.t.escuchan, 1)
+
+    def test_la_foto_inicial_no_cuenta_como_atraso(self):
+        for _ in range(3):
+            self.abrir(["cat"])
+        with mock.patch.object(terminales, "ATRASO", 2):
+            cola = self.t.suscribir()
+        self.assertEqual([s["t"] for s in self.pendientes(cola)], ["alta", "alta", "alta", "al_dia"])
+        self.assertEqual(self.t.escuchan, 1)
+
     def test_desuscribir_dos_veces_no_falla(self):
         cola = self.t.suscribir()
         self.t.desuscribir(cola)

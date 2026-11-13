@@ -1,12 +1,15 @@
 """Panel web local: API JSON y ficheros estáticos, solo en 127.0.0.1.
 
 El navegador nunca envía órdenes: solo el nombre de un proyecto, un identificador y una acción.
+La única excepción son las teclas hacia una terminal que el propio panel abrió: qué se ejecuta en
+ella lo sigue componiendo el servidor.
 Toda la API exige el token de este arranque y se comprueban `Host` y `Origin`.
 """
 
 import argparse
 import hmac
 import json
+import queue
 import secrets
 import shutil
 import sys
@@ -46,8 +49,13 @@ ESTATICOS = _estaticos()
 CUERPO_MAXIMO = 65_536
 ENTRADAS_DE_BITACORA = 5
 CARACTERES_POR_TOKEN = 3.6
+LATIDO = 15  # segundos sin sucesos tras los que el flujo de las terminales manda un latido
+ESPERA_DE_ENVIO = 30  # segundos que el flujo espera a una página que no lee antes de retirarla
+FILAS = (2, 500)
+COLUMNAS = (2, 1000)
+# Los estilos en línea se admiten por xterm.js, que inserta sus propias hojas de estilo.
 POLITICA = (
-    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; "
     "img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
 
@@ -390,6 +398,8 @@ class Manejador(BaseHTTPRequestHandler):
         recibido = self.headers.get("X-Gestor-Token", "").encode("latin-1", "replace")
         if not hmac.compare_digest(recibido, self.server.token.encode()):
             return self._json(403, {"error": "Falta el token de este arranque."})
+        if metodo == "GET" and partes.path == "/api/terminales/flujo":
+            return self._flujo()
         try:
             self._json(200, self._api(metodo, partes))
         except Fallo as fallo:
@@ -417,6 +427,8 @@ class Manejador(BaseHTTPRequestHandler):
             raise Fallo(404, "No existe.")
 
         datos = self._cuerpo()
+        if partes.path == "/api/terminal":
+            return self._terminal(panel, datos)
         proyecto = _campo(datos, "proyecto", str)
         if partes.path == "/api/tarea":
             return panel.marcar_tarea(
@@ -439,6 +451,52 @@ class Manejador(BaseHTTPRequestHandler):
                 )
             return panel.actuar_sobre_agente(proyecto, _campo(datos, "id", str), datos["accion"])
         raise Fallo(404, "No existe.")
+
+    @staticmethod
+    def _terminal(panel, datos):
+        """Teclas, tamaño o cierre de una terminal abierta. El identificador lo emitió el servidor."""
+        identificador = _campo(datos, "id", str)
+        accion = datos.get("accion")
+        if accion == "teclas":
+            return panel.teclear(identificador, _campo(datos, "datos", str))
+        if accion == "tamano":
+            filas, columnas = _campo(datos, "filas", int), _campo(datos, "columnas", int)
+            if not (FILAS[0] <= filas <= FILAS[1] and COLUMNAS[0] <= columnas <= COLUMNAS[1]):
+                raise Fallo(400, "Ese tamaño no es el de una terminal.")
+            return panel.redimensionar(identificador, filas, columnas)
+        if accion == "cerrar":
+            return panel.cerrar_terminal(identificador)
+        raise Fallo(400, "La acción debe ser «teclas», «tamano» o «cerrar».")
+
+    def _flujo(self):
+        """Flujo que no se cierra: una línea JSON por suceso de las terminales abiertas.
+
+        Empieza con la foto de lo que hay. Si la página se va o deja de leer, la escritura falla
+        y se la retira; el latido hace que eso se note aunque no pase nada en las terminales.
+        Si se atrasa demasiado, las terminales le cortan y aquí se cierra: la página vuelve a
+        pedir el flujo y recibe una foto nueva.
+        """
+        abiertas = self.server.panel.abiertas
+        self.close_connection = True
+        self.connection.settimeout(ESPERA_DE_ENVIO)
+        cola = abiertas.suscribir()
+        try:
+            self.send_response(200)
+            self._cabeceras("application/x-ndjson; charset=utf-8")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            while True:
+                try:
+                    suceso = cola.get(timeout=LATIDO)
+                except queue.Empty:
+                    suceso = {"t": "latido"}
+                if suceso["t"] == "corte":
+                    break
+                self.wfile.write(json.dumps(suceso, ensure_ascii=False).encode() + b"\n")
+        except OSError:
+            pass
+        finally:
+            abiertas.desuscribir(cola)
 
     def _cuerpo(self):
         try:
@@ -466,14 +524,17 @@ class Manejador(BaseHTTPRequestHandler):
 
     def _responder(self, estado, tipo, contenido):
         self.send_response(estado)
-        self.send_header("Content-Type", tipo)
+        self._cabeceras(tipo)
         self.send_header("Content-Length", str(len(contenido)))
+        self.end_headers()
+        self.wfile.write(contenido)
+
+    def _cabeceras(self, tipo):
+        self.send_header("Content-Type", tipo)
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy", POLITICA)
-        self.end_headers()
-        self.wfile.write(contenido)
 
 
 def crear_servidor(panel, token, puerto=0):
@@ -510,4 +571,5 @@ def main(argumentos=None):
     except KeyboardInterrupt:
         print("\nGestor parado.")
     finally:
+        panel.abiertas.cerrar_todas()  # ninguna sesión sobrevive al panel: se recuperan con «Reanudar»
         servidor.server_close()

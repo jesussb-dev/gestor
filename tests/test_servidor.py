@@ -3,16 +3,19 @@ import http.client
 import json
 import queue
 import re
+import sys
 import tempfile
 import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from gestor import agentes, config, servicios, servidor, sesiones, terminales
 from tests.test_servicios import Maquina, contenedor
 
 TOKEN = "token-de-prueba"
+PY = sys.executable
 ID = "11111111-1111-4111-8111-111111111111"
 OTRO_ID = "22222222-2222-4222-8222-222222222222"
 
@@ -153,6 +156,40 @@ class ConServidor(unittest.TestCase):
         if self.tipo.startswith("font/"):
             return respuesta.status, contenido
         return respuesta.status, contenido.decode("utf-8")
+
+    def flujo(self, token=TOKEN):
+        """Abre el flujo de las terminales. La conexión vive hasta que se cierre la respuesta.
+
+        (Como la respuesta no dice cuánto mide, `http.client` le cede la conexión: cerrar la
+        `HTTPConnection` no cierra nada.)
+        """
+        conexion = http.client.HTTPConnection("127.0.0.1", self.puerto, timeout=5)
+        conexion.putrequest("GET", "/api/terminales/flujo", skip_host=True)
+        conexion.putheader("Host", f"127.0.0.1:{self.puerto}")
+        if token is not None:
+            conexion.putheader("X-Gestor-Token", token)
+        conexion.endheaders()
+        respuesta = conexion.getresponse()
+        self.addCleanup(respuesta.close)
+        return respuesta
+
+    def hasta(self, respuesta, condicion):
+        """Líneas del flujo hasta la primera que cumpla la condición, incluida."""
+        sucesos = []
+        while True:
+            linea = respuesta.readline()
+            self.assertTrue(linea, f"El flujo se cerró antes de tiempo: {sucesos}")
+            sucesos.append(json.loads(linea))
+            if condicion(sucesos[-1]):
+                return sucesos
+
+    def espera(self, condicion, plazo=3):
+        fin = time.monotonic() + plazo
+        while time.monotonic() < fin:
+            if condicion():
+                return
+            time.sleep(0.02)
+        self.fail(f"No se cumplió en {plazo} s")
 
 
 class Seguridad(ConServidor):
@@ -563,6 +600,181 @@ class TerminalesDelPanel(ConServidor):
         while self.abiertas.lista()[-1]["viva"] and time.monotonic() < fin:
             time.sleep(0.02)
         self.falla(409, "Esa sesión ya terminó.", self.panel.teclear, terminada, "x")
+
+
+def al_dia(suceso):
+    return suceso["t"] == "al_dia"
+
+
+class TerminalesPorHttp(ConServidor):
+    """El flujo de las terminales y lo que la página puede hacer con una: teclas, tamaño y cierre."""
+
+    def setUp(self):
+        super().setUp()
+        self.id = self.abiertas.abrir("Demo", "prueba", self.repo, ["x"])["id"]
+
+    def terminal(self, **cuerpo):
+        return self.pedir("POST", "/api/terminal", {"id": self.id, **cuerpo})
+
+    def test_el_flujo_exige_la_llave(self):
+        for mal in ({"token": None}, {"host": "evil.example"}, {"origen": "http://evil.example"}):
+            with self.subTest(mal=mal):
+                estado, _ = self.pedir("GET", "/api/terminales/flujo", **mal)
+                self.assertEqual(estado, 403)
+        self.assertEqual(self.abiertas.escuchan, 0)
+
+    def test_el_flujo_es_de_lineas_json_y_lleva_las_cabeceras_de_seguridad(self):
+        respuesta = self.flujo()
+        self.assertEqual(respuesta.status, 200)
+        self.assertEqual(respuesta.getheader("Content-Type"), "application/x-ndjson; charset=utf-8")
+        self.assertIsNone(respuesta.getheader("Content-Length"))
+        self.assertEqual(respuesta.getheader("Connection"), "close")
+        self.assertEqual(respuesta.getheader("Cache-Control"), "no-store")
+        self.assertEqual(respuesta.getheader("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(respuesta.getheader("Content-Security-Policy"), servidor.POLITICA)
+
+    def test_el_flujo_trae_lo_abierto_y_luego_lo_que_pase(self):
+        respuesta = self.flujo()
+        foto = self.hasta(respuesta, al_dia)
+        altas = [suceso["terminal"] for suceso in foto if suceso["t"] == "alta"]
+        self.assertEqual([(alta["id"], alta["titulo"]) for alta in altas], [(self.id, "prueba")])
+
+        self.assertEqual(self.terminal(accion="teclas", datos="hola\n"), (200, {"hecho": True}))
+
+        pintado = []
+
+        def ya_esta(suceso):
+            if suceso["t"] == "salida":
+                pintado.append(base64.b64decode(suceso["d"]))
+            return b"hola" in b"".join(pintado)
+
+        self.hasta(respuesta, ya_esta)
+
+    def test_el_flujo_late_cuando_no_pasa_nada(self):
+        with mock.patch.object(servidor, "LATIDO", 0.05):
+            self.hasta(self.flujo(), lambda suceso: suceso == {"t": "latido"})
+
+    def test_un_flujo_abandonado_se_retira(self):
+        with mock.patch.object(servidor, "LATIDO", 0.05):
+            respuesta = self.flujo()
+            self.hasta(respuesta, al_dia)
+            self.assertEqual(self.abiertas.escuchan, 1)
+            respuesta.close()
+            self.espera(lambda: self.abiertas.escuchan == 0)
+
+    def test_un_flujo_abierto_sigue_suscrito_aunque_no_pase_nada(self):
+        with mock.patch.object(servidor, "LATIDO", 0.05):
+            respuesta = self.flujo()
+            self.hasta(respuesta, al_dia)
+            for _ in range(5):
+                self.hasta(respuesta, lambda suceso: suceso == {"t": "latido"})
+            self.assertEqual(self.abiertas.escuchan, 1)
+
+    def test_un_flujo_que_nadie_lee_se_retira(self):
+        ruido = [PY, "-c", "while True: print('x' * 4000)"]
+        sin_tope = mock.patch.object(terminales, "ATRASO", 10**9)
+        with mock.patch.object(servidor, "ESPERA_DE_ENVIO", 0.2), sin_tope:
+            respuesta = self.flujo()
+            self.hasta(respuesta, al_dia)
+            # Desde aquí la página deja de leer sin cerrar la conexión, y la terminal no para de pintar.
+            terminales.Terminales.abrir(self.abiertas, "Demo", "ruido", self.repo, ruido)
+            self.espera(lambda: self.abiertas.escuchan == 0, plazo=30)
+            self.assertFalse(respuesta.closed)
+
+    def test_a_un_flujo_atrasado_se_le_corta_y_se_cierra(self):
+        ruido = [PY, "-c", "while True: print('x' * 4000)"]
+        with mock.patch.object(terminales, "ATRASO", 50):
+            respuesta = self.flujo()
+            self.hasta(respuesta, al_dia)
+            # La página deja de leer mientras la terminal no para de pintar: se le corta el flujo…
+            ruidosa = terminales.Terminales.abrir(self.abiertas, "Demo", "ruido", self.repo, ruido)["id"]
+            self.espera(lambda: self.abiertas.escuchan == 0, plazo=30)
+        self.abiertas.cerrar(ruidosa)
+        # …y, cuando vuelve a leer, lo que le quedaba por recibir acaba con el cierre de la conexión.
+        while respuesta.readline():
+            pass
+        self.assertTrue(respuesta.isclosed())
+
+    def test_las_teclas_exigen_la_llave(self):
+        cuerpo = {"id": self.id, "accion": "teclas", "datos": "x"}
+        for mal in ({"token": None}, {"host": "evil.example"}, {"origen": "http://evil.example"}):
+            with self.subTest(mal=mal):
+                estado, _ = self.pedir("POST", "/api/terminal", cuerpo, **mal)
+                self.assertEqual(estado, 403)
+
+    def test_teclas_a_una_terminal_que_no_existe(self):
+        estado, datos = self.pedir("POST", "/api/terminal", {"id": "nada", "accion": "teclas", "datos": "x"})
+        self.assertEqual(estado, 404)
+        self.assertEqual(datos["error"], "Esa terminal ya no está abierta.")
+
+    def test_teclas_a_una_sesion_que_ya_termino(self):
+        terminada = terminales.Terminales.abrir(self.abiertas, "Demo", "fin", self.repo, ["true"])["id"]
+        self.espera(lambda: not self.abiertas.lista()[-1]["viva"])
+        estado, datos = self.pedir("POST", "/api/terminal", {"id": terminada, "accion": "teclas", "datos": "x"})
+        self.assertEqual(estado, 409)
+        self.assertEqual(datos["error"], "Esa sesión ya terminó.")
+
+    def test_las_teclas_tienen_que_ser_texto(self):
+        for datos in (None, "", 7, ["x"]):
+            with self.subTest(datos=datos):
+                estado, _ = self.terminal(accion="teclas", datos=datos)
+                self.assertEqual(estado, 400)
+
+    def test_cambiar_el_tamano(self):
+        self.assertEqual(self.terminal(accion="tamano", filas=40, columnas=100), (200, {"hecho": True}))
+
+    def test_los_tamanos_del_borde_valen(self):
+        for filas, columnas in ((2, 2), (500, 1000)):
+            with self.subTest(filas=filas, columnas=columnas):
+                estado, _ = self.terminal(accion="tamano", filas=filas, columnas=columnas)
+                self.assertEqual(estado, 200)
+
+    def test_un_tamano_absurdo_da_400(self):
+        absurdos = ((0, 100), (40, -1), (1, 100), (40, 1), (501, 100), (40, 1001), (True, 100), ("40", 100), (40.5, 100))
+        for filas, columnas in absurdos:
+            with self.subTest(filas=filas, columnas=columnas):
+                estado, _ = self.terminal(accion="tamano", filas=filas, columnas=columnas)
+                self.assertEqual(estado, 400)
+
+    def test_cerrar_la_quita_del_flujo(self):
+        respuesta = self.flujo()
+        self.hasta(respuesta, al_dia)
+        self.assertEqual(self.terminal(accion="cerrar"), (200, {"hecho": True}))
+        self.hasta(respuesta, lambda suceso: suceso == {"t": "baja", "id": self.id})
+        self.assertEqual(self.abiertas.lista(), [])
+
+    def test_una_accion_desconocida_da_400(self):
+        estado, datos = self.terminal(accion="borrar")
+        self.assertEqual(estado, 400)
+        self.assertEqual(datos["error"], "La acción debe ser «teclas», «tamano» o «cerrar».")
+
+    def test_la_politica_admite_los_estilos_de_la_terminal(self):
+        self.pedir("GET", "/", token=None)
+        self.assertIn("style-src 'self' 'unsafe-inline';", self.politica)
+        self.assertIn("script-src 'self';", self.politica)
+
+
+class Parada(unittest.TestCase):
+    def test_al_parar_el_gestor_se_cierran_las_terminales(self):
+        pasos = []
+        panel = mock.Mock()
+        panel.abiertas.cerrar_todas.side_effect = lambda: pasos.append("terminales")
+        cierre = servidor.ThreadingHTTPServer.server_close
+
+        def cerrar_el_servidor(este):
+            pasos.append("servidor")
+            cierre(este)
+
+        with (
+            mock.patch.object(servidor.config, "cargar", return_value=config.Configuracion()),
+            mock.patch.object(servidor, "Panel", return_value=panel),
+            mock.patch.object(servidor.ThreadingHTTPServer, "serve_forever", side_effect=KeyboardInterrupt),
+            mock.patch.object(servidor.ThreadingHTTPServer, "server_close", cerrar_el_servidor),
+            mock.patch("builtins.print"),
+        ):
+            servidor.main(["--no-abrir"])
+
+        self.assertEqual(pasos, ["terminales", "servidor"])
 
 
 class Servicios(ConServidor):

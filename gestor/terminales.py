@@ -21,6 +21,7 @@ import time
 MEMORIA = 512 * 1024  # bytes de salida reciente que se guardan por terminal
 ESPERA_AL_CERRAR = 3.0  # segundos entre SIGHUP y SIGKILL
 LECTURA = 65536  # bytes por lectura de la pseudoterminal
+ATRASO = 256  # sucesos sin recoger tras los que se corta a quien escucha
 
 # Lo que ejecuta el hijo antes de la orden: sesión propia y la pseudoterminal como terminal de
 # control. Va en un proceso aparte (y no en `preexec_fn`) porque el servidor tiene hilos.
@@ -138,7 +139,11 @@ class Terminales:
             return [terminal.descripcion() for terminal in self._abiertas.values()]
 
     def suscribir(self):
-        """Una cola de sucesos que empieza con la foto de lo que hay y acaba esa foto en `al_dia`."""
+        """Una cola de sucesos que empieza con la foto de lo que hay y acaba esa foto en `al_dia`.
+
+        Si quien escucha deja de recoger, a los `ATRASO` sucesos se le corta: la cola se queda
+        solo con `corte` y deja de recibir. Le toca suscribirse otra vez, con una foto nueva.
+        """
         cola = queue.Queue()
         with self._cerrojo:
             for terminal in self._abiertas.values():
@@ -224,9 +229,15 @@ class Terminales:
         return terminal
 
     def _repartir(self, suceso):
-        """Con el cerrojo ya tomado."""
-        for cola in self._colas:
-            cola.put(suceso)
+        """Con el cerrojo ya tomado. A quien no recoge se le corta, para no guardarle sin fin."""
+        for cola in list(self._colas):
+            if cola.qsize() < ATRASO:
+                cola.put(suceso)
+                continue
+            self._colas.remove(cola)
+            with cola.mutex:
+                cola.queue.clear()
+            cola.put({"t": "corte"})
 
     def _leer(self, terminal):
         """Hilo de cada terminal: reparte lo que pinta la orden y avisa cuando acaba."""
