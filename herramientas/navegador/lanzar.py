@@ -1,0 +1,67 @@
+"""Arranca el gestor de verdad (`servidor.main`) con una bóveda desechable sobre este repo.
+
+Para comprobar la interfaz con un navegador sin tocar la bóveda ni la configuración de nadie.
+Uso: lanzar.py real|falso PUERTO CARPETA   (ver LEEME.md)
+  real  → el `claude` de verdad; no se listan sesiones (carpeta de sesiones vacía).
+  falso → un `claude` de mentira y una sesión de mentira que reanudar; Konsole no se abre: se apunta.
+"""
+import json
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO))
+
+from gestor import config, servidor, sesiones  # noqa: E402
+
+modo, puerto, raiz = sys.argv[1], sys.argv[2], Path(sys.argv[3])
+ID = "11111111-1111-4111-8111-111111111111"
+
+boveda = raiz / "Boveda"
+notas = boveda / "Proyectos" / "Gestor"
+notas.mkdir(parents=True, exist_ok=True)
+(boveda / "Agente").mkdir(exist_ok=True)
+(boveda / "Agente" / "Reglas.md").write_text("Bóveda desechable de una prueba.\n", encoding="utf-8")
+(notas / "Ficha.md").write_text(
+    f"---\nproyecto: Gestor\nresumen: Prueba de la fase 5\nruta: {REPO}\nestado: activo\n---\n\n# Gestor\n\nBóveda desechable.\n",
+    encoding="utf-8",
+)
+(notas / "Tareas.md").write_text("# Tareas — Gestor\n\n## Desarrollo\n\n- [ ] Una tarea de prueba\n", encoding="utf-8")
+(notas / "Bitacora.md").write_text("# Bitácora — Gestor\n", encoding="utf-8")
+(raiz / "Projects").mkdir(exist_ok=True)
+
+configuracion = config.Configuracion(
+    boveda=boveda, proyectos=raiz / "Projects", sesiones=raiz / "sesiones", cache=raiz / "cache"
+)
+config.cargar = lambda: configuracion
+
+if modo == "falso":
+    registros = sesiones.carpeta_de_sesiones(REPO, configuracion.sesiones)
+    registros.mkdir(parents=True, exist_ok=True)
+    (registros / f"{ID}.jsonl").write_text(
+        json.dumps({"type": "ai-title", "aiTitle": "Sesión de mentira"})
+        + "\n"
+        + json.dumps(
+            {
+                "type": "assistant",
+                "isSidechain": False,
+                "timestamp": "2026-11-13T10:00:00.000Z",
+                "gitBranch": "main",
+                "message": {"usage": {"input_tokens": 1000, "cache_read_input_tokens": 60000}},
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    PanelDeVerdad = servidor.Panel
+    fuera = raiz / "fuera.log"
+
+    def apuntar(configuracion, directorio, orden):
+        with fuera.open("a", encoding="utf-8") as registro:
+            registro.write(json.dumps({"directorio": str(directorio), "orden": orden}) + "\n")
+
+    servidor.Panel = lambda configuracion, claude: PanelDeVerdad(
+        configuracion, claude=str(Path(__file__).with_name("falso-claude.py")), lanzar=apuntar
+    )
+
+servidor.main(["--no-abrir", "--puerto", puerto])

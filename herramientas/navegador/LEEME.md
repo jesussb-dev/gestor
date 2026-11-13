@@ -1,0 +1,36 @@
+# Comprobar la interfaz con un navegador sin ventana
+
+La web no tiene pruebas automáticas. Estos guiones arrancan el gestor de verdad con una bóveda
+desechable sobre este repo, lo manejan con Chrome por el protocolo de depuración y dejan
+capturas. No tocan `~/Boveda` ni `~/.config/gestor`.
+
+```bash
+T=$(mktemp -d)                      # carpeta de trabajo: registros, capturas y la bóveda desechable
+H=herramientas/navegador
+
+google-chrome-stable --headless=new --remote-debugging-port=9333 --user-data-dir=$T/perfil \
+  --enable-unsafe-swiftshader --use-angle=swiftshader --window-size=1500,950 \
+  --no-first-run about:blank > $T/chrome.log 2>&1 &
+
+# Con un `claude` de mentira (falso-claude.py): no abre Konsole, lo apunta en datos-falso/fuera.log
+python3 $H/lanzar.py falso 8791 $T/datos-falso > $T/gestor-falso.log 2>&1 &
+node $H/falso-1-abrir.mjs $T        # abrir, teclas, pegado largo, tamaño, recarga
+node $H/falso-2-pestanas.mjs $T     # cabina ↔ sesiones, reanudar, pestañas, fin, cierre, Konsole
+
+# Con el `claude` de verdad (no envía ningún mensaje: solo /help y /exit)
+python3 $H/lanzar.py real 8790 $T/datos-real > $T/gestor-real.log 2>&1 &
+node $H/real.mjs $T                 # bienvenida, /help, tamaño, recarga, dos sesiones, /exit
+```
+
+Para parar: `kill -INT` al gestor (es su Ctrl+C: después no debe quedar ningún
+`claude --add-dir`) y `kill` a Chrome. El pid sale del puerto: `ss -ltnp | grep 8791`.
+
+Cosas que conviene saber:
+
+- Con WebGL, xterm no deja el texto de la terminal en la página: lo que pinta cada terminal se
+  lee del flujo desde fuera (`escucharFlujo` en `cdp.mjs`); lo visual, de las capturas.
+- `--enable-unsafe-swiftshader --use-angle=swiftshader` da WebGL por software (sin
+  `--disable-gpu`). Va a pocos cuadros por segundo: se emula `prefers-reduced-motion`.
+- Cada sesión del `claude` de verdad deja una carpeta vacía en `~/.claude/session-env/`.
+- Si el gestor se lanza desde una sesión de Claude Code, las sesiones del panel no heredan sus
+  marcas (`lanzador.entorno_de_sesion`); las de Konsole, sí.
