@@ -19,14 +19,22 @@ proyecto de `{boveda}/Proyectos/`. Pregúntame qué tareas hay pendientes.
 No escribas en la bóveda secretos, credenciales ni datos personales. No modifiques este repo."""
 
 
-def orden_de_sesion(proyecto, configuracion, resumen, hoy, reanudar=None, claude="claude"):
-    """Orden de `claude` para abrir una sesión nueva del proyecto o reanudar una."""
+def orden_de_sesion(proyecto, configuracion, resumen, hoy, reanudar=None, claude="claude", nueva=None):
+    """Orden de `claude` para abrir una sesión nueva del proyecto o reanudar una.
+
+    Con `nueva`, la sesión nace con ese identificador: quien la abre sabe cuál es desde el principio.
+    """
+    for identificador in (reanudar, nueva):
+        if identificador is not None and not sesiones.es_id(identificador):
+            raise ValueError(f"No es un identificador de sesión: {identificador!r}")
+    if reanudar is not None and nueva is not None:
+        raise ValueError("Una sesión se reanuda o se estrena, no las dos cosas.")
     orden = [claude, "--add-dir", str(configuracion.boveda), "--append-system-prompt-file", str(resumen)]
-    if reanudar is None:
-        return [*orden, "-n", f"{proyecto.nombre} · {hoy}"]
-    if not sesiones.es_id(reanudar):
-        raise ValueError(f"No es un identificador de sesión: {reanudar!r}")
-    return [*orden, "--resume", reanudar]
+    if reanudar is not None:
+        return [*orden, "--resume", reanudar]
+    if nueva is not None:
+        orden += ["--session-id", nueva]
+    return [*orden, "-n", f"{proyecto.nombre} · {hoy}"]
 
 
 def orden_de_ficha(proyecto, configuracion, claude="claude"):

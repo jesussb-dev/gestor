@@ -213,7 +213,7 @@ class Base(unittest.TestCase):
 
 **Produce:** `orden_de_sesion(proyecto, configuracion, resumen, hoy, reanudar=None, claude="claude", nueva=None)`. Con `nueva`, `--session-id <nueva>` va justo antes de `-n`; `ValueError` si `nueva` no pasa `sesiones.es_id` o si llega junto con `reanudar`. Sin `nueva`, la orden es la de hoy.
 
-- [ ] **Pruebas** en `OrdenDeSesion`:
+- [x] **Pruebas** en `OrdenDeSesion`:
 
 ```python
 def test_una_sesion_nueva_puede_nacer_con_su_identificador(self):
@@ -230,7 +230,7 @@ def test_no_se_reanuda_y_se_estrena_a_la_vez(self):
         lanzador.orden_de_sesion(self.proyecto, self.configuracion, Path("/c/Demo.md"), hoy="2026-11-12", reanudar=ID, nueva=ID)
 ```
 
-- [ ] Fallan → implementar → pasan → commit: «La sesión nueva puede nacer con su identificador».
+- [x] Fallan → implementar → pasan → commit: «La sesión nueva puede nacer con su identificador».
 
 ### Tarea 5 · `Panel`: abrir dentro o fuera
 

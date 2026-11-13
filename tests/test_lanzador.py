@@ -53,6 +53,25 @@ class OrdenDeSesion(Base):
                 self.proyecto, self.configuracion, Path("/c/Demo.md"), hoy="2026-11-12", reanudar="--dangerously"
             )
 
+    def test_una_sesion_nueva_puede_nacer_con_su_identificador(self):
+        orden = lanzador.orden_de_sesion(
+            self.proyecto, self.configuracion, Path("/c/Demo.md"), hoy="2026-11-12", nueva=ID
+        )
+        self.assertEqual(orden[-4:], ["--session-id", ID, "-n", "Demo · 2026-11-12"])
+
+    def test_el_identificador_nuevo_tiene_que_serlo(self):
+        for mal in ("--bare", "", "123"):
+            with self.subTest(mal=mal), self.assertRaises(ValueError):
+                lanzador.orden_de_sesion(
+                    self.proyecto, self.configuracion, Path("/c/Demo.md"), hoy="2026-11-12", nueva=mal
+                )
+
+    def test_no_se_reanuda_y_se_estrena_a_la_vez(self):
+        with self.assertRaises(ValueError):
+            lanzador.orden_de_sesion(
+                self.proyecto, self.configuracion, Path("/c/Demo.md"), hoy="2026-11-12", reanudar=ID, nueva=ID
+            )
+
 
 class OrdenDeFicha(Base):
     def test_abre_una_sesion_con_la_boveda_y_el_encargo_de_redactar_la_ficha(self):
