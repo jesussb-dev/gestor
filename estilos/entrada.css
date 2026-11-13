@@ -1,11 +1,14 @@
 /* Fuente de los estilos del panel. Se compila con `npm run css` a gestor/web/estilo.css.
    La interfaz usa utilidades de Tailwind; aquí solo van el tema y lo que no cabe en clases:
-   los rótulos que la escena 3D coloca sobre el visor, la casilla de las tareas y el Markdown. */
+   los rótulos que la escena 3D coloca sobre el visor, la casilla de las tareas, el Markdown
+   y el margen de la terminal (xterm.js trae su hoja en gestor/web/vendor/xterm/). */
 
 @import "tailwindcss" source(none);
 @source "../gestor/web/index.html";
 @source "../gestor/web/app.js";
 @source "../gestor/web/md.js";
+@source "../gestor/web/sesion.js";
+@source "../gestor/web/terminal.js";
 
 /* Tipografía del panel: Outfit, variable de 100 a 900, copiada en gestor/web/vendor/fuentes/.
    Solo trae el juego latino: lo que le falte (≈, →) sale con la fuente del sistema.
@@ -124,6 +127,13 @@
   .ficha-cuerpo span { color: var(--color-verde); font-size: 0.82rem; }
   .ficha-cuerpo.pesada span { color: var(--color-coral); }
   .ficha-cuerpo span.coste { color: var(--color-tinta-3); }
+
+  /* ----- Terminal del modo sesión: un margen entre el texto y el borde del panel -----
+     Los colores, incluida la barra de desplazamiento, van en el tema de terminal.js. */
+  .xterm { padding: 0.6rem 0.8rem; }
+  /* El margen lo pinta el fondo de xterm, negro en su hoja: aquí, el del tema. Con !important
+     porque su hoja no va en capas y, sin él, ganaría a esta. */
+  .xterm .xterm-viewport { background-color: var(--color-abismo) !important; }
 
   /* ----- Casilla de una tarea ----- */
   .casilla {

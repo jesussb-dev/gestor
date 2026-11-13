@@ -1,15 +1,19 @@
 // Cabina del gestor. Todo lo que viene de la bóveda o de las sesiones se pinta como texto,
 // nunca como HTML. El navegador solo envía el nombre del proyecto, un identificador y la acción.
+// La única excepción son las teclas hacia una terminal que el propio panel abrió (sesion.js):
+// qué se ejecuta en ella lo sigue componiendo el servidor.
 // El aspecto son utilidades de Tailwind: el tema está en estilos/entrada.css (`npm run css`).
 
 import { h, svg, icono, enLinea, markdown, elementosDeLista } from './md.js';
 import { crearEscena, colorDeProyecto } from './escena.js';
+import { crearModoSesion } from './sesion.js';
 
 const estado = {
   llave: null, proyectos: [], aviso: 150000, elegido: null, detalle: null,
   pestana: 'tareas', busqueda: '', sesion: null, orden: 'recientes',
   servicios: null, ocupados: new Set(), registro: null, agentes: null, tope: null, anteriores: false,
   modelos: null,
+  modo: 'cabina', // 'cabina' o 'sesion': las terminales abiertas dentro del panel
 };
 
 const barraProyectos = document.getElementById('proyectos');
@@ -17,6 +21,8 @@ const principal = document.getElementById('principal');
 const aviso = document.getElementById('aviso');
 const buscar = document.getElementById('buscar');
 const botonActualizar = document.getElementById('actualizar');
+const accesoSesiones = document.getElementById('ir-a-sesiones');
+let modoSesion = null; // se crea al arrancar, cuando ya hay llave
 
 // ---------- Iconos (trazos sobre una cuadrícula de 24) ----------
 
@@ -45,6 +51,7 @@ const DESPLAZA = 'cabina:min-h-0 cabina:flex-1 cabina:overflow-y-auto';
 const CHIP = 'inline-flex items-center gap-1.5 rounded-full border border-niebla/20 bg-niebla/5 px-2.5 py-0.5 text-xs text-tinta-2';
 const TARJETA = 'rounded-xl border border-niebla/12 bg-niebla/4 p-3.5';
 const BOTON = 'inline-flex items-center gap-1.5 rounded-lg border border-niebla/30 bg-niebla/8 px-3 py-1 text-sm text-tinta transition-colors hover:border-oro hover:text-oro';
+const BOTON_ICONO = 'inline-flex items-center rounded-lg border border-niebla/30 bg-niebla/8 p-1.5 text-tinta-2 transition-colors hover:border-oro hover:text-oro';
 const VACIO = 'max-w-prose text-tinta-2';
 const AVISO = 'fixed bottom-6 left-1/2 z-30 max-w-[min(40rem,calc(100vw-2rem))] -translate-x-1/2 rounded-xl border px-4 py-2.5 font-semibold shadow-2xl';
 
@@ -288,9 +295,14 @@ function pintarIdentidad() {
     clase: 'mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-linear-to-b from-oro-claro to-oro px-4 py-3 text-lg font-bold text-oro-tinta shadow-[0_0_0_1px_rgba(242,193,78,0.4),0_12px_36px_-10px_rgba(242,193,78,0.65)] transition hover:brightness-110 active:translate-y-px',
     type: 'button',
   }, icono(MAS, 19), d.tiene_ficha ? 'Nueva sesión' : 'Crear ficha');
-  abrir.addEventListener('click', () => (d.tiene_ficha
-    ? lanzar(abrir, '/api/sesion', {}, 'Sesión nueva abierta en una terminal.')
-    : lanzar(abrir, '/api/ficha', {}, 'Sesión abierta en una terminal para redactar la ficha.')));
+  abrir.addEventListener('click', () => abrirDentro(abrir, d.tiene_ficha ? '/api/sesion' : '/api/ficha'));
+  const fuera = h('button', {
+    clase: 'inline-flex items-center gap-1.5 text-xs text-tinta-3 underline decoration-tinta-3/40 underline-offset-4 transition-colors hover:text-tinta',
+    type: 'button',
+  }, icono(FUERA, 12), 'Abrir en Konsole');
+  fuera.addEventListener('click', () => (d.tiene_ficha
+    ? lanzar(fuera, '/api/sesion', { fuera: true }, 'Sesión nueva abierta en Konsole.')
+    : lanzar(fuera, '/api/ficha', { fuera: true }, 'Sesión abierta en Konsole para redactar la ficha.')));
 
   // Cuánto ocupa el resumen con el que arranca una sesión nueva, frente a su tope.
   let arranque;
@@ -318,9 +330,6 @@ function pintarIdentidad() {
   const ultima = d.sesiones[0];
   let bloqueUltima = null;
   if (ultima) {
-    const reanudar = h('button', { clase: BOTON, type: 'button' }, icono(REPRODUCIR, 13), 'Reanudar');
-    reanudar.addEventListener('click', () =>
-      lanzar(reanudar, '/api/sesion', { reanudar: ultima.id }, 'Sesión reanudada en una terminal.'));
     bloqueUltima = h('div', { clase: `${TARJETA} mt-2.5` },
       h('div', { clase: 'flex items-center justify-between gap-2 text-xs text-tinta-3' },
         h('span', {}, 'Última sesión'),
@@ -331,7 +340,7 @@ function pintarIdentidad() {
         h('span', { clase: esPesada(ultima) ? 'text-sm font-bold tabular-nums text-coral' : 'text-sm font-bold tabular-nums' },
           ultima.contexto == null ? '—' : enMiles(ultima.contexto))),
       esPesada(ultima) && h('p', { clase: 'mt-2 text-xs text-coral' }, 'Pasa del umbral: sale más barato abrir una nueva.'),
-      h('div', { clase: 'mt-3' }, reanudar));
+      h('div', { clase: 'mt-3' }, botonesDeReanudar(ultima)));
   }
 
   identidad.replaceChildren(h('div', { clase: `${DESPLAZA} p-5` },
@@ -343,6 +352,7 @@ function pintarIdentidad() {
       h('span', { clase: CHIP }, icono(CARPETA, 12), h('code', { clase: 'text-[0.8rem]' }, d.ruta.replace(/^\/home\/[^/]+/, '~')))),
     !d.existe && h('p', { clase: 'mt-3 text-sm text-coral' }, 'Esta carpeta no existe: corrige «ruta» en la ficha.'),
     abrir,
+    h('p', { clase: 'mt-2 text-center' }, fuera),
     arranque,
     siguiente && h('div', { clase: 'mt-5 rounded-xl border border-oro/30 bg-linear-to-br from-oro/14 via-oro/4 to-transparent p-4' },
       h('h2', { clase: 'flex items-center gap-2 text-sm font-semibold text-oro' }, icono(BRUJULA, 16), siguiente.titulo),
@@ -380,6 +390,18 @@ function pintarLeyenda() {
 
 const ORDENES = [['recientes', 'Recientes'], ['contexto', 'Contexto'], ['coste', 'Coste']];
 
+// «Reanudar» abre la sesión dentro del panel; el botón de al lado, en Konsole.
+function botonesDeReanudar(sesion) {
+  const reanudar = h('button', { clase: BOTON, type: 'button' }, icono(REPRODUCIR, 13), 'Reanudar');
+  reanudar.addEventListener('click', () => abrirDentro(reanudar, '/api/sesion', { reanudar: sesion.id }));
+  const fuera = h('button', {
+    clase: BOTON_ICONO, type: 'button', title: 'Reanudar en Konsole', 'aria-label': 'Reanudar en Konsole',
+  }, icono(FUERA, 13));
+  fuera.addEventListener('click', () =>
+    lanzar(fuera, '/api/sesion', { reanudar: sesion.id, fuera: true }, 'Sesión reanudada en Konsole.'));
+  return h('span', { clase: 'inline-flex items-center gap-1.5' }, reanudar, fuera);
+}
+
 function pintarSesiones() {
   const d = estado.detalle;
   const maximo = maximoDe(d.sesiones);
@@ -413,10 +435,6 @@ function pintarSesiones() {
       h('span', { clase: 'col-start-3 row-start-1 text-right text-sm whitespace-nowrap tabular-nums text-tinta-2 @3xl:col-start-auto @3xl:row-start-auto' },
         sesion.coste == null ? '' : enDolares(sesion.coste)));
 
-    const reanudar = h('button', { clase: BOTON, type: 'button' }, icono(REPRODUCIR, 13), 'Reanudar');
-    reanudar.addEventListener('click', () =>
-      lanzar(reanudar, '/api/sesion', { reanudar: sesion.id }, 'Sesión reanudada en una terminal.'));
-
     return h('li', {
       clase: 'group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border border-transparent pr-2.5 transition-colors hover:bg-niebla/6 data-[sobre=true]:bg-niebla/6 data-[elegida=true]:border-oro/45 data-[elegida=true]:bg-oro/8',
       'data-id': sesion.id,
@@ -425,7 +443,7 @@ function pintarSesiones() {
         pointerenter: () => escena && escena.resaltar(sesion.id),
         pointerleave: () => escena && escena.resaltar(null),
       },
-    }, elegir, reanudar);
+    }, elegir, botonesDeReanudar(sesion));
   };
 
   let contenido;
@@ -982,6 +1000,11 @@ function cambiarPestana(id) {
 // ---------- Pantalla ----------
 
 function pintarMensaje(titulo, ...parrafos) {
+  if (modoSesion && estado.modo === 'sesion') {
+    estado.modo = 'cabina';
+    modoSesion.salir();
+    aplicarModo();
+  }
   barraProyectos.replaceChildren();
   principal.replaceChildren(h('div', { clase: 'm-auto max-w-xl rounded-2xl border border-niebla/15 bg-panel/75 px-9 py-8 backdrop-blur-xl' },
     h('h1', { clase: 'mb-3 font-titulo text-4xl leading-tight' }, titulo),
@@ -989,7 +1012,10 @@ function pintarMensaje(titulo, ...parrafos) {
 }
 
 function pintarTodo() {
-  if (!cabina.isConnected) principal.replaceChildren(cabina);
+  if (!cabina.isConnected) {
+    principal.replaceChildren(cabina, modoSesion.vista);
+    aplicarModo();
+  }
   pintarBarra();
   pintarServicios();
   pintarAgentes();
@@ -1000,6 +1026,54 @@ function pintarTodo() {
   if (escena) {
     escena.mostrar({ proyecto: estado.detalle.nombre, sesiones: estado.detalle.sesiones, umbral: estado.aviso });
     escena.seleccionar(estado.sesion);
+  }
+}
+
+// ---------- Modo sesión: las terminales abiertas dentro del panel ----------
+// La cabina y el modo sesión están montados a la vez; solo uno a la vista.
+
+function pintarAcceso() {
+  const abiertas = modoSesion ? modoSesion.abiertas() : [];
+  accesoSesiones.hidden = estado.modo === 'sesion' || !abiertas.length;
+  accesoSesiones.lastElementChild.textContent = plural(abiertas.length, 'abierta', 'abiertas');
+  accesoSesiones.firstElementChild.className = abiertas.some((terminal) => terminal.viva)
+    ? `size-2 rounded-full ${BRILLO_VERDE}`
+    : 'size-2 rounded-full bg-tinta-3';
+}
+
+function aplicarModo() {
+  const enSesion = estado.modo === 'sesion';
+  cabina.hidden = enSesion;
+  modoSesion.vista.hidden = !enSesion;
+  barraProyectos.hidden = enSesion;
+  modoSesion.pestanas.hidden = !enSesion;
+  pintarAcceso();
+}
+
+function cambiarModo(modo) {
+  estado.modo = modo;
+  guardado('gestor-modo', modo);
+  aplicarModo();
+  if (modo === 'sesion') {
+    window.scrollTo(0, 0);
+    modoSesion.entrar();
+  } else {
+    modoSesion.salir();
+    cargar().catch(fallo);
+  }
+}
+
+// Abre la sesión dentro del panel y pasa al modo sesión con su pestaña.
+async function abrirDentro(boton, ruta, extra = {}) {
+  boton.disabled = true;
+  try {
+    const datos = await api(ruta, { proyecto: estado.elegido, ...extra });
+    modoSesion.mostrar(datos.terminal.id);
+    cambiarModo('sesion');
+  } catch (error) {
+    fallo(error);
+  } finally {
+    setTimeout(() => { boton.disabled = false; }, 1500);
   }
 }
 
@@ -1124,8 +1198,25 @@ estado.elegido = guardado('gestor-proyecto');
 estado.pestana = ['tareas', 'bitacora', 'ficha'].includes(guardado('gestor-pestana')) ? guardado('gestor-pestana') : 'tareas';
 if (!estado.llave) fallo(new SinLlave());
 else {
-  cargar().catch(fallo);
+  const modoRecordado = guardado('gestor-modo');
+  modoSesion = crearModoSesion({
+    llave: estado.llave, api, avisar, fallo, guardado, clases: { PANEL },
+    alCambiar: pintarAcceso,
+    alQuedarVacio: () => { if (estado.modo === 'sesion') cambiarModo('cabina'); },
+    alPerderLlave: () => fallo(new SinLlave()),
+    alVolver: () => cambiarModo('cabina'),
+    nueva: (boton) => abrirDentro(boton, '/api/sesion'),
+  });
+  accesoSesiones.addEventListener('click', () => cambiarModo('sesion'));
+
+  // Si la página se recargó en modo sesión y sigue habiendo terminales, se vuelve a él.
+  const primera = cargar();
+  primera.catch(fallo);
+  Promise.all([primera, modoSesion.listo]).then(() => {
+    if (modoRecordado === 'sesion' && modoSesion.abiertas().length && cabina.isConnected) cambiarModo('sesion');
+  }, () => {});
+
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) cargar().catch(fallo);
+    if (!document.hidden && estado.modo === 'cabina') cargar().catch(fallo);
   });
 }

@@ -416,9 +416,9 @@ Cambios en `app.js`:
 
 `estilos/entrada.css`: `@source` para `sesion.js` y `terminal.js`; en `@layer components`, el relleno de `.xterm` (0.6rem 0.8rem) y la barra de desplazamiento de `.xterm-viewport` con los colores del tema. Después, `npm run css`.
 
-- [ ] Escribir `sesion.js` y los cambios anteriores. `npm run css`.
-- [ ] Pruebas del repo en verde (la web no tiene automáticas).
-- [ ] Comprobar con Chrome sin ventana por el protocolo de depuración, como en las fases anteriores (`--enable-unsafe-swiftshader --use-angle=swiftshader`), arrancando `bin/gestor --no-abrir --puerto 8790` (pid guardado) con una bóveda desechable sobre este repo:
+- [x] Escribir `sesion.js` y los cambios anteriores. `npm run css`.
+- [x] Pruebas del repo en verde (la web no tiene automáticas).
+- [x] Comprobar con Chrome sin ventana por el protocolo de depuración, como en las fases anteriores (`--enable-unsafe-swiftshader --use-angle=swiftshader`), arrancando `bin/gestor --no-abrir --puerto 8790` (pid guardado) con una bóveda desechable sobre este repo:
   1. «Nueva sesión» entra en modo sesión y se ve la bienvenida de Claude Code con colores.
   2. Escribir `/help` y Enter (no gasta tokens): aparece la ayuda; Escape la cierra.
   3. Cambiar el tamaño de la ventana: la terminal se reajusta sin texto cortado.
@@ -428,7 +428,7 @@ Cambios en `app.js`:
   7. `/exit`: la pestaña queda terminada con su aviso. Aspa dos veces en una viva: se cierra.
   8. Consola del navegador sin errores ni avisos de la política de seguridad.
   9. Ctrl+C en `gestor` con una sesión abierta: `ps -eo pid,cmd | grep '[c]laude --add-dir'` no devuelve nada.
-- [ ] Commit: «Modo sesión: la terminal de Claude Code dentro del panel».
+- [x] Commit: «Modo sesión: la terminal de Claude Code dentro del panel».
 
 ### Tarea 9 · Documentos, bóveda y parada
 

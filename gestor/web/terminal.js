@@ -27,13 +27,15 @@ const OPCIONES = {
   theme: TEMA,
 };
 
+// filas, columnas: el tamaño que tiene la sesión en el servidor. Lo ya pintado se repinta con
+//   ese mismo tamaño, o las líneas no caerían donde cayeron.
 // alTeclear(texto): lo que la persona escribe o pega, tal como debe llegar a la sesión.
-// alCambiarTamano(filas, columnas): el tamaño al que ha quedado la terminal, una vez por cambio.
-export function crearTerminal({ alTeclear, alCambiarTamano }) {
+// alCambiarTamano(filas, columnas): el hueco pide otro tamaño que el que tiene la sesión.
+export function crearTerminal({ filas, columnas, alTeclear, alCambiarTamano }) {
   const nodo = document.createElement('div');
   nodo.className = 'size-full min-h-0 overflow-hidden';
 
-  const terminal = new Terminal(OPCIONES);
+  const terminal = new Terminal({ ...OPCIONES, rows: filas, cols: columnas });
   const ajuste = new FitAddon();
   terminal.loadAddon(ajuste);
 
@@ -41,10 +43,8 @@ export function crearTerminal({ alTeclear, alCambiarTamano }) {
   let webgl = null;
   let vigia = null;
   let cuadro = 0;
-  let avisado = '';
+  let avisado = `${filas}x${columnas}`; // el tamaño que se sabe que tiene la sesión
 
-  // El tamaño se avisa también la primera vez aunque coincida con el de fábrica de xterm:
-  // la sesión nació con otro y tiene que enterarse del que hay de verdad.
   function avisarTamano() {
     const tamano = `${terminal.rows}x${terminal.cols}`;
     if (tamano === avisado) return;
@@ -123,7 +123,14 @@ export function crearTerminal({ alTeclear, alCambiarTamano }) {
     nodo,
     // Vale antes de `mostrar`: xterm guarda lo escrito y lo pinta al abrirse.
     escribir(bytes) { terminal.write(bytes); },
-    reiniciar() { terminal.reset(); },
+    // Borra lo pintado y se pone al tamaño que tiene ahora la sesión: lo siguiente que llega es
+    // su salida guardada. Si el hueco pide otro tamaño, el próximo ajuste lo avisa.
+    reiniciar(filasAhora, columnasAhora) {
+      terminal.reset();
+      avisado = `${filasAhora}x${columnasAhora}`;
+      terminal.resize(columnasAhora, filasAhora);
+      if (vigia) ajustar();
+    },
     mostrar,
     ocultar,
     enfocar() { terminal.focus(); },
