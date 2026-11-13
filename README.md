@@ -2,11 +2,13 @@
 
 Panel web local para gestionar proyectos: de qué trata cada uno, sus tareas y su bitácora
 (guardadas en una bóveda de Obsidian), sus sesiones de Claude Code con el contexto que arrastra
-cada una, y un botón para abrir o reanudar una sesión con un resumen corto ya cargado.
+cada una, y un botón para abrir o reanudar una sesión con un resumen corto ya cargado. La
+sesión se abre dentro del propio panel, en una terminal con su pestaña (o en Konsole, si se
+prefiere).
 
-Solo usa la biblioteca estándar de Python. La web lleva three.js y su tipografía (Outfit)
-copiados en `gestor/web/vendor/` y sus estilos ya compilados (sin CDN ni paso de compilación al
-arrancar). No llama a ningún modelo: navegar por él no gasta tokens.
+Solo usa la biblioteca estándar de Python. La web lleva three.js, xterm.js y su tipografía
+(Outfit) copiados en `gestor/web/vendor/` y sus estilos ya compilados (sin CDN ni paso de
+compilación al arrancar). No llama a ningún modelo: navegar por él no gasta tokens.
 
 ```bash
 gestor                 # arranca en 127.0.0.1, en un puerto libre, y abre el navegador
@@ -23,4 +25,5 @@ npm run css            # vuelve a generar gestor/web/estilo.css
 ```
 
 `gestor` es un enlace en `~/.local/bin` a `bin/gestor`. El diseño y sus decisiones están en
-[`docs/diseno.md`](docs/diseno.md).
+[`docs/diseno.md`](docs/diseno.md); las de la sesión dentro del panel, en
+[`docs/diseno-sesion-en-navegador.md`](docs/diseno-sesion-en-navegador.md).

@@ -246,7 +246,8 @@ Cada una termina con sus pruebas en verde y una parada para que el usuario la pr
 - Dos contextos WebGL a la vez (escena y terminal) en una gráfica integrada. La escena ya
   baja su calidad si el equipo no llega; hay que medirlo.
 - Si `gestor` se arrancó desde dentro de una sesión de Claude Code, el `claude` hijo hereda
-  sus variables de entorno: comprobar que no le afectan.
+  sus variables de entorno: comprobar que no le afectan. (Le afectaban; resuelto en la fase 5:
+  «Fase 5, decisiones de detalle» · «Entorno».)
 
 ## Lo que queda a quien lo construya
 
@@ -269,3 +270,52 @@ Las tomé yo y el usuario las aprobó con el diseño el 2026-11-13.
 4. La política de estilos del panel se relaja para xterm.js.
 5. Konsole se conserva como «Abrir en Konsole»; «Adjuntar» a un agente sigue en Konsole.
 6. Tres fases con parada: terminal, «En vivo» y órbita.
+
+## Fase 5, decisiones de detalle
+
+Hecha el 2026-11-13 en la rama `fase-5-terminal`. Lo que quedó distinto de lo propuesto arriba
+o que el diseño dejaba a quien lo construyera.
+
+- **Flujo.** `GET /api/terminales/flujo` devuelve líneas JSON (`application/x-ndjson`), una por
+  suceso: `alta` (con la descripción de la terminal), `salida` (bytes en base64), `fin` (con el
+  código), `baja`, `al_dia` y `latido` (cada 15 s sin nada). Empieza con la foto de lo que hay:
+  por terminal, su `alta` y una `salida` con lo guardado; la foto acaba en `al_dia`.
+  `GET /api/terminales` no existe: la foto llega por el flujo.
+- **A quien no lee se le retira.** El flujo se suelta si la página cierra la conexión, si una
+  escritura tarda más de 30 s (`servidor.ESPERA_DE_ENVIO`) o si acumula 256 sucesos sin recoger
+  (`terminales.ATRASO`: recibe `corte` y la conexión se cierra). Sin ese tope, una página
+  parada hacía crecer la memoria del gestor sin límite. La página vuelve a pedir el flujo (al
+  segundo, a los 2 s y luego cada 5 s) y recibe una foto nueva.
+- **Trampolín.** Cada orden se lanza con `subprocess.Popen` y un trampolín de Python (`setsid`,
+  `TIOCSCTTY`, `execvp`), sin `preexec_fn` ni `pty.fork()` porque el servidor tiene hilos. Va
+  con `python -I`, para que la carpeta del proyecto no entre en su ruta de módulos.
+- **Memoria.** 512 kB de salida por terminal (`terminales.MEMORIA`); al pasarse se tira lo más
+  antiguo y se empieza en una línea. La descripción de la terminal lleva su tamaño de ahora
+  (`filas`, `columnas`): la página repinta lo guardado con esa misma geometría y solo pide otro
+  tamaño si su hueco es distinto.
+- **Teclas, tamaño y cierre.** `POST /api/terminal` con `accion` = `teclas` (texto), `tamano`
+  (de 2 a 500 filas y de 2 a 1000 columnas) o `cerrar`. La página envía las teclas en cola:
+  un envío en vuelo y hasta 8192 caracteres cada uno. Escribir en una sesión que ya terminó da
+  409. `cerrar` da de baja al momento, manda SIGHUP al grupo de la orden y, si a los 3 s sigue
+  viva, SIGKILL. Al parar `gestor` se cierran todas antes de cerrar el servidor.
+- **Entorno.** Las sesiones del panel nacen sin las marcas que Claude Code deja en el entorno
+  de lo que lanza (`lanzador.MARCAS_DE_SESION`). Era un riesgo abierto y se confirmó: con
+  `gestor` arrancado desde una sesión de Claude Code, heredaban `CLAUDE_CODE_CHILD_SESSION` y
+  no guardaban la transcripción. Konsole no se ha tocado: ahí se hereda como antes.
+- **Reanudar.** Reanudar una sesión que ya tiene una terminal viva devuelve esa terminal, con
+  un cerrojo para dos peticiones a la vez. La sesión nueva nace con `--session-id`.
+- **Web.** `terminal.js` solo envuelve xterm.js (tema, ajuste, WebGL, copiar); el flujo, la
+  cola de teclas, las pestañas y la vista están en `sesion.js`. Solo la terminal a la vista
+  tiene contexto WebGL. La barra de desplazamiento es la de xterm 6 y se colorea con el tema.
+- **Dos páginas.** Las dos ven lo mismo; el tamaño lo fija la última que lo cambie y la otra no
+  se entera hasta que recarga.
+
+Comprobado con Chrome sin ventana (WebGL por software). Con un `claude` de mentira: abrir,
+teclas, un pegado de 200 000 caracteres (llega entero), cambio de tamaño, recarga con la misma
+pantalla, ida y vuelta a la cabina, reanudar dos veces la misma sesión (una sola terminal),
+cambio de pestaña, sesión que acaba sola, cierre en dos pulsaciones y «Abrir en Konsole». Con el
+`claude` de verdad: bienvenida con colores, `/help`, dos sesiones, `/exit`, consola del
+navegador sin errores y `gestor` parado con Ctrl+C sin que quede ningún `claude`.
+
+Sin comprobar: Ctrl+Mayús+C (necesita el portapapeles de un navegador con ventana), pegar
+imágenes, los atajos que se queda el navegador y la fluidez con la gráfica de verdad.

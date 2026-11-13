@@ -432,9 +432,9 @@ Cambios en `app.js`:
 
 ### Tarea 9 · Documentos, bóveda y parada
 
-- [ ] `docs/diseno-sesion-en-navegador.md`: sección «Fase 5, decisiones de detalle» con lo que haya quedado distinto del diseño (formato del flujo, trampolín, memoria de 512 kB, `GET /api/terminales` suprimida porque la foto llega por el flujo, una sola terminal con WebGL a la vez).
-- [ ] Bóveda (`~/Boveda/Proyectos/Gestor/`): líneas nuevas en `Mapa.md` (terminales, flujo y rutas, `terminal.js`, `sesion.js`, xterm en vendor, cómo se comprobó); `Ficha.md` (estado y «lo que más pesa»: la excepción de las teclas, xterm en vendor); `Tareas.md`: «Que el usuario pruebe la fase 5 en su navegador».
-- [ ] Pruebas completas en verde; commit: «Documentación de la fase 5».
+- [x] `docs/diseno-sesion-en-navegador.md`: sección «Fase 5, decisiones de detalle» con lo que haya quedado distinto del diseño (formato del flujo, trampolín, memoria de 512 kB, `GET /api/terminales` suprimida porque la foto llega por el flujo, una sola terminal con WebGL a la vez).
+- [x] Bóveda (`~/Boveda/Proyectos/Gestor/`): líneas nuevas en `Mapa.md` (terminales, flujo y rutas, `terminal.js`, `sesion.js`, xterm en vendor, cómo se comprobó); `Ficha.md` (estado y «lo que más pesa»: la excepción de las teclas, xterm en vendor); `Tareas.md`: «Que el usuario pruebe la fase 5 en su navegador».
+- [x] Pruebas completas en verde; commit: «Documentación de la fase 5».
 - [ ] **Parada.** Contar al usuario qué probar (lista de abajo) y esperar su visto bueno antes de unir la rama a `main` y de empezar la fase 6.
 
 ## Verificación de extremo a extremo
