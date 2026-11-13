@@ -27,6 +27,8 @@ class Configuracion:
     tope_resumen: int = TOPE_RESUMEN
     # Qué se puede arrancar en cada proyecto: nombre → lista de `servicios.Servicio`.
     servicios: dict = field(default_factory=dict)
+    tope_agente: int = 30  # minutos que puede trabajar un agente autónomo antes de que se le pare
+    modelo_agente: str | None = None  # modelo de los agentes; None es el de siempre de Claude Code
 
 
 @dataclass
@@ -61,13 +63,15 @@ def cargar(ruta=RUTA):
             if not isinstance(datos[clave], str):
                 raise ConfiguracionInvalida(f"{ruta}: «{clave}» debe ser una ruta entre comillas")
             datos[clave] = Path(datos[clave]).expanduser()
-    for clave in ("aviso_contexto", "tope_resumen"):
+    for clave in ("aviso_contexto", "tope_resumen", "tope_agente"):
         if clave in datos and (not isinstance(datos[clave], int) or datos[clave] <= 0):
             raise ConfiguracionInvalida(f"{ruta}: «{clave}» debe ser un número entero mayor que cero")
     if "terminal" in datos:
         terminal = datos["terminal"]
         if not (isinstance(terminal, list) and terminal and all(isinstance(parte, str) for parte in terminal)):
             raise ConfiguracionInvalida(f"{ruta}: «terminal» debe ser una lista de textos")
+    if not isinstance(datos.get("modelo_agente", "x"), str) or datos.get("modelo_agente") == "":
+        raise ConfiguracionInvalida(f"{ruta}: «modelo_agente» debe ser el nombre de un modelo, como \"sonnet\"")
     if "servicios" in datos:
         try:
             datos["servicios"] = servicios.definir(datos["servicios"])

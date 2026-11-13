@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from gestor import boveda, config, lanzador, servicios, sesiones
+from gestor import agentes, boveda, config, lanzador, servicios, sesiones
 
 WEB = Path(__file__).parent / "web"
 TIPOS = {
@@ -59,12 +59,15 @@ class Fallo(Exception):
 class Panel:
     """Lo que el panel sabe hacer, sin HTTP. No guarda estado: lo lee cada vez."""
 
-    def __init__(self, configuracion, lanzar=lanzador.lanzar, hoy=None, claude="claude", operador=None):
+    def __init__(
+        self, configuracion, lanzar=lanzador.lanzar, hoy=None, claude="claude", operador=None, encargado=None
+    ):
         self.configuracion = configuracion
         self.lanzar = lanzar
         self.hoy = hoy or (lambda: date.today().isoformat())
         self.claude = claude
         self.operador = operador or servicios.Operador()
+        self.encargado = encargado or agentes.Agentes(claude=claude)
 
     def _buscar(self, nombre):
         for proyecto in config.descubrir(self.configuracion):
@@ -222,6 +225,73 @@ class Panel:
         except servicios.Fallo as fallo:
             raise Fallo(500, f"No se pudo leer el registro de «{servicio.nombre}»: {fallo}") from fallo
 
+    def _agentes(self, proyecto):
+        if not proyecto.existe:
+            return []
+        try:
+            return self.encargado.listar(proyecto)
+        except agentes.Fallo as fallo:
+            raise Fallo(500, f"No se pudo preguntar por las sesiones en segundo plano: {fallo}") from fallo
+
+    def _agente(self, proyecto, identificador):
+        """Una sesión en segundo plano de este proyecto; las de otros no se tocan desde aquí."""
+        for agente in self._agentes(proyecto):
+            if agente["id"] == identificador:
+                return agente
+        raise Fallo(404, f"«{proyecto.nombre}» no tiene esa sesión en segundo plano.")
+
+    def agentes(self, nombre):
+        return {
+            "agentes": self._agentes(self._buscar(nombre)),
+            "tope": self.configuracion.tope_agente,
+            "modelos": agentes.opciones_de_modelo(self.configuracion),
+        }
+
+    def lanzar_agente(self, nombre, linea, texto, modelo=None):
+        """Lanza el agente autónomo sobre una tarea `#auto`, que se lee de la bóveda."""
+        if modelo is not None and modelo not in agentes.MODELOS:
+            raise Fallo(400, "Ese modelo no está entre los que puede usar el agente.")
+        proyecto = self._con_ficha(nombre)
+        if not proyecto.existe:
+            raise Fallo(409, f"La carpeta {proyecto.ruta} no existe. Corrige «ruta» en la ficha.")
+        tareas = self._tareas(proyecto)
+        candidatas = [tarea for tarea in tareas if tarea.texto == texto and tarea.linea == linea] or [
+            tarea for tarea in tareas if tarea.texto == texto
+        ]
+        if len(candidatas) != 1:
+            raise Fallo(409, "Esa tarea ya no está en Tareas.md. Se ha vuelto a cargar la lista.")
+        (tarea,) = candidatas
+        if tarea.hecha or not tarea.auto:
+            raise Fallo(409, "El agente solo toma tareas abiertas marcadas con #auto.")
+        try:
+            lanzado = self.encargado.lanzar(proyecto, self.configuracion, tarea, modelo=modelo)
+        except agentes.Fallo as fallo:
+            raise Fallo(500, f"No se pudo lanzar el agente: {fallo}") from fallo
+        return {**lanzado, "agentes": self._agentes(proyecto)}
+
+    def actuar_sobre_agente(self, nombre, identificador, accion):
+        if accion not in ("parar", "adjuntar"):
+            raise Fallo(400, "La acción debe ser «lanzar», «parar» o «adjuntar».")
+        proyecto = self._buscar(nombre)
+        agente = self._agente(proyecto, identificador)
+        try:
+            if accion == "parar":
+                self.encargado.parar(proyecto, agente["id"])
+                return {"agentes": self._agentes(proyecto)}
+            orden = agentes.orden_de_adjuntar(agente["id"], claude=self.claude)
+        except agentes.Fallo as fallo:
+            raise Fallo(500, f"No se pudo {accion} la sesión: {fallo}") from fallo
+        return self._abrir(proyecto, orden)
+
+    def registro_de_agente(self, nombre, identificador):
+        agente = self._agente(self._buscar(nombre), identificador)
+        if not agente["sesion"]:
+            return {"registro": ""}
+        try:
+            return {"registro": self.encargado.registro(self.configuracion, agente["sesion"])}
+        except agentes.Fallo as fallo:
+            raise Fallo(500, f"No se pudo leer lo que hizo la sesión: {fallo}") from fallo
+
 
 def _campo(datos, clave, tipo):
     valor = datos.get(clave)
@@ -276,6 +346,10 @@ class Manejador(BaseHTTPRequestHandler):
                 return panel.servicios(_campo(consulta, "nombre", str))
             if partes.path == "/api/registro":
                 return panel.registro(_campo(consulta, "nombre", str), _campo(consulta, "servicio", str))
+            if partes.path == "/api/agentes":
+                return panel.agentes(_campo(consulta, "nombre", str))
+            if partes.path == "/api/agente":
+                return panel.registro_de_agente(_campo(consulta, "nombre", str), _campo(consulta, "id", str))
             raise Fallo(404, "No existe.")
 
         datos = self._cuerpo()
@@ -293,6 +367,13 @@ class Manejador(BaseHTTPRequestHandler):
             return panel.crear_ficha(proyecto)
         if partes.path == "/api/servicio":
             return panel.actuar(proyecto, _campo(datos, "servicio", str), _campo(datos, "accion", str))
+        if partes.path == "/api/agente":
+            if _campo(datos, "accion", str) == "lanzar":
+                modelo = _campo(datos, "modelo", str) if datos.get("modelo") is not None else None
+                return panel.lanzar_agente(
+                    proyecto, _campo(datos, "linea", int), _campo(datos, "texto", str), modelo=modelo
+                )
+            return panel.actuar_sobre_agente(proyecto, _campo(datos, "id", str), datos["accion"])
         raise Fallo(404, "No existe.")
 
     def _cuerpo(self):

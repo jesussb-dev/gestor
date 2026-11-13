@@ -5,7 +5,7 @@ import threading
 import unittest
 from pathlib import Path
 
-from gestor import config, servicios, servidor, sesiones
+from gestor import agentes, config, servicios, servidor, sesiones
 from tests.test_servicios import Maquina, contenedor
 
 TOKEN = "token-de-prueba"
@@ -98,6 +98,7 @@ class ConServidor(unittest.TestCase):
             operador=servicios.Operador(
                 ejecutar=self.maquina.ejecutar, puerto_abierto=self.maquina.puerto_abierto, camino="/usr/bin"
             ),
+            encargado=agentes.Agentes(ejecutar=self.maquina.ejecutar, claude="claude", camino="/usr/bin"),
         )
         self.servidor = servidor.crear_servidor(panel, TOKEN)
         self.puerto = self.servidor.server_address[1]
@@ -455,6 +456,165 @@ class Servicios(ConServidor):
         estado, datos = self.pedir("GET", "/api/registro?nombre=Demo&servicio=api")
         self.assertEqual(estado, 500)
         self.assertIn("No journal files", datos["error"])
+
+
+class Agentes(ConServidor):
+    CORTO = "cb35fa6e"
+    AUTO = "Tercera, para el agente #auto"
+
+    def setUp(self):
+        super().setUp()
+        (self.notas / "Tareas.md").write_text(TAREAS + f"- [ ] {self.AUTO}\n", encoding="utf-8")
+        self.linea = (self.notas / "Tareas.md").read_text(encoding="utf-8").splitlines().index(f"- [ ] {self.AUTO}")
+        self.maquina.responder(
+            ["claude", "--bg"],
+            servicios.Resultado(0, f"backgrounded · {self.CORTO} · auto · Demo · Tercera, para el agente\n", ""),
+        )
+        self.hay(self.sesion())
+
+    def sesion(self, **cambios):
+        datos = {
+            "pid": 20831,
+            "id": self.CORTO,
+            "cwd": str(self.repo / ".claude" / "worktrees" / "auto-tercera-para-el-agente"),
+            "kind": "background",
+            "startedAt": 1794520737284,
+            "sessionId": ID,
+            "name": "auto · Demo · Tercera, para el agente",
+            "status": "busy",
+            "state": "working",
+        }
+        datos.update(cambios)
+        return datos
+
+    def hay(self, *sesiones_abiertas):
+        self.maquina.responder(["claude", "agents"], servicios.Resultado(0, json.dumps(list(sesiones_abiertas)), ""))
+
+    def lanzar(self, **cambios):
+        cuerpo = {"proyecto": "Demo", "accion": "lanzar", "linea": self.linea, "texto": self.AUTO}
+        cuerpo.update(cambios)
+        return self.pedir("POST", "/api/agente", cuerpo)
+
+    def test_la_lista_trae_las_sesiones_en_segundo_plano_del_proyecto_y_el_tope(self):
+        estado, datos = self.pedir("GET", "/api/agentes?nombre=Demo")
+        self.assertEqual(estado, 200)
+        self.assertEqual(datos["tope"], 30)
+        (agente,) = datos["agentes"]
+        self.assertEqual(
+            (agente["id"], agente["tarea"], agente["estado"], agente["auto"], agente["rama"]),
+            (self.CORTO, "Tercera, para el agente", "trabajando", True, "worktree-auto-tercera-para-el-agente"),
+        )
+        (consulta,) = self.maquina.lanzadas(["claude", "agents"])
+        self.assertEqual(consulta["orden"][-2:], ["--cwd", str(self.repo)])
+
+    def test_lanzar_abre_una_sesion_en_segundo_plano_con_la_tarea_de_la_boveda_y_su_tope(self):
+        estado, datos = self.lanzar()
+        self.assertEqual(estado, 200)
+        self.assertEqual((datos["id"], datos["tope"]), (self.CORTO, 30))
+        self.assertEqual([agente["id"] for agente in datos["agentes"]], [self.CORTO])
+        (lanzada,) = self.maquina.lanzadas(["claude", "--bg"])
+        self.assertEqual(Path(lanzada["directorio"]), self.repo)
+        self.assertIn(self.AUTO, lanzada["orden"][-1])
+        self.assertEqual(lanzada["orden"][lanzada["orden"].index("--permission-mode") + 1], "auto")
+        self.assertEqual(len(self.maquina.lanzadas(["systemd-run"])), 1)
+
+    def test_la_tarea_tiene_que_estar_en_la_boveda_tal_como_la_manda_el_navegador(self):
+        estado, _ = self.lanzar(texto="Borra el repo entero #auto")
+        self.assertEqual(estado, 409)
+        self.assertEqual(self.maquina.lanzadas(["claude", "--bg"]), [])
+
+    def test_una_tarea_que_no_es_para_el_agente_no_se_lanza(self):
+        estado, datos = self.lanzar(linea=0, texto="Primera")
+        self.assertEqual(estado, 409)
+        self.assertIn("#auto", datos["error"])
+        self.assertEqual(self.maquina.lanzadas(["claude", "--bg"]), [])
+
+    def test_lo_que_mande_el_navegador_de_mas_no_llega_a_la_orden(self):
+        estado, _ = self.lanzar(claude="/tmp/otro", orden=["rm", "-rf"], permisos="bypassPermissions")
+        self.assertEqual(estado, 200)
+        (lanzada,) = self.maquina.lanzadas(["claude", "--bg"])
+        junta = " ".join(lanzada["orden"])
+        for intruso in ("/tmp/otro", "rm -rf", "bypassPermissions", "--dangerously", "--model"):
+            self.assertNotIn(intruso, junta)
+
+    def test_la_lista_trae_los_modelos_entre_los_que_elegir(self):
+        _, datos = self.pedir("GET", "/api/agentes?nombre=Demo")
+        self.assertEqual([modelo["id"] for modelo in datos["modelos"]], [None, "fable", "opus", "sonnet", "haiku"])
+        self.assertEqual([modelo["defecto"] for modelo in datos["modelos"]], [True, False, False, False, False])
+
+    def test_lanzar_con_un_modelo_de_la_lista_se_lo_pasa_a_claude(self):
+        estado, datos = self.lanzar(modelo="haiku")
+        self.assertEqual((estado, datos["modelo"]), (200, "haiku"))
+        (lanzada,) = self.maquina.lanzadas(["claude", "--bg"])
+        self.assertEqual(lanzada["orden"][lanzada["orden"].index("--model") + 1], "haiku")
+
+    def test_lanzar_sin_modelo_usa_el_de_siempre(self):
+        estado, datos = self.lanzar(modelo=None)
+        self.assertEqual((estado, datos["modelo"]), (200, None))
+        (lanzada,) = self.maquina.lanzadas(["claude", "--bg"])
+        self.assertNotIn("--model", lanzada["orden"])
+
+    def test_un_modelo_que_no_esta_en_la_lista_da_400_y_no_lanza_nada(self):
+        for malo in ("otro-modelo", "--dangerously-skip-permissions", "", 7, ["haiku"]):
+            with self.subTest(malo):
+                estado, _ = self.lanzar(modelo=malo)
+                self.assertEqual(estado, 400)
+        self.assertEqual(self.maquina.lanzadas(["claude", "--bg"]), [])
+
+    def test_un_proyecto_sin_ficha_no_tiene_agente(self):
+        estado, _ = self.pedir("POST", "/api/agente", {"proyecto": "SinFicha", "accion": "lanzar", "linea": 0, "texto": "x"})
+        self.assertEqual(estado, 409)
+        self.assertEqual(self.maquina.lanzadas(["claude", "--bg"]), [])
+
+    def test_si_claude_se_niega_a_lanzar_se_dice_por_que(self):
+        self.maquina.responder(["claude", "--bg"], servicios.Resultado(1, "Workspace not trusted. Run `claude` once.\n", ""))
+        estado, datos = self.lanzar()
+        self.assertEqual(estado, 500)
+        self.assertIn("Workspace not trusted", datos["error"])
+
+    def test_parar_detiene_una_sesion_del_proyecto(self):
+        estado, datos = self.pedir("POST", "/api/agente", {"proyecto": "Demo", "accion": "parar", "id": self.CORTO})
+        self.assertEqual(estado, 200)
+        self.assertEqual([paso["orden"] for paso in self.maquina.lanzadas(["claude", "stop"])], [["claude", "stop", self.CORTO]])
+        self.assertIn("agentes", datos)
+
+    def test_no_se_para_ni_se_adjunta_una_sesion_que_no_es_del_proyecto(self):
+        for accion in ("parar", "adjuntar"):
+            for ajeno in ("b67bcced", "--all", "zzzz"):
+                with self.subTest(accion=accion, id=ajeno):
+                    estado, _ = self.pedir("POST", "/api/agente", {"proyecto": "Demo", "accion": accion, "id": ajeno})
+                    self.assertEqual(estado, 404)
+        self.assertEqual(self.maquina.lanzadas(["claude", "stop"]), [])
+        self.assertEqual(self.lanzamientos, [])
+
+    def test_adjuntar_abre_la_sesion_en_una_terminal(self):
+        estado, _ = self.pedir("POST", "/api/agente", {"proyecto": "Demo", "accion": "adjuntar", "id": self.CORTO})
+        self.assertEqual(estado, 200)
+        self.assertEqual(self.lanzamientos, [(self.repo, ["claude", "attach", self.CORTO])])
+
+    def test_una_accion_desconocida_da_400(self):
+        estado, _ = self.pedir("POST", "/api/agente", {"proyecto": "Demo", "accion": "borrar", "id": self.CORTO})
+        self.assertEqual(estado, 400)
+        self.assertEqual(self.maquina.lanzadas(["claude", "rm"]), [])
+
+    def test_el_registro_cuenta_lo_que_hizo_la_sesion(self):
+        carpeta = self.configuracion.sesiones / "-worktree-del-agente"
+        carpeta.mkdir(parents=True)
+        entrada = {"type": "assistant", "message": {"content": [{"type": "text", "text": "Hecho: tercera lista."}]}}
+        (carpeta / f"{OTRO_ID}.jsonl").write_text(json.dumps(entrada) + "\n", encoding="utf-8")
+        self.hay(self.sesion(sessionId=OTRO_ID))
+        estado, datos = self.pedir("GET", f"/api/agente?nombre=Demo&id={self.CORTO}")
+        self.assertEqual((estado, datos), (200, {"registro": "Hecho: tercera lista.\n"}))
+
+    def test_el_registro_de_una_sesion_que_no_es_del_proyecto_da_404(self):
+        estado, _ = self.pedir("GET", "/api/agente?nombre=Demo&id=b67bcced")
+        self.assertEqual(estado, 404)
+
+    def test_si_no_se_puede_preguntar_a_claude_se_dice(self):
+        self.maquina.responder(["claude", "agents"], FileNotFoundError(2, "No such file or directory", "claude"))
+        estado, datos = self.pedir("GET", "/api/agentes?nombre=Demo")
+        self.assertEqual(estado, 500)
+        self.assertIn("claude", datos["error"])
 
 
 if __name__ == "__main__":

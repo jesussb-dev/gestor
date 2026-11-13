@@ -248,3 +248,75 @@ No se modifica nada dentro del repo de Proyecto.
   - *Proyecto.* Las órdenes son las de `.claude/skills/run-proyecto/SKILL.md`. El backend
     compila siempre antes de arrancar (`clean install`), como pide esa skill; tarda alrededor
     de un minuto.
+- **2026-11-13 · Fase 4, agente autónomo.**
+  - *Dónde se probó.* No en un repo desechable: `claude --bg` se niega a arrancar en una
+    carpeta cuyo aviso de confianza no se ha aceptado («Workspace not trusted»), la confianza
+    no se hereda de `~/Projects` y ese aviso no se salta. Se probó en este mismo repo (de
+    confianza, sin remoto, todo confirmado) con una bóveda desechable, y al acabar se borraron
+    las sesiones, los worktrees y las ramas de prueba. Consecuencia para el uso: el agente
+    solo se puede lanzar en proyectos que ya se han abierto alguna vez con `claude`.
+  - *Lo que hace `claude` (2.1.323), visto de verdad.* `claude --bg …` vuelve en uno o dos
+    segundos y dice `backgrounded · <id> · <nombre>`. `-w <nombre>` crea el worktree en
+    `<repo>/.claude/worktrees/<nombre>` y la rama `worktree-<nombre>`. `claude agents --json
+    --all --cwd <ruta>` lista las sesiones de esa carpeta, también las paradas; su `state` es
+    `working`, `blocked` (acabó el turno con una pregunta), `done` o `stopped` (parada antes
+    de acabar), y lleva `pid` mientras hay proceso. Una sesión que acaba sigue viva y sin
+    gastar hasta que se la para. `claude stop <id>` la para y con ella lo que estuviera
+    ejecutando; `claude attach <id>` la abre, y si estaba parada la despierta. `claude logs`
+    devuelve la pantalla con sus códigos de terminal, así que no sirve de registro.
+  - *Configuración.* Dos claves nuevas en `~/.config/gestor/config.json`: `tope_agente`
+    (minutos; 30 si no se dice) y `modelo_agente` (por ejemplo `"sonnet"`; sin ella, el modelo
+    de siempre de Claude Code). `modelo_agente` es solo el que sale marcado al lanzar.
+  - *Modelo.* Al lanzar se elige entre «Fable», «Opus», «Sonnet» y «Haiku», que son los
+    nombres cortos de `claude --model` (cada uno abre el último de su familia: hoy Fable 5.2,
+    Opus 5.5, Sonnet 5.5 y Haiku 5.5), más «El de siempre» si no hay `modelo_agente`. La lista
+    es cerrada y vive en `gestor/agentes.py` (`MODELOS`): del navegador llega solo una de esas
+    claves, y cualquier otra cosa da 400. Hace falta porque `claude` no rechaza un modelo que
+    no conoce: arranca igual y falla después.
+  - *Lanzar.* Solo tareas abiertas con `#auto`; la tarea se lee de `Tareas.md`, no de lo que
+    mande el navegador. La orden es la del diseño, con `--model` si hay `modelo_agente`; las
+    instrucciones (resumen de arranque más reglas) se escriben en
+    `~/.cache/gestor/agente/<Proyecto>-<worktree>.md`. El worktree se llama `auto-<tarea en
+    minúsculas y guiones, 40 caracteres>`; si ya existe uno con ese nombre no se lanza otro.
+  - *Reglas que recibe el agente.* Trabajar solo en su worktree y su rama; sin `git push`,
+    merge ni PR; no preguntar: si falta una decisión o la tarea toca un área de revisión
+    manual, deja la pregunta en la bitácora y termina; al acabar, commit en su rama, entrada
+    `## AAAA-MM-DD · Agente · <tarea>` en la bitácora y `#auto` cambiado por `#revisar` en la
+    línea de la tarea, sin marcar la casilla; nada de secretos en la bóveda. Se le dice
+    cuántos minutos tiene.
+  - *Tope de tiempo.* Al lanzar se crea un temporizador de systemd de usuario
+    (`systemd-run --user --collect --unit=gestor-tope-<id> --on-active=<segundos>`) que
+    ejecuta `claude stop <id>`; salta aunque el panel esté cerrado y se limpia solo. Si no se
+    puede crear, el agente se para en el acto. «Parar» desde el panel cancela el temporizador.
+  - *Registro.* Se lee de la transcripción de la sesión (`~/.claude/projects/*/<sesión>.jsonl`):
+    el encargo, lo que el agente va diciendo, cada herramienta con su orden o su fichero y
+    los errores. Sin subagentes ni razonamiento interno, con el tope de 60.000 caracteres.
+  - *API.* `GET /api/agentes?nombre=`, `GET /api/agente?nombre=&id=` (registro) y
+    `POST /api/agente` con `proyecto` y `accion`: `lanzar` (con `linea` y `texto` de la
+    tarea y, si se quiere, `modelo`), `parar` o `adjuntar` (con `id`). `GET /api/agentes`
+    trae también el tope y los modelos entre los que elegir. Solo se actúa sobre sesiones en
+    segundo plano de la carpeta de ese proyecto.
+  - *Panel.* Botón «Lanzar agente» en cada tarea `#auto` abierta. No lanza: abre «Trabajará
+    solo hasta N min. ¿Con qué modelo?» con un botón por modelo y «Cancelar»; elegir el
+    modelo es lo que lanza. Si se deja abierto, se cierra solo. Bloque «Agentes» en la columna
+    izquierda cuando el proyecto tiene sesiones en segundo plano: «Trabajando…», «Espera una
+    respuesta», «Ha terminado» o «Parado sin acabar», su rama, y «Parar» (si está viva),
+    «Adjuntar» (abre `claude attach` en Konsole) y «Registro». A la vista quedan las vivas y
+    las tres últimas; el resto, tras «Ver anteriores». Las tareas `#revisar` llevan la marca
+    «por revisar». Cuando un agente deja de trabajar se vuelve a leer la bóveda.
+  - *Lo que el panel no hace.* Ni mezcla la rama ni borra el worktree: la rama se revisa a
+    mano y la sesión se borra con `claude rm <id>`, que se niega si la rama tiene commits que
+    no están en ningún remoto y dice con qué opción descartarlos.
+  - *Comprobado el 2026-11-13, con `sonnet`.* Tarea normal lanzada desde el panel: worktree y
+    rama creados, un commit en su rama, `main` y la copia principal sin tocar, entrada nueva
+    en la bitácora y `#auto` → `#revisar`. Tarea imposible (un `sleep` largo, que Claude Code
+    bloquea): no la rodeó, dejó la pregunta en la bitácora y terminó. Tope: con el agente
+    pasando pruebas en bucle, el temporizador saltó, la sesión quedó `stopped` y sus procesos
+    murieron con ella (para verlo sin esperar, el temporizador de la prueba se acortó a 75 s).
+    Elegir «Haiku» en el panel: todas las respuestas de esa sesión salieron de
+    `claude-haiku-5-5`; los otros tres nombres se comprobaron abriendo `claude --model` sin
+    enviarle nada.
+    «Parar» desde el panel sobre una sesión real, y `claude attach` sobre una viva y sobre una
+    parada. Sin comprobar: el botón «Adjuntar» en sí (abre esa orden en Konsole igual que
+    «Nueva sesión»), que el agente se abstenga de `git push` habiendo remoto (el repo de la
+    prueba no lo tiene) y una tarea real de Proyecto.

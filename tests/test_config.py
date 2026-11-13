@@ -50,6 +50,24 @@ class Cargar(CarpetaTemporal):
         with self.assertRaisesRegex(config.ConfiguracionInvalida, "bobeda"):
             config.cargar(ruta)
 
+    def test_el_agente_tiene_media_hora_y_el_modelo_de_siempre_si_no_se_dice_otra_cosa(self):
+        c = config.cargar(self.raiz / "no-existe.json")
+        self.assertEqual((c.tope_agente, c.modelo_agente), (30, None))
+
+    def test_el_tope_y_el_modelo_del_agente_se_pueden_cambiar(self):
+        ruta = self.raiz / "config.json"
+        ruta.write_text(json.dumps({"tope_agente": 10, "modelo_agente": "sonnet"}), encoding="utf-8")
+        c = config.cargar(ruta)
+        self.assertEqual((c.tope_agente, c.modelo_agente), (10, "sonnet"))
+
+    def test_un_tope_o_un_modelo_del_agente_sin_sentido_es_un_error(self):
+        ruta = self.raiz / "config.json"
+        for clave, valor in (("tope_agente", 0), ("tope_agente", "30"), ("modelo_agente", ""), ("modelo_agente", 5)):
+            with self.subTest(clave=clave, valor=valor):
+                ruta.write_text(json.dumps({clave: valor}), encoding="utf-8")
+                with self.assertRaisesRegex(config.ConfiguracionInvalida, clave):
+                    config.cargar(ruta)
+
     def test_sin_servicios_definidos_ningun_proyecto_los_tiene(self):
         self.assertEqual(config.cargar(self.raiz / "no-existe.json").servicios, {})
 

@@ -57,6 +57,11 @@ def _cola(ruta, tamano, cuanto):
             yield entrada
 
 
+def ultimas_entradas(ruta, cuanto=VENTANA):
+    """Entradas completas de los últimos `cuanto` bytes de la transcripción de una sesión."""
+    return _cola(ruta, Path(ruta).stat().st_size, cuanto)
+
+
 def leer_sesion(ruta):
     ruta = Path(ruta)
     estado = ruta.stat()

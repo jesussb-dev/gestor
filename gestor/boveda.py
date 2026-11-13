@@ -10,6 +10,7 @@ TAREAS_EN_RESUMEN = 5
 
 _CASILLA = re.compile(r"^(\s*[-*] \[)([ xX])(\] )(.*)$")
 _AUTO = re.compile(r"(^|\s)#auto\b")
+_REVISAR = re.compile(r"(^|\s)#revisar\b")
 _ITEM = re.compile(r"^\s*[-*]\s+")
 _SEGUIR_POR = re.compile(r"^\s*[-*]\s+Seguir por:\s*(.*)$", re.IGNORECASE)
 
@@ -24,7 +25,8 @@ class Tarea:
     ambito: str
     texto: str
     hecha: bool
-    auto: bool
+    auto: bool  # la puede tomar el agente autónomo
+    revisar: bool = False  # el agente la dejó hecha en su rama, pendiente de que alguien la revise
 
 
 @dataclass
@@ -94,6 +96,7 @@ def leer_tareas(texto):
                     texto=contenido,
                     hecha=casilla.group(2) != " ",
                     auto=bool(_AUTO.search(contenido)),
+                    revisar=bool(_REVISAR.search(contenido)),
                 )
             )
     return tareas

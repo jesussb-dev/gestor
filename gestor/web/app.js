@@ -8,7 +8,8 @@ import { crearEscena, colorDeProyecto } from './escena.js';
 const estado = {
   llave: null, proyectos: [], aviso: 150000, elegido: null, detalle: null,
   pestana: 'tareas', busqueda: '', sesion: null, orden: 'recientes',
-  servicios: null, ocupados: new Set(), registro: null,
+  servicios: null, ocupados: new Set(), registro: null, agentes: null, tope: null, anteriores: false,
+  modelos: null,
 };
 
 const barraProyectos = document.getElementById('proyectos');
@@ -33,6 +34,8 @@ const COPIAR = ['M10 9h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0
 const FLECHA = ['M5 12h14', 'M13 6l6 6-6 6'];
 const PUNTO = ['M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z'];
 const PARAR = ['M7 7h10v10H7z'];
+const AGENTE = ['M12 3v3', 'M10 3h4', 'M6 6h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z', 'M9 11v2', 'M15 11v2', 'M2 11v3', 'M22 11v3'];
+const TERMINAL = ['M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z', 'M7 9l3 3-3 3', 'M13 15h4'];
 const SERVIDOR = ['M5 4h14a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z', 'M5 13h14a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z', 'M8 7.500h.01', 'M8 16.500h.01'];
 
 // ---------- Clases que se repiten ----------
@@ -55,6 +58,7 @@ const visor = h('div', {
 }, capa, leyenda, h('p', { clase: 'pointer-events-none absolute top-1 right-2 text-xs text-tinta-3' }, 'Arrastra para girar'));
 const identidad = h('section', { clase: `${PANEL} animate-entrar`, 'aria-label': 'Proyecto' });
 const bloqueServicios = h('section', { clase: 'mt-5', 'aria-label': 'Servicios' });
+const bloqueAgentes = h('section', { clase: 'mt-5', 'aria-label': 'Agentes', hidden: true });
 
 // El registro de un servicio se lee en una ventana aparte, que se crea una sola vez.
 const tituloRegistro = h('h2', { id: 'titulo-registro', clase: 'font-titulo text-2xl leading-tight' });
@@ -170,6 +174,8 @@ function enMiles(tokens) {
 
 const enDolares = (coste) => `${coste.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`;
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+// El texto de una tarea sin las etiquetas que el panel enseña aparte.
+const sinEtiquetas = (texto) => texto.replace(/(^|\s)#(auto|revisar)\b/g, '').trim();
 const plano = (texto) => texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const coincide = (texto) => !estado.busqueda || plano(texto).includes(estado.busqueda);
 const esPesada = (sesion) => sesion.contexto != null && sesion.contexto >= estado.aviso;
@@ -306,7 +312,7 @@ function pintarIdentidad() {
   if (d.seguir_por) {
     siguiente = { titulo: 'Por dónde seguir', texto: d.seguir_por.texto, pie: d.seguir_por.entrada, pestana: 'bitacora' };
   } else if (primera) {
-    siguiente = { titulo: 'Lo primero de la lista', texto: primera.texto.split(' → ')[0], pie: 'Ver todas las tareas', pestana: 'tareas' };
+    siguiente = { titulo: 'Lo primero de la lista', texto: sinEtiquetas(primera.texto).split(' → ')[0], pie: 'Ver todas las tareas', pestana: 'tareas' };
   }
 
   const ultima = d.sesiones[0];
@@ -346,6 +352,7 @@ function pintarIdentidad() {
         type: 'button', on: { click: () => cambiarPestana(siguiente.pestana) },
       }, siguiente.pie, icono(FLECHA, 12))),
     d.servicios > 0 && bloqueServicios,
+    bloqueAgentes,
     bloqueUltima,
     indicadores(d),
     d.notas && h('a', {
@@ -538,7 +545,15 @@ function filaDeServicio(servicio) {
       PARABLES.includes(servicio.estado) && boton('parar', PARAR, 'Parar'),
       h('button', {
         clase: `${BOTON} ml-auto`, type: 'button', 'data-foco': `registro-${servicio.id}`,
-        on: { click: () => abrirRegistro(servicio) },
+        on: {
+          click: () => abrirRegistro({
+            titulo: `Registro de ${servicio.nombre}`,
+            pie: servicio.tipo === 'compose'
+              ? 'Las últimas líneas de cada contenedor. Se actualiza solo.'
+              : 'Las últimas líneas de su diario en systemd. Se actualiza solo.',
+            url: `/api/registro?nombre=${encodeURIComponent(estado.elegido)}&servicio=${encodeURIComponent(servicio.id)}`,
+          }),
+        },
       }, icono(DOCUMENTO, 13), 'Registro')));
 }
 
@@ -560,22 +575,35 @@ function pintarServicios() {
 }
 
 // Pregunta el estado cada pocos segundos mientras la pestaña está a la vista: más deprisa
-// si algo está arrancando o parando, o si el registro está abierto.
+// si algo está cambiando o si hay un registro abierto. Por las sesiones en segundo plano se
+// pregunta menos cuando ninguna está viva, porque cada consulta arranca `claude`.
 let relojServicios;
 let turnoServicios = 0;
+let turnosSinAgentes = 0;
 
 async function vigilar() {
   clearTimeout(relojServicios);
   const turno = ++turnoServicios;
   const d = estado.detalle;
-  if (!d || !d.servicios || document.hidden) return;
+  if (!d || document.hidden) return;
+  const nombre = encodeURIComponent(d.nombre);
+  const tocaAgentes = d.existe && (estado.agentes === null || dialogo.open || turnosSinAgentes >= 4
+    || estado.agentes.some((agente) => agente.vivo));
+  turnosSinAgentes = tocaAgentes ? 0 : turnosSinAgentes + 1;
   try {
-    const datos = await api(`/api/servicios?nombre=${encodeURIComponent(d.nombre)}`);
+    const [servicios, agentes] = await Promise.all([
+      d.servicios ? api(`/api/servicios?nombre=${nombre}`) : null,
+      tocaAgentes ? api(`/api/agentes?nombre=${nombre}`).catch((error) => {
+        if (error instanceof SinLlave) throw error;
+        return { agentes: [], tope: estado.tope };
+      }) : null,
+    ]);
     if (turno !== turnoServicios) return;
-    if (JSON.stringify(datos.servicios) !== JSON.stringify(estado.servicios)) {
-      estado.servicios = datos.servicios;
+    if (servicios && JSON.stringify(servicios.servicios) !== JSON.stringify(estado.servicios)) {
+      estado.servicios = servicios.servicios;
       pintarServicios();
     }
+    if (agentes) ponerAgentes(agentes);
     if (dialogo.open) await leerRegistro();
   } catch (error) {
     if (error instanceof SinLlave) {
@@ -585,7 +613,9 @@ async function vigilar() {
     // Un fallo suelto no corta la vigilancia: se vuelve a preguntar en el turno siguiente.
   }
   if (turno !== turnoServicios) return;
-  const deprisa = dialogo.open || (estado.servicios || []).some((servicio) => DE_PASO.includes(servicio.estado));
+  const deprisa = dialogo.open
+    || (estado.servicios || []).some((servicio) => DE_PASO.includes(servicio.estado))
+    || (estado.agentes || []).some((agente) => agente.estado === 'trabajando');
   relojServicios = setTimeout(vigilar, deprisa ? 2500 : 6000);
 }
 
@@ -608,12 +638,11 @@ async function accionar(servicio, accion) {
   }
 }
 
-function abrirRegistro(servicio) {
-  estado.registro = { id: servicio.id, proyecto: estado.elegido };
-  tituloRegistro.textContent = `Registro de ${servicio.nombre}`;
-  pieRegistro.textContent = servicio.tipo === 'compose'
-    ? 'Las últimas líneas de cada contenedor. Se actualiza solo.'
-    : 'Las últimas líneas de su diario en systemd. Se actualiza solo.';
+// El registro de un servicio o de una sesión en segundo plano, en la misma ventana.
+function abrirRegistro({ titulo, pie, url }) {
+  estado.registro = { url };
+  tituloRegistro.textContent = titulo;
+  pieRegistro.textContent = pie;
   textoRegistro.textContent = 'Leyendo…';
   dialogo.showModal();
   leerRegistro(true).catch(fallo);
@@ -621,15 +650,180 @@ function abrirRegistro(servicio) {
 }
 
 async function leerRegistro(primera = false) {
-  const { id, proyecto } = estado.registro;
-  const datos = await api(`/api/registro?nombre=${encodeURIComponent(proyecto)}&servicio=${encodeURIComponent(id)}`);
-  if (!estado.registro || estado.registro.id !== id || estado.registro.proyecto !== proyecto) return;
+  const { url } = estado.registro;
+  const datos = await api(url);
+  if (!estado.registro || estado.registro.url !== url) return;
   const texto = datos.registro.trim() ? datos.registro : 'Todavía no ha escrito nada.';
   if (textoRegistro.textContent === texto) return;
   // Si se estaba leyendo el final, se sigue al final; si se había subido, no se mueve.
   const alFinal = primera || textoRegistro.scrollTop + textoRegistro.clientHeight >= textoRegistro.scrollHeight - 30;
   textoRegistro.textContent = texto;
   if (alFinal) textoRegistro.scrollTop = textoRegistro.scrollHeight;
+}
+
+// ---------- Agentes: sesiones de Claude Code en segundo plano ----------
+// Las lanza el gestor sobre una tarea `#auto`, cada una en su worktree y con un tope de tiempo;
+// también salen aquí las que el usuario haya dejado en segundo plano en esta carpeta.
+
+const AGENTES_A_LA_VISTA = 3;
+const BRILLO_VIOLETA = 'bg-violeta shadow-[0_0_9px_rgba(155,140,255,0.95)]';
+const TRABAJOS = {
+  trabajando: { nombre: 'Trabajando…', tono: 'text-violeta', luz: BRILLO_VIOLETA, late: true },
+  esperando: { nombre: 'Espera una respuesta', tono: 'text-coral', luz: BRILLO_CORAL },
+  terminado: { nombre: 'Ha terminado', tono: 'text-verde', luz: BRILLO_VERDE },
+  parado: { nombre: 'Parado sin acabar', tono: 'text-oro', luz: 'bg-oro/70' },
+  desconocido: { nombre: 'No se sabe', tono: 'text-tinta-3', luz: 'bg-tinta-3/50' },
+};
+
+function filaDeAgente(agente) {
+  const aspecto = TRABAJOS[agente.estado] || TRABAJOS.desconocido;
+  const ocupado = estado.ocupados.has(`${estado.elegido}/agente/${agente.id}`);
+  const boton = (accion, trazos, texto) => h('button', {
+    clase: `${BOTON} disabled:cursor-wait disabled:opacity-50`, type: 'button', disabled: ocupado,
+    'data-foco': `${accion}-${agente.id}`, on: { click: () => accionarAgente(agente, accion) },
+  }, icono(trazos, 13), texto);
+  return h('li', { clase: TARJETA },
+    h('div', { clase: 'flex items-start gap-2.5' },
+      luz(aspecto),
+      h('div', { clase: 'min-w-0 flex-1' },
+        h('p', { clase: 'leading-tight font-semibold wrap-anywhere' }, agente.tarea || 'Sin nombre'),
+        h('p', { clase: 'mt-0.5 flex flex-wrap items-center gap-x-2 text-xs' },
+          h('span', { clase: `font-semibold ${aspecto.tono}` }, aspecto.nombre),
+          agente.desde && h('span', { clase: 'text-tinta-3' }, cuando(agente.desde))),
+        agente.estado === 'esperando' && h('p', { clase: 'mt-0.5 text-xs text-tinta-3' }, 'Adjunta la sesión para contestarle.'),
+        agente.estado === 'parado' && h('p', { clase: 'mt-0.5 text-xs text-tinta-3' }, 'La paró el tope de tiempo o alguien a mano. Lo que dejó dicho está en el registro.'),
+        agente.rama && h('p', { clase: 'mt-1 flex items-start gap-1.5 text-xs text-tinta-3' },
+          icono(RAMA, 12, 'mt-0.5'), h('code', { clase: 'min-w-0 wrap-anywhere' }, agente.rama)))),
+    h('div', { clase: 'mt-3 flex flex-wrap items-center gap-2' },
+      agente.vivo && boton('parar', PARAR, 'Parar'),
+      boton('adjuntar', TERMINAL, 'Adjuntar'),
+      h('button', {
+        clase: `${BOTON} ml-auto`, type: 'button', 'data-foco': `registro-${agente.id}`,
+        on: {
+          click: () => abrirRegistro({
+            titulo: agente.tarea || 'Sesión en segundo plano',
+            pie: 'Lo que se le encargó, lo que ha ido diciendo y las herramientas que ha usado. Se actualiza solo.',
+            url: `/api/agente?nombre=${encodeURIComponent(estado.elegido)}&id=${agente.id}`,
+          }),
+        },
+      }, icono(DOCUMENTO, 13), 'Registro')));
+}
+
+function pintarAgentes() {
+  const lista = estado.agentes || [];
+  bloqueAgentes.hidden = lista.length === 0;
+  if (!lista.length) return;
+  const foco = bloqueAgentes.contains(document.activeElement) ? document.activeElement.dataset.foco : null;
+  const trabajando = lista.filter((agente) => agente.estado === 'trabajando').length;
+  // Cada agente deja su sesión hasta que se borra con `claude rm`: a la vista, las vivas y las últimas.
+  const recientes = lista.filter((agente, lugar) => lugar < AGENTES_A_LA_VISTA || agente.vivo);
+  const visibles = estado.anteriores ? lista : recientes;
+  bloqueAgentes.replaceChildren(
+    h('h2', { clase: 'flex items-center gap-2 text-sm font-semibold text-tinta-2' },
+      icono(AGENTE, 16), 'Agentes',
+      h('span', { clase: 'ml-auto text-xs font-normal tabular-nums text-tinta-3' },
+        trabajando ? `${trabajando} trabajando` : plural(lista.length, 'sesión', 'sesiones'))),
+    h('ul', { clase: 'mt-2.5 grid gap-2' }, visibles.map(filaDeAgente)),
+    lista.length > recientes.length && h('button', {
+      clase: 'mt-2 text-xs text-tinta-3 underline decoration-niebla/40 underline-offset-4 hover:text-oro',
+      type: 'button', 'data-foco': 'anteriores', 'aria-expanded': String(estado.anteriores),
+      on: { click: () => { estado.anteriores = !estado.anteriores; pintarAgentes(); } },
+    }, estado.anteriores ? 'Ver solo las últimas' : `Ver ${plural(lista.length - recientes.length, 'anterior', 'anteriores')}`));
+  if (foco) bloqueAgentes.querySelector(`[data-foco="${foco}"]`)?.focus();
+}
+
+function ponerAgentes(datos) {
+  const antes = estado.agentes;
+  estado.tope = datos.tope;
+  if (datos.modelos) estado.modelos = datos.modelos;
+  if (JSON.stringify(datos.agentes) === JSON.stringify(antes)) return;
+  estado.agentes = datos.agentes;
+  pintarAgentes();
+  // Un agente que acaba deja escritas la bitácora y la tarea: se vuelve a leer la bóveda.
+  const acabo = (antes || []).some((previo) => previo.estado === 'trabajando'
+    && datos.agentes.some((agente) => agente.id === previo.id && agente.estado !== 'trabajando'));
+  if (acabo) cargar().catch(fallo);
+}
+
+async function accionarAgente(agente, accion) {
+  const proyecto = estado.elegido;
+  const clave = `${proyecto}/agente/${agente.id}`;
+  estado.ocupados.add(clave);
+  pintarAgentes();
+  try {
+    const datos = await api('/api/agente', { proyecto, accion, id: agente.id });
+    if (accion === 'adjuntar') avisar('Sesión abierta en una terminal.');
+    else {
+      if (estado.elegido === proyecto) ponerAgentes({ agentes: datos.agentes, tope: estado.tope });
+      avisar('Sesión parada. Su conversación y su rama se conservan.');
+    }
+  } catch (error) {
+    fallo(error);
+  } finally {
+    estado.ocupados.delete(clave);
+    if (estado.elegido === proyecto) pintarAgentes();
+    vigilar();
+  }
+}
+
+// Lanzar un agente gasta tokens y trabaja solo: el botón no lanza, abre la elección de modelo,
+// y es elegir uno lo que lo lanza.
+function botonDeAgente(tarea) {
+  const caja = h('div', { clase: 'flex flex-wrap items-center gap-1.5' });
+  const foco = `agente-${tarea.linea}`;
+  let reloj;
+
+  const reposo = (enfocar) => {
+    clearTimeout(reloj);
+    const boton = h('button', {
+      clase: `${BOTON} text-xs`, type: 'button', 'data-foco': foco,
+      title: 'Abre una sesión de Claude Code en segundo plano, en su propio worktree, para esta tarea',
+      on: { click: elegir },
+    }, icono(AGENTE, 13), 'Lanzar agente');
+    caja.replaceChildren(boton);
+    if (enfocar) boton.focus();
+  };
+
+  const lanzar = async (modelo) => {
+    clearTimeout(reloj);
+    for (const boton of caja.querySelectorAll('button')) boton.disabled = true;
+    const proyecto = estado.elegido;
+    const cuerpo = { proyecto, accion: 'lanzar', linea: tarea.linea, texto: tarea.texto };
+    if (modelo.id) cuerpo.modelo = modelo.id;
+    try {
+      const datos = await api('/api/agente', cuerpo);
+      if (estado.elegido === proyecto) ponerAgentes({ agentes: datos.agentes, tope: datos.tope });
+      avisar(`Agente lanzado${modelo.id ? ` con ${modelo.nombre}` : ''}. Trabaja en su rama y se parará solo a los ${datos.tope} minutos.`);
+    } catch (error) {
+      fallo(error);
+      if (error.estado === 409) cargar().catch(fallo);
+    } finally {
+      reposo(caja.contains(document.activeElement));
+      vigilar();
+    }
+  };
+
+  function elegir() {
+    const modelos = estado.modelos || [{ id: null, nombre: 'Lanzar', nota: '', defecto: true }];
+    const opciones = modelos.map((modelo) => h('button', {
+      clase: `${BOTON} text-xs disabled:cursor-wait disabled:opacity-50 ${modelo.defecto ? 'border-violeta bg-violeta/15' : ''}`,
+      type: 'button', title: modelo.nota, 'data-defecto': String(modelo.defecto), on: { click: () => lanzar(modelo) },
+    }, modelo.nombre, modelo.defecto && modelos.length > 1 && h('span', { clase: 'text-[0.68rem] text-tinta-3' }, 'por defecto')));
+    caja.replaceChildren(
+      h('p', { clase: 'w-full text-xs text-tinta-2' },
+        estado.tope ? `Trabajará solo hasta ${estado.tope} min. ¿Con qué modelo?` : 'Trabajará solo. ¿Con qué modelo?'),
+      h('div', { clase: 'flex flex-wrap items-center gap-1.5', role: 'group', 'aria-label': 'Modelo del agente' }, opciones),
+      h('button', {
+        clase: 'px-1 text-xs text-tinta-3 underline decoration-niebla/40 underline-offset-4 hover:text-oro disabled:opacity-50',
+        type: 'button', on: { click: () => reposo(true) },
+      }, 'Cancelar'));
+    (opciones.find((opcion) => opcion.dataset.defecto === 'true') || opciones[0]).focus();
+    // Si se deja abierto, se cierra solo: que no quede armado para un clic despistado.
+    reloj = setTimeout(() => reposo(caja.contains(document.activeElement)), 30000);
+  }
+
+  reposo(false);
+  return caja;
 }
 
 // ---------- Columna derecha: tareas, bitácora y ficha ----------
@@ -661,7 +855,7 @@ function vistaTareas(d) {
       ambito && h('h3', { clase: 'mb-1 flex items-center gap-2 px-2 text-xs font-semibold text-tinta-3' },
         ambito, h('span', { clase: 'rounded-full bg-niebla/12 px-1.5 text-[0.7rem] tabular-nums' }, tareas.length)),
       h('ul', { clase: 'grid gap-0.5' }, tareas.map((tarea) => {
-        const texto = tarea.texto.replace(/(^|\s)#auto\b/, '').trim();
+        const texto = sinEtiquetas(tarea.texto);
         const corte = texto.indexOf(' → ');
         const casilla = h('input', { clase: 'casilla', type: 'checkbox', checked: tarea.hecha, 'data-linea': tarea.linea });
         casilla.addEventListener('change', () => marcar(tarea, casilla));
@@ -672,9 +866,11 @@ function vistaTareas(d) {
             h('span', { clase: 'min-w-0' },
               h('span', { clase: tarea.hecha ? 'block text-[0.95rem] leading-snug text-tinta-3 line-through' : 'block text-[0.95rem] leading-snug' },
                 enLinea(corte < 0 ? texto : texto.slice(0, corte)),
-                tarea.auto && h('span', { clase: 'ml-2 inline-block rounded-full border border-verde px-1.5 text-[0.7rem] whitespace-nowrap text-verde', title: 'La puede tomar el agente autónomo' }, 'auto')),
+                tarea.auto && h('span', { clase: 'ml-2 inline-block rounded-full border border-verde px-1.5 text-[0.7rem] whitespace-nowrap text-verde', title: 'La puede tomar el agente autónomo' }, 'auto'),
+                tarea.revisar && h('span', { clase: 'ml-2 inline-block rounded-full border border-oro px-1.5 text-[0.7rem] whitespace-nowrap text-oro', title: 'El agente la dejó hecha en su rama: falta revisarla' }, 'por revisar')),
               corte >= 0 && h('span', { clase: 'mt-1 flex items-start gap-1.5 text-xs text-tinta-3' },
-                icono(CARPETA, 13, 'mt-0.5'), h('span', { clase: 'min-w-0 wrap-anywhere' }, enLinea(texto.slice(corte + 3)))))));
+                icono(CARPETA, 13, 'mt-0.5'), h('span', { clase: 'min-w-0 wrap-anywhere' }, enLinea(texto.slice(corte + 3)))))),
+          tarea.auto && !tarea.hecha && h('div', { clase: 'pb-1.5 pl-[4.3rem]' }, botonDeAgente(tarea)));
       }))));
   }
 
@@ -796,6 +992,7 @@ function pintarTodo() {
   if (!cabina.isConnected) principal.replaceChildren(cabina);
   pintarBarra();
   pintarServicios();
+  pintarAgentes();
   pintarIdentidad();
   pintarLeyenda();
   pintarSesiones();
@@ -836,6 +1033,8 @@ async function elegir(nombre) {
   estado.elegido = nombre;
   estado.sesion = null;
   estado.servicios = null;
+  estado.agentes = null;
+  estado.anteriores = false;
   if (dialogo.open) dialogo.close();
   guardado('gestor-proyecto', nombre);
   try {

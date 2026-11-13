@@ -272,10 +272,23 @@ def puerto_abierto(puerto, espera=0.3):
     return False
 
 
-def _motivo(resultado):
+def motivo(resultado):
     """Las últimas líneas de lo que la orden dejó dicho al fallar."""
     lineas = [linea.strip() for linea in _limpiar(resultado.error or resultado.salida).splitlines() if linea.strip()]
     return " · ".join(lineas[-3:])[-500:] or f"la orden terminó con el código {resultado.codigo}"
+
+
+def camino_heredado():
+    """El PATH con el que se arrancó el gestor: el que verán las órdenes que lance systemd."""
+    return os.environ.get("PATH", "")
+
+
+def recortar(texto):
+    """El final de un registro, en líneas enteras, sin pasar del tope."""
+    if len(texto) > TOPE_DE_REGISTRO:
+        texto = texto[-TOPE_DE_REGISTRO:]
+        texto = texto[texto.find("\n") + 1 :]
+    return texto
 
 
 def _limpiar(texto):
@@ -289,7 +302,7 @@ class Operador:
     def __init__(self, ejecutar=ejecutar, puerto_abierto=puerto_abierto, camino=None):
         self.ejecutar = ejecutar
         self.puerto_abierto = puerto_abierto
-        self.camino = os.environ.get("PATH", "") if camino is None else camino
+        self.camino = camino_heredado() if camino is None else camino
 
     def estado(self, proyecto, servicio):
         base = {"id": servicio.id, "nombre": servicio.nombre, "tipo": servicio.tipo, "puerto": servicio.puerto}
@@ -308,7 +321,7 @@ class Operador:
         resultado = self._correr(orden, directorio)
         palabra = resultado.salida.strip()
         if not palabra:
-            raise Fallo("systemd no ha contestado." if resultado.codigo is None else _motivo(resultado))
+            raise Fallo("systemd no ha contestado." if resultado.codigo is None else motivo(resultado))
         abierto = self.puerto_abierto(servicio.puerto) if servicio.puerto is not None else False
         return estado_de_proceso(palabra, servicio.puerto, abierto)
 
@@ -346,11 +359,7 @@ class Operador:
                 "--no-pager",
                 "--output=cat",
             ]
-        texto = _limpiar(self._consultar(orden, directorio).salida)
-        if len(texto) > TOPE_DE_REGISTRO:
-            texto = texto[-TOPE_DE_REGISTRO:]
-            texto = texto[texto.find("\n") + 1 :]
-        return texto
+        return recortar(_limpiar(self._consultar(orden, directorio).salida))
 
     def _carpeta(self, proyecto, servicio):
         directorio = carpeta(proyecto, servicio)
@@ -369,11 +378,11 @@ class Operador:
         if resultado.codigo is None:
             raise Fallo(f"«{orden[0]}» no ha contestado en {ESPERA_DE_CONSULTA} segundos.")
         if resultado.codigo != 0:
-            raise Fallo(_motivo(resultado))
+            raise Fallo(motivo(resultado))
         return resultado
 
     def _actuar(self, orden, directorio):
         resultado = self._correr(orden, directorio, espera=ESPERA_DE_ACCION, soltar=True)
         if resultado.codigo not in (0, None):
-            raise Fallo(_motivo(resultado))
+            raise Fallo(motivo(resultado))
         return {"pendiente": resultado.codigo is None}

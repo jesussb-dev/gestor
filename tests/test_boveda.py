@@ -97,6 +97,12 @@ class LeerTareas(unittest.TestCase):
             ],
         )
 
+    def test_una_tarea_que_el_agente_dejo_para_revisar_lo_dice_y_ya_no_es_para_el(self):
+        (tarea,) = boveda.leer_tareas("- [ ] Tercera #revisar → rama `worktree-auto-tercera`\n")
+        self.assertEqual((tarea.revisar, tarea.auto), (True, False))
+        (otra,) = boveda.leer_tareas("- [ ] Revisar los #revisarlos pendientes #auto\n")
+        self.assertEqual((otra.revisar, otra.auto), (False, True))
+
     def test_la_casilla_de_ejemplo_del_comentario_no_es_una_tarea(self):
         textos = [t.texto for t in boveda.leer_tareas(TAREAS)]
         self.assertNotIn("ejemplo que no es una tarea -->", textos)
