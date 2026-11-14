@@ -9,6 +9,7 @@
 @source "../gestor/web/md.js";
 @source "../gestor/web/sesion.js";
 @source "../gestor/web/terminal.js";
+@source "../gestor/web/vivo.js";
 
 /* Tipografía del panel: Outfit, variable de 100 a 900, copiada en gestor/web/vendor/fuentes/.
    Solo trae el juego latino: lo que le falte (≈, →) sale con la fuente del sistema.
@@ -122,11 +123,47 @@
     box-shadow: 0 12px 40px -12px rgb(0 0 0 / 0.8);
   }
 
+  .cifra-cuerpo.abierta { color: var(--color-verde); font-weight: 600; }
+
   .ficha-cuerpo.izquierda { translate: -100% 0; }
   .ficha-cuerpo strong { overflow: hidden; text-overflow: ellipsis; font-size: 0.93rem; }
   .ficha-cuerpo span { color: var(--color-verde); font-size: 0.82rem; }
   .ficha-cuerpo.pesada span { color: var(--color-coral); }
   .ficha-cuerpo span.coste { color: var(--color-tinta-3); }
+
+  /* ----- Órbita en vivo: rótulos que la escena coloca sobre el hueco de la columna -----
+     El fondo lo pinta la escena. La letra crece con el hueco, como en la maqueta (7,5 de 360 de
+     ancho), sin bajar de lo legible; escena.js hace la misma cuenta para saber cuánto ocupa
+     cada rótulo. El del planeta se coloca por su centro; el del umbral, por su final. */
+  .orbita-viva { container-type: inline-size; }
+  .orbita-viva.arrastrando { cursor: grabbing; }
+
+  .orbita-viva .capa {
+    font-size: clamp(9.5px, 2.3cqw, 12px);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+    text-shadow: 0 0 3px rgb(9 14 35 / 0.85);
+  }
+
+  .rotulo-contexto { display: grid; justify-items: center; translate: -50% -50%; line-height: 1; text-shadow: none; }
+  .rotulo-contexto strong { color: #fff; font-size: clamp(15px, 4.2cqw, 22px); font-weight: 600; }
+  .rotulo-contexto small { margin-top: 0.15em; color: #d9fff8; font-size: 1em; }
+  .rotulo-contexto.pesada small { color: #ffe1d6; }
+  .rotulo-umbral { translate: -100% -50%; color: var(--color-coral); }
+
+  /* Lunas: el nombre centrado bajo (o sobre) la luna. De la que se toca ahora, el nombre en oro
+     y, en la línea de abajo, lo que se le está haciendo. */
+  .rotulo-luna { translate: -50% 0; color: var(--color-tinta-2); text-align: center; white-space: pre; }
+  .rotulo-luna.ahora::first-line { color: var(--color-oro); }
+
+  /* Skills: el rótulo empieza en el rombo o, si está a la derecha, termina en él. */
+  .rotulo-skill { color: #c3baff; }
+  .rotulo-skill.termina { translate: -100% 0; }
+
+  /* Mientras la cámara llega al planeta solo se ve su cifra; los demás rótulos entran después. */
+  .rotulo-luna, .rotulo-skill, .rotulo-umbral { transition: opacity 0.3s; }
+  .capa.llegando .rotulo-luna, .capa.llegando .rotulo-skill, .capa.llegando .rotulo-umbral { opacity: 0; }
 
   /* ----- Terminal del modo sesión: un margen entre el texto y el borde del panel -----
      Los colores, incluida la barra de desplazamiento, van en el tema de terminal.js. */

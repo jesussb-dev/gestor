@@ -3,6 +3,13 @@
 //   cinturón dorado     = umbral a partir del cual conviene abrir una sesión nueva
 //   tamaño              = coste de la sesión (las de más de 100 $ llevan anillos)
 //   color               = tonos de mar si es ligera, de brasa si pasa del umbral
+//   halo verde          = la sesión está abierta en el panel
+// En el modo sesión la cámara vuela hasta el planeta de la sesión que se está viendo y lo demás
+// se apaga: queda la órbita en vivo, dibujada como en la maqueta (fondo liso, formas planas).
+//   aro                 = contexto del último turno, con la marca del umbral
+//   lunas               = archivos que ha tocado (oro y delante, editado; azul y detrás, leído;
+//                         late la que se toca ahora)
+//   rombos              = skills que ha usado
 // Todo el relieve (astro, planetas, nebulosa) se genera con sombreadores: no hay imágenes.
 
 import * as THREE from './vendor/three.module.js';
@@ -28,6 +35,39 @@ const CAMPO = 42;
 const COSTE_CON_ANILLOS = 100;
 const RADIO_ASTRO = 1.2;
 const LADO_CORONA = 8;
+
+// Órbita en vivo. Las medidas salen de la maqueta: un hueco de 360 × 226 con el planeta, de
+// radio 33, en el centro. Aquí van en radios del planeta.
+const R_ARO = 45 / 33;
+const GROSOR_ARO = 3 / 33;
+const R_HALO = 62 / 33;
+const R_LUNAS = 132 / 33;
+const R_SKILLS = 152 / 33;
+const MEDIO_ANCHO_VIVO = 180 / 33; // lo que tiene que caber en el hueco, a cada lado del planeta
+const MEDIO_ALTO_VIVO = 113 / 33;
+const CAMPO_VIVO = 12; // un campo estrecho: poca perspectiva, como el dibujo de la maqueta
+const SUBIDA_VIVA = 0.16; // lo que sube el planeta sobre el centro del hueco
+const ELEVACION_VIVA = 0.513; // con ella la órbita de las lunas se ve como una elipse de 132 × 64
+const LUNAS = 12; // archivos a la vista: los más recientes
+const ROMBOS = 6;
+const ROTULOS_DE_LUNA = 6;
+const UMBRAL_EN_EL_ARO = 0.75; // el aro lleno son 4/3 del umbral: la marca cae a las nueve
+const TAMANO_LUNA = { editado: 0.128, leido: 0.118 }; // en pantalla, 4,6 y 3,6 de la maqueta: las de delante se ven mayores
+const LUNA_DE_AHORA = 1.31; // lo que crece la que se toca ahora
+const TAMANO_ROMBO = 0.148;
+// Sitios de cada órbita, en grados sobre su plano: 0 a la derecha, 90 hacia la cámara. Los
+// editados van delante y los leídos detrás; los primeros de cada lista son los de la maqueta.
+const SITIOS = {
+  delante: [40, 100, 150, 70, 125, 15, 55, 85, 112, 138, 165, 27],
+  detras: [260, 215, 310, 237, 285, 335, 200, 248, 272, 298, 322, 226],
+  skills: [20, 175, 340, 200, 0, 155],
+};
+// Las dos órbitas van ladeadas diez grados (la derecha, arriba), y la de las skills, algo más
+// de cara: son las normales de sus planos con la cámara mirando desde +Z.
+const NORMAL_DE_LUNAS = [-0.1519, 0.9884, 0];
+const NORMAL_DE_SKILLS = [-0.1432, 0.9852, 0.0945];
+// Colores de la maqueta, tal cual (sin pasar a lineal: en la órbita se pinta como en CSS).
+const tinte = (hex) => new THREE.Color().setHex(hex, THREE.LinearSRGBColorSpace);
 
 function semillaDe(texto) {
   let valor = 2166136261;
@@ -251,6 +291,166 @@ const FRAGMENTO_PLANETA = `${RUIDO}
   }
 `;
 
+// ----- Órbita en vivo -----
+// Se pinta con los colores de la maqueta tal cual y se mezcla como en CSS: mientras dura, la
+// escena no pasa a lineal ni lleva tono de película (ver `cuadro`).
+
+// Fondo del hueco: el del panel, con el resplandor azul del centro.
+const FONDO_VIVO = {
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }',
+  fragmentShader: `
+    uniform vec3 uBase;
+    uniform vec3 uLuz;
+    varying vec2 vUv;
+    void main() {
+      float d = length((vUv - 0.5) / vec2(0.6, 0.7));
+      float a = 0.55 * clamp(1.0 - d / 0.75, 0.0, 1.0);
+      // Un grano mínimo, para que un degradado tan oscuro no haga escalones.
+      float grano = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+      gl_FragColor = vec4(mix(uBase, uLuz, a) + grano / 255.0, 1.0);
+    }`,
+};
+
+// Cartel: un plano que siempre da la cara a la cámara, del tamaño que diga la escala de su malla.
+const CARTEL = `
+  varying vec2 vPlano;
+  void main() {
+    vPlano = position.xy;
+    vec4 centro = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+    gl_Position = projectionMatrix * (centro + vec4(position.xy * length(modelMatrix[0].xyz), 0.0, 0.0));
+  }
+`;
+
+// El planeta de la sesión con su halo y el aro del contexto, todo en un cartel y en radios del
+// planeta. El aro se llena desde arriba, en el sentido de las agujas; la raya es el umbral.
+const ASTRO_VIVO = {
+  vertexShader: CARTEL,
+  fragmentShader: `${RUIDO}
+    uniform float uFraccion;
+    uniform float uUmbral;
+    uniform float uGiro;
+    uniform mat3 uVista;
+    uniform vec3 uLuces;
+    uniform vec3 uMedio;
+    uniform vec3 uFondo;
+    uniform vec3 uHalo;
+    uniform vec3 uPista;
+    uniform vec3 uLleno;
+    uniform vec3 uPasado;
+    uniform vec3 uMarca;
+    varying vec2 vPlano;
+    const float TAU = 6.2831853;
+    const float RADIO = ${R_ARO.toFixed(4)};
+    const float MEDIO = ${(GROSOR_ARO / 2).toFixed(4)};
+
+    // Una capa encima de lo que ya hay, con el color multiplicado por su opacidad.
+    vec4 sobre(vec4 fondo, vec3 color, float alfa) {
+      return vec4(color * alfa, alfa) + fondo * (1.0 - alfa);
+    }
+    float campana(float x) { return 1.0 / (1.0 + exp(-1.702 * x)); }
+
+    void main() {
+      vec2 p = vPlano;
+      float r = length(p);
+      float px = fwidth(p.x) + 0.00001;
+      vec4 total = vec4(0.0);
+
+      // Halo: nace en el borde del planeta y se apaga hacia fuera.
+      total = sobre(total, uHalo, 0.35 * clamp((${R_HALO.toFixed(4)} - r) / ${(R_HALO * 0.45).toFixed(4)}, 0.0, 1.0));
+
+      // Planeta: una esfera lisa con la luz arriba a la izquierda, como el degradado de la maqueta.
+      float disco = clamp((1.0 - r) / px + 0.5, 0.0, 1.0);
+      if (disco > 0.0) {
+        float t = length(p - vec2(-0.32, 0.40)) / 1.6;
+        vec3 color = t < 0.45 ? mix(uLuces, uMedio, t / 0.45) : mix(uMedio, uFondo, clamp((t - 0.45) / 0.55, 0.0, 1.0));
+        // Velos muy tenues que giran con él: se nota que es una esfera y no un disco.
+        vec3 n = uVista * vec3(p, sqrt(max(0.0, 1.0 - r * r)));
+        float c = cos(uGiro);
+        float s = sin(uGiro);
+        vec3 q = vec3(n.x * c - n.z * s, n.y, n.x * s + n.z * c);
+        float velos = fbm(vec3(q.x * 1.7, q.y * 5.5, q.z * 1.7) + 4.0);
+        color *= 1.0 + 0.16 * (velos - 0.5);
+        total = sobre(total, color, disco);
+      }
+
+      // Aro: la pista entera y, encima, lo lleno, con las puntas redondas y su resplandor.
+      float a = atan(p.x, p.y) / TAU;
+      if (a < 0.0) a += 1.0;
+      float pista = clamp((MEDIO - abs(r - RADIO)) / px + 0.5, 0.0, 1.0);
+      total = sobre(total, uPista, 0.2 * pista);
+      if (uFraccion > 0.0005) {
+        float fin = uFraccion * TAU;
+        float alPrincipio = distance(p, vec2(0.0, RADIO));
+        float alFinal = distance(p, RADIO * vec2(sin(fin), cos(fin)));
+        float d = a <= uFraccion ? abs(r - RADIO) : min(alPrincipio, alFinal);
+        // Lo que pasa del umbral va de otro color; cada punta redonda, del color de su extremo.
+        float donde = a <= uFraccion ? a : (alPrincipio < alFinal ? 0.0 : uFraccion);
+        vec3 color = mix(uLleno, uPasado, smoothstep(uUmbral - 0.004, uUmbral + 0.004, donde));
+        // El mismo desenfoque que la sombra de la maqueta: una campana de un grosor de aro.
+        float resplandor = 0.8 * (campana((d + MEDIO) / (2.0 * MEDIO)) - campana((d - MEDIO) / (2.0 * MEDIO)));
+        total = sobre(total, color, resplandor);
+        total = sobre(total, color, clamp((MEDIO - d) / px + 0.5, 0.0, 1.0));
+      }
+
+      // Marca del umbral: una raya corta que cruza el aro.
+      float giro = uUmbral * TAU;
+      vec2 hacia = vec2(sin(giro), cos(giro));
+      float largo = abs(dot(p, hacia) - ${((40 + 51) / 2 / 33).toFixed(4)}) - ${((51 - 40) / 2 / 33).toFixed(4)};
+      float ancho = abs(dot(p, vec2(hacia.y, -hacia.x))) - ${(0.8 / 33).toFixed(4)};
+      total = sobre(total, uMarca, clamp(-max(largo, ancho) / px + 0.5, 0.0, 1.0));
+
+      gl_FragColor = total;
+    }`,
+};
+
+// Luna, rombo u onda (la que suelta la luna que se toca ahora), según uForma: 0, 1 o 2.
+const SATELITE = {
+  vertexShader: CARTEL,
+  fragmentShader: `
+    uniform vec3 uColor;
+    uniform float uOpacidad;
+    uniform float uForma;
+    uniform float uGrosor;
+    varying vec2 vPlano;
+    void main() {
+      vec2 p = vPlano;
+      float px = fwidth(p.x) + 0.00001;
+      float r = length(p);
+      float alfa;
+      vec3 color = uColor;
+      if (uForma < 0.5) {
+        alfa = clamp((1.0 - r) / px + 0.5, 0.0, 1.0);
+        // Una pizca de volumen: la misma luz que el planeta.
+        vec3 n = vec3(p, sqrt(max(0.0, 1.0 - r * r)));
+        color *= 0.9 + 0.14 * max(0.0, dot(n, normalize(vec3(-0.45, 0.55, 0.7))));
+      } else if (uForma < 1.5) {
+        alfa = clamp((1.0 - abs(p.x) - abs(p.y)) / (px * 1.4142) + 0.5, 0.0, 1.0);
+      } else {
+        alfa = clamp((uGrosor * 0.5 - abs(r - 1.0)) / px + 0.5, 0.0, 1.0);
+      }
+      gl_FragColor = vec4(min(color, vec3(1.0)), alfa * uOpacidad);
+    }`,
+};
+
+// Línea de puntos de una órbita: una corona ancha de la que solo se pinta un hilo de un píxel.
+const HILO_DE_ORBITA = {
+  vertexShader: 'varying vec2 vPlano; void main() { vPlano = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `
+    uniform vec3 uColor;
+    uniform float uOpacidad;
+    uniform float uRadio;
+    uniform float uRayas;
+    varying vec2 vPlano;
+    void main() {
+      float r = length(vPlano);
+      float px = fwidth(r) + 0.00001;
+      float hilo = clamp((0.5 * px - abs(r - uRadio)) / px + 0.5, 0.0, 1.0);
+      float tramo = fract(atan(vPlano.y, vPlano.x) / 6.2831853 * uRayas);
+      float raya = smoothstep(0.0, 0.06, tramo) * smoothstep(0.42, 0.34, tramo);
+      gl_FragColor = vec4(uColor, uOpacidad * hilo * raya);
+    }`,
+};
+
 // Atmósfera: una cáscara vista por dentro que solo brilla pegada al borde del planeta.
 const ATMOSFERA = {
   vertexShader: `
@@ -407,6 +607,19 @@ function texturaAro() {
       g.lineTo(n / 2 + Math.cos(angulo) * n * 0.48, n / 2 + Math.sin(angulo) * n * 0.48);
       g.stroke();
     }
+  }, 256);
+}
+
+// Halo de una sesión abierta: un aro difuso, sin muescas.
+function texturaHalo() {
+  return textura((g, n) => {
+    const degradado = g.createRadialGradient(n / 2, n / 2, n * 0.26, n / 2, n / 2, n / 2);
+    degradado.addColorStop(0, 'rgba(255,255,255,0)');
+    degradado.addColorStop(0.45, 'rgba(255,255,255,0.9)');
+    degradado.addColorStop(0.62, 'rgba(255,255,255,0.25)');
+    degradado.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = degradado;
+    g.fillRect(0, 0, n, n);
   }, 256);
 }
 
@@ -583,6 +796,8 @@ function soltar(objeto) {
 }
 
 const enMiles = (tokens) => (tokens < 10000 ? `${(tokens / 1000).toFixed(1).replace('.', ',')}k` : `${Math.round(tokens / 1000)}k`);
+// La cifra del centro del aro lleva un decimal mientras quepa: «84,2k».
+const enMilesConDecimal = (tokens) => (tokens < 100000 ? `${(tokens / 1000).toFixed(1).replace('.', ',')}k` : `${Math.round(tokens / 1000)}k`);
 const enDolares = (coste) => `${coste.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`;
 
 // ---------- La escena ----------
@@ -604,18 +819,22 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
 
   // Posproceso: el brillo que desborda de lo muy luminoso y un tono de película.
   let compositor = null;
+  let brilloPosterior = null;
   try {
     const destino = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 2 });
     compositor = new EffectComposer(renderer, destino);
     compositor.setPixelRatio(escalaPixel);
     compositor.addPass(new RenderPass(escena, camara));
-    compositor.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), 0.5, 0.6, 1.0));
+    brilloPosterior = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.5, 0.6, 1.0);
+    compositor.addPass(brilloPosterior);
     compositor.addPass(new OutputPass());
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.0;
   } catch {
     compositor = null;
+    brilloPosterior = null;
   }
+  const tonoDeCabina = renderer.toneMapping;
 
   // ----- Cielo -----
   const cielo = new THREE.Group();
@@ -689,6 +908,9 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
   let cuadrosMedidos = 0;
   let tiempoMedido = 0;
   let cuadrosTotales = 0;
+  let abiertas = new Set(); // sesiones del proyecto que el panel tiene abiertas: llevan halo
+  let orbita = null; // el modo sesión: hueco, rótulos y datos de la sesión que se está viendo
+  const foco = new THREE.Vector3(); // a dónde mira la cámara: el astro o el planeta de la sesión
   const suavizado = (dt, ritmo) => (reducido ? 1 : 1 - Math.exp(-dt * ritmo));
 
   const api = { alSobrevolar: () => {}, alElegir: () => {} };
@@ -821,6 +1043,8 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
       realce: 0,
       atenuado: 0,
       muere: false,
+      halo: null,
+      rotulada: false,
       cifra: etiqueta('cifra-cuerpo', sesion.contexto == null ? '' : enMiles(sesion.contexto)),
       pantalla: { x: 0, y: 0, radio: 0, visible: false },
     };
@@ -832,6 +1056,7 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
     soltar(cuerpo.grupo);
     soltar(cuerpo.orbita);
     soltar(cuerpo.estela);
+    if (cuerpo.halo) soltar(cuerpo.halo);
     cuerpo.cifra.remove();
   }
 
@@ -871,6 +1096,8 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
       existente.radioObjetivo = radioDe(sesion.contexto);
       existente.tamano = tamanoDe(sesion.coste);
       existente.cifra.textContent = sesion.contexto == null ? '' : enMiles(sesion.contexto);
+      existente.rotulada = false; // el rótulo de «sesión abierta» se vuelve a poner en el próximo cuadro
+      existente.cifra.classList.remove('abierta');
       vestir(existente);
       siguientes.push(existente);
     });
@@ -891,6 +1118,234 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
   api.resaltar = (id) => { resaltada = id; };
   api.seleccionar = (id) => { elegida = id; };
   api.filtrar = (ids) => { visibles = ids; };
+  api.marcarAbiertas = (ids) => { abiertas = new Set(ids); };
+
+  // ----- Órbita en vivo: el planeta de la sesión que se ve en el modo sesión -----
+  // Va aparte del sistema: mientras se ve, el astro, los demás planetas y el cielo se apagan.
+  const texturaDeHalo = texturaHalo();
+  const geometriaCartel = new THREE.PlaneGeometry(2.4, 2.4);
+  geometriaCartel.compartida = true;
+  const orbital = new THREE.Group();
+  orbital.visible = false;
+  escena.add(orbital);
+
+  const fondoVivo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    ...FONDO_VIVO,
+    uniforms: { uBase: { value: tinte(0x090e23) }, uLuz: { value: tinte(0x1b2360) } },
+    depthTest: false, depthWrite: false,
+  }));
+  fondoVivo.frustumCulled = false;
+  fondoVivo.renderOrder = -20;
+  // Tapa de profundidad: lo que pasa por detrás del planeta no se pinta encima de él.
+  const tapa = new THREE.Mesh(geometriaCartel, new THREE.ShaderMaterial({
+    vertexShader: CARTEL,
+    fragmentShader: 'varying vec2 vPlano; void main() { if (length(vPlano) > 0.98) discard; gl_FragColor = vec4(0.0); }',
+    colorWrite: false,
+  }));
+  tapa.renderOrder = -10;
+  const astroVivo = new THREE.Mesh(new THREE.PlaneGeometry(2 * R_HALO + 0.1, 2 * R_HALO + 0.1), new THREE.ShaderMaterial({
+    ...ASTRO_VIVO,
+    uniforms: {
+      uFraccion: { value: 0 }, uUmbral: { value: UMBRAL_EN_EL_ARO }, uGiro: { value: 0 }, uVista: { value: new THREE.Matrix3() },
+      uLuces: { value: tinte(0xc9fff4) }, uMedio: { value: tinte(0x3aa79b) }, uFondo: { value: tinte(0x06202a) },
+      uHalo: { value: tinte(0x5cc8b8) }, uPista: { value: tinte(0xa8b8ff) }, uLleno: { value: tinte(ORO) },
+      uPasado: { value: tinte(0xff6b4a) }, uMarca: { value: tinte(0xff6b4a) },
+    },
+    transparent: true, premultipliedAlpha: true, depthTest: false, depthWrite: false,
+  }));
+
+  function hiloDeOrbita(radio, color, opacidad) {
+    const malla = new THREE.Mesh(new THREE.RingGeometry(radio - 0.22, radio + 0.22, 160, 1), new THREE.ShaderMaterial({
+      ...HILO_DE_ORBITA,
+      uniforms: {
+        uColor: { value: tinte(color) }, uOpacidad: { value: opacidad }, uRadio: { value: radio },
+        uRayas: { value: Math.round((TAU * radio) / (6 / 33)) }, // dos de raya y cuatro de hueco, como en la maqueta
+      },
+      side: THREE.DoubleSide, transparent: true, depthWrite: false,
+    }));
+    malla.rotation.x = Math.PI / 2;
+    malla.renderOrder = 1;
+    return malla;
+  }
+  const ARRIBA = new THREE.Vector3(0, 1, 0);
+  const planoDeLunas = new THREE.Group();
+  planoDeLunas.quaternion.setFromUnitVectors(ARRIBA, new THREE.Vector3(...NORMAL_DE_LUNAS).normalize());
+  planoDeLunas.add(hiloDeOrbita(R_LUNAS, 0xa8b8ff, 0.25));
+  const planoDeSkills = new THREE.Group();
+  planoDeSkills.quaternion.setFromUnitVectors(ARRIBA, new THREE.Vector3(...NORMAL_DE_SKILLS).normalize());
+  planoDeSkills.add(hiloDeOrbita(R_SKILLS, 0x9b8cff, 0.34));
+  orbital.add(fondoVivo, tapa, astroVivo, planoDeLunas, planoDeSkills);
+
+  let lunas = []; // { clave, malla, onda, rotulo, arco, casilla, angulo, escala, muere, ahora, estado, nombre, accion }
+  let rombos = [];
+  let fraccionDelAro = 0;
+  let giroDelPlaneta = 0;
+  let pintandoVivo = false;
+  const rotulos = { contexto: null, cifra: null, pie: null, umbral: null };
+  const mundo = new THREE.Vector3();
+
+  function rotuloVivo(clase, texto = '') {
+    const nodo = document.createElement('span');
+    nodo.className = clase;
+    nodo.textContent = texto;
+    nodo.hidden = true;
+    orbita.capa.append(nodo);
+    return nodo;
+  }
+
+  // Luna (0), rombo (1) u onda (2): un cartel de un color.
+  function cartel(forma, color, opacidad = 1) {
+    const malla = new THREE.Mesh(geometriaCartel, new THREE.ShaderMaterial({
+      ...SATELITE,
+      uniforms: { uColor: { value: tinte(color) }, uOpacidad: { value: opacidad }, uForma: { value: forma }, uGrosor: { value: 1 / 6 } },
+      transparent: true, depthWrite: false,
+    }));
+    malla.renderOrder = 2;
+    return malla;
+  }
+
+  // El primer sitio de ese arco que no tenga ya otro satélite.
+  function sitioLibre(lista, arco, propio) {
+    const ocupados = new Set(lista.filter((cosa) => cosa !== propio && !cosa.muere && cosa.arco === arco).map((cosa) => cosa.casilla));
+    const libre = SITIOS[arco].findIndex((_, casilla) => !ocupados.has(casilla));
+    return Math.max(0, libre);
+  }
+
+  function crearLuna(archivo) {
+    const malla = cartel(0, ORO);
+    const onda = cartel(2, ORO, 0);
+    onda.visible = false;
+    planoDeLunas.add(malla, onda);
+    return {
+      clave: archivo.ruta, malla, onda, rotulo: rotuloVivo('rotulo-luna'), arco: '', casilla: 0, angulo: null,
+      fase: (semillaDe(archivo.ruta) % 628) / 100, escala: 0, muere: false, ahora: false, estado: '', nombre: '', accion: '', orden: 0, pulso: 0,
+    };
+  }
+
+  function crearRombo(skill) {
+    const malla = cartel(1, 0x9b8cff);
+    planoDeSkills.add(malla);
+    const rombo = {
+      clave: skill.nombre, malla, onda: null, rotulo: rotuloVivo('rotulo-skill'), arco: 'skills', casilla: 0, angulo: null,
+      fase: (semillaDe(skill.nombre) % 628) / 100, escala: 0, muere: false, ahora: false, nombre: '', accion: '', orden: 0, pulso: 0,
+    };
+    rombo.casilla = sitioLibre(rombos, 'skills', rombo);
+    return rombo;
+  }
+
+  function quitarSatelite(cosa) {
+    soltar(cosa.malla);
+    if (cosa.onda) soltar(cosa.onda);
+    cosa.rotulo.remove();
+  }
+
+  function vaciarOrbita() {
+    for (const cosa of [...lunas, ...rombos]) quitarSatelite(cosa);
+    lunas = [];
+    rombos = [];
+  }
+
+  // Pone al día una clase de satélites (lunas o rombos) con la lista que llega, sin rehacerlos.
+  function ponerAlDia(lista, llegan, claveDe, crear, vestir) {
+    const porClave = new Map(lista.filter((cosa) => !cosa.muere).map((cosa) => [cosa.clave, cosa]));
+    llegan.forEach((dato, orden) => {
+      let cosa = porClave.get(claveDe(dato));
+      if (cosa) porClave.delete(cosa.clave);
+      else {
+        cosa = crear(dato);
+        lista.push(cosa);
+      }
+      cosa.orden = orden;
+      cosa.ahora = Boolean(dato.ahora);
+      vestir(cosa, dato);
+    });
+    for (const cosa of porClave.values()) cosa.muere = true;
+  }
+
+  function vestirLuna(luna, archivo) {
+    const estado = archivo.estado === 'leido' ? 'leido' : 'editado';
+    if (estado !== luna.estado) {
+      // Al pasar de leído a editado cambia de color y viaja por la órbita hasta un sitio de delante.
+      luna.estado = estado;
+      luna.arco = estado === 'leido' ? 'detras' : 'delante';
+      luna.casilla = sitioLibre(lunas, luna.arco, luna);
+      const u = luna.malla.material.uniforms;
+      u.uColor.value.copy(tinte(estado === 'leido' ? 0xa9c4ff : ORO));
+      u.uOpacidad.value = estado === 'leido' ? 0.8 : 1;
+    }
+    luna.nombre = archivo.ruta.split('/').pop();
+    luna.accion = archivo.ahora && archivo.accion ? `${archivo.accion}…` : '';
+  }
+
+  function vestirRombo(rombo, skill) {
+    rombo.nombre = skill.nombre.split(':').pop();
+  }
+
+  function pintarOrbita(datos) {
+    const pesada = datos.contexto != null && datos.contexto >= datos.aviso;
+    rotulos.cifra.textContent = datos.contexto == null ? '—' : enMilesConDecimal(datos.contexto);
+    rotulos.pie.textContent = datos.contexto == null ? 'sin turnos' : 'contexto';
+    rotulos.contexto.classList.toggle('pesada', pesada);
+    rotulos.umbral.textContent = enMiles(datos.aviso);
+
+    ponerAlDia(lunas, datos.archivos.slice(0, LUNAS), (archivo) => archivo.ruta, crearLuna, vestirLuna);
+    ponerAlDia(rombos, datos.skills.slice(0, ROMBOS), (skill) => skill.nombre, crearRombo, vestirRombo);
+  }
+
+  // `donde` es { ancla, capa }: el hueco de la columna «En vivo» y la capa de sus rótulos.
+  // `datos`: { id, contexto, aviso, archivos: [{ ruta, estado, ahora, accion }], skills: [{ nombre, ahora }] }.
+  // Sin `donde`, la escena vuelve a la cabina.
+  api.orbitar = (donde, datos) => {
+    if (!donde) {
+      if (!orbita) return;
+      soltarAncla(orbita.ancla);
+      vaciarOrbita();
+      for (const nodo of Object.values(rotulos)) if (nodo) nodo.remove();
+      // La cabina se reencuentra como se dejó: la cámara vuelve desde el planeta.
+      azimutObjetivo = orbita.azimutDeCabina;
+      azimut = azimutObjetivo - (reducido ? 0 : 0.5);
+      elevacionObjetivo = 0.5;
+      orbita = null;
+      orbital.visible = false;
+      for (const propiedad of ['inset', 'left', 'top', 'width', 'height', 'borderRadius', 'visibility']) lienzo.style[propiedad] = '';
+      ancho = 0; // el próximo cuadro vuelve a medir la ventana
+      return;
+    }
+    const otraSesion = !orbita || orbita.datos.id !== datos.id;
+    if (!orbita || orbita.ancla !== donde.ancla) {
+      const azimutDeCabina = orbita ? orbita.azimutDeCabina : azimutObjetivo;
+      if (orbita) soltarAncla(orbita.ancla);
+      orbita = { ancla: donde.ancla, capa: donde.capa, datos, visible: false, azimutDeCabina };
+      tomarAncla(donde.ancla);
+      for (const nodo of Object.values(rotulos)) if (nodo) nodo.remove();
+      rotulos.contexto = rotuloVivo('rotulo-contexto');
+      rotulos.cifra = document.createElement('strong');
+      rotulos.pie = document.createElement('small');
+      rotulos.contexto.append(rotulos.cifra, rotulos.pie);
+      rotulos.umbral = rotuloVivo('rotulo-umbral');
+      ancho = 0;
+    }
+    orbita.datos = datos;
+    if (otraSesion) {
+      // Otro planeta: los satélites del anterior no son suyos. La órbita se pinta donde está su
+      // planeta en la cabina, y la cámara llega de lejos y de lado hasta quedarse de frente.
+      vaciarOrbita();
+      const propio = cuerpos.find((cuerpo) => cuerpo.id === datos.id && !cuerpo.muere);
+      const angulo = propio ? propio.angulo : (semillaDe(datos.id) / 4294967296) * TAU;
+      const radio = propio ? propio.radio : radioDe(datos.contexto);
+      orbital.position.set(Math.cos(angulo) * radio, 0, Math.sin(angulo) * radio);
+      foco.copy(orbital.position);
+      fraccionDelAro = 0;
+      azimutObjetivo = 0;
+      elevacionObjetivo = ELEVACION_VIVA;
+      azimut = reducido ? 0 : -0.8;
+      elevacion = ELEVACION_VIVA + (reducido ? 0 : 0.22);
+      entrada = reducido ? 1 : 2.1;
+      orbita.llegando = true;
+    }
+    orbital.visible = true;
+    pintarOrbita(datos);
+  };
   api.destruir = () => {
     vivo = false;
     renderer.dispose();
@@ -921,6 +1376,7 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
       elevacionObjetivo = Math.min(1.35, Math.max(0.16, arrastre.elevacion + dy * 0.005));
       return;
     }
+    if (orbita) return; // en la órbita solo se gira: los planetas de la cabina no se eligen desde aquí
     const cuerpo = bajoElPuntero(suceso.clientX, suceso.clientY);
     const id = cuerpo ? cuerpo.id : null;
     if (id !== sobre) {
@@ -933,16 +1389,16 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
   function alBajar(suceso) {
     if (suceso.button !== 0) return;
     arrastre = { x: suceso.clientX, y: suceso.clientY, azimut: azimutObjetivo, elevacion: elevacionObjetivo, movido: false };
-    visor.setPointerCapture(suceso.pointerId);
-    visor.classList.add('arrastrando');
+    suceso.currentTarget.setPointerCapture(suceso.pointerId);
+    suceso.currentTarget.classList.add('arrastrando');
   }
 
   function alSubir(suceso) {
     if (!arrastre) return;
     const movido = arrastre.movido;
     arrastre = null;
-    visor.classList.remove('arrastrando');
-    if (movido) return;
+    suceso.currentTarget.classList.remove('arrastrando');
+    if (movido || orbita) return;
     const cuerpo = bajoElPuntero(suceso.clientX, suceso.clientY);
     api.alElegir(cuerpo ? cuerpo.id : null);
   }
@@ -956,28 +1412,97 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
     }
   }
 
+  function alCancelar(suceso) {
+    arrastre = null;
+    suceso.currentTarget.classList.remove('arrastrando');
+  }
+
   visor.addEventListener('pointermove', alMover);
   visor.addEventListener('pointerdown', alBajar);
   visor.addEventListener('pointerup', alSubir);
-  visor.addEventListener('pointercancel', () => { arrastre = null; visor.classList.remove('arrastrando'); });
+  visor.addEventListener('pointercancel', alCancelar);
   visor.addEventListener('pointerleave', alSalir);
-  visor.addEventListener('dblclick', () => { azimutObjetivo = Math.round(azimutObjetivo / TAU) * TAU + 0.6; elevacionObjetivo = 0.5; });
+  // Doble clic: la vista vuelve a su sitio (en la órbita, de frente, como en la maqueta).
+  function alRecolocar() {
+    azimutObjetivo = Math.round(azimutObjetivo / TAU) * TAU + (orbita ? 0 : 0.6);
+    elevacionObjetivo = orbita ? ELEVACION_VIVA : 0.5;
+  }
+  visor.addEventListener('dblclick', alRecolocar);
+
+  // El hueco de la órbita se gira arrastrando, igual que el visor.
+  const DEL_ANCLA = [['pointermove', alMover], ['pointerdown', alBajar], ['pointerup', alSubir], ['pointercancel', alCancelar], ['pointerleave', alSalir], ['dblclick', alRecolocar]];
+  function tomarAncla(ancla) {
+    for (const [suceso, funcion] of DEL_ANCLA) ancla.addEventListener(suceso, funcion);
+  }
+  function soltarAncla(ancla) {
+    for (const [suceso, funcion] of DEL_ANCLA) ancla.removeEventListener(suceso, funcion);
+    ancla.classList.remove('arrastrando');
+    arrastre = null;
+    puntero.dentro = false;
+  }
 
   // ----- Encuadre: el sistema se centra en el hueco del visor, no en la ventana -----
   let ancho = 0;
   let alto = 0;
   const caja = { x: 0, y: 0, ancho: 1, alto: 1 };
 
+  function medir(w, al) {
+    if (w === ancho && al === alto) return;
+    ancho = w;
+    alto = al;
+    renderer.setSize(w, al, false);
+    if (compositor) compositor.setSize(w, al);
+    camara.aspect = w / al;
+    ajustarPuntos();
+  }
+
+  function ajustarPuntos() {
+    estrellas.material.uniforms.uEscala.value = calidad;
+    polvo.material.uniforms.uEscala.value = calidad;
+  }
+
+  // En el modo sesión el lienzo se encoge al hueco de la órbita: no se pinta la ventana entera
+  // detrás de la terminal. Devuelve falso si el hueco no está a la vista (no hay nada que pintar).
+  function encuadrarOrbita(dt) {
+    const r = orbita.ancla.getBoundingClientRect();
+    orbita.visible = r.width >= 2 && r.height >= 2 && r.bottom > 0 && r.top < window.innerHeight;
+    lienzo.style.visibility = orbita.visible ? '' : 'hidden';
+    if (!orbita.visible) return false;
+    const w = Math.round(r.width);
+    const al = Math.round(r.height);
+    const sitio = `${r.left},${r.top},${w},${al}`;
+    if (sitio !== orbita.sitio) {
+      orbita.sitio = sitio;
+      lienzo.style.inset = 'auto';
+      lienzo.style.left = `${r.left}px`;
+      lienzo.style.top = `${r.top}px`;
+      lienzo.style.width = `${w}px`;
+      lienzo.style.height = `${al}px`;
+      lienzo.style.borderRadius = getComputedStyle(orbita.ancla).borderRadius;
+    }
+    camara.fov = CAMPO_VIVO;
+    medir(w, al);
+    caja.x = r.left;
+    caja.y = r.top;
+    caja.ancho = w;
+    caja.alto = al;
+
+    // El planeta en el centro y, a cada lado, lo mismo que en la maqueta. Por la perspectiva,
+    // las órbitas caen algo más por delante que por detrás: la vista sube un poco para repartirlo.
+    const tangente = Math.tan(THREE.MathUtils.degToRad(CAMPO_VIVO) / 2);
+    const necesaria = Math.max(MEDIO_ALTO_VIVO / tangente, MEDIO_ANCHO_VIVO / (tangente * (w / al)));
+    camara.setViewOffset(w, al, 0, Math.round(SUBIDA_VIVA * al / (2 * tangente * necesaria)), w, al);
+    distancia = orbita.llegando ? necesaria : distancia + (necesaria - distancia) * suavizado(dt, 6);
+    orbita.llegando = false;
+    entrada += (1 - entrada) * suavizado(dt, 2.2);
+    return true;
+  }
+
   function encuadrar(dt) {
     const w = window.innerWidth;
     const al = window.innerHeight;
-    if (w !== ancho || al !== alto) {
-      ancho = w;
-      alto = al;
-      renderer.setSize(w, al, false);
-      if (compositor) compositor.setSize(w, al);
-      camara.aspect = w / al;
-    }
+    camara.fov = CAMPO;
+    medir(w, al);
     // Sin visor en pantalla (aún no hay proyecto), el astro se centra en la ventana.
     const r = visor.isConnected && visor.offsetWidth ? visor.getBoundingClientRect() : { left: 0, top: 0, width: w, height: al };
     caja.x = r.left;
@@ -996,6 +1521,146 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
     entrada += (1 - entrada) * suavizado(dt, 1.5);
   }
 
+  // Satélites y rótulos de la órbita en vivo, cuadro a cuadro.
+  const arribaDeCamara = new THREE.Vector3();
+  const frenteDeCamara = new THREE.Vector3();
+  function animarOrbita(dt, tiempo) {
+    const { datos } = orbita;
+    orbital.updateMatrixWorld(true);
+    if (!reducido) giroDelPlaneta += dt * 0.1;
+    const lleno = datos.contexto == null ? 0 : Math.min(1, (datos.contexto / datos.aviso) * UMBRAL_EN_EL_ARO);
+    fraccionDelAro += (lleno - fraccionDelAro) * suavizado(dt, 3);
+    const delAstro = astroVivo.material.uniforms;
+    delAstro.uFraccion.value = fraccionDelAro;
+    delAstro.uGiro.value = giroDelPlaneta;
+    delAstro.uVista.value.setFromMatrix4(camara.matrixWorld);
+
+    const centro = aPantalla(orbital.position.x, orbital.position.y, orbital.position.z);
+    arribaDeCamara.setFromMatrixColumn(camara.matrixWorld, 1).add(orbital.position);
+    const lado = aPantalla(arribaDeCamara.x, arribaDeCamara.y, arribaDeCamara.z);
+    const radioPx = Math.hypot(lado.x - centro.x, lado.y - centro.y); // un radio del planeta, en píxeles
+    frenteDeCamara.setFromMatrixColumn(camara.matrixWorld, 2).negate();
+    const hondura = (punto) => (punto.x - camara.position.x) * frenteDeCamara.x + (punto.y - camara.position.y) * frenteDeCamara.y + (punto.z - camara.position.z) * frenteDeCamara.z;
+    const honduraDelPlaneta = hondura(orbital.position);
+    const letra = Math.max(9.5, Math.min(12, ancho * 0.023)); // la de los rótulos: la misma cuenta que en la hoja de estilos
+    const poner = (nodo, x, y) => { nodo.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`; };
+    // Mientras la cámara llega, los rótulos de los satélites esperan: de lejos se pisarían.
+    orbita.capa.classList.toggle('llegando', entrada > 1.12);
+    rotulos.contexto.hidden = false;
+    poner(rotulos.contexto, centro.x, centro.y);
+    rotulos.umbral.hidden = false;
+    poner(rotulos.umbral, centro.x - radioPx * (54 / 33), centro.y);
+
+    // Lo que un rótulo no puede pisar: el planeta con su aro, el rótulo del umbral, los rótulos
+    // ya colocados (centro, borde de arriba, ancho y alto) y los satélites de los demás.
+    const zona = radioPx * (R_ARO + GROSOR_ARO);
+    const anchoDelUmbral = letra * 0.6 * rotulos.umbral.textContent.length + 4;
+    const ocupadas = [{ x: centro.x - radioPx * (54 / 33) - anchoDelUmbral / 2, y: centro.y - letra * 0.6, ancho: anchoDelUmbral, alto: letra * 1.2 }];
+    const discos = [];
+    const cabe = (x, y, anchoPx, altoPx, propio) => {
+      if (y < 2 || y + altoPx > alto - 2) return false;
+      const cerca = (px, py) => Math.hypot(px - Math.max(x - anchoPx / 2, Math.min(px, x + anchoPx / 2)), py - Math.max(y, Math.min(py, y + altoPx)));
+      if (cerca(centro.x, centro.y) < zona) return false;
+      if (discos.some((disco) => disco.de !== propio && cerca(disco.x, disco.y) < disco.radio + 1)) return false;
+      return !ocupadas.some((o) => Math.abs(o.x - x) < (o.ancho + anchoPx) / 2 + 3 && y < o.y + o.alto && o.y < y + altoPx);
+    };
+
+    const mover = (lista, radio, grupo, tamanoDe) => {
+      for (const cosa of lista) {
+        cosa.escala += ((cosa.muere ? 0 : 1) - cosa.escala) * suavizado(dt, cosa.muere ? 10 : 5);
+        cosa.pulso += ((cosa.ahora ? 1 : 0) - cosa.pulso) * suavizado(dt, 8);
+        // Va a su sitio por el camino corto de la órbita y, una vez en él, solo se mece.
+        const destino = THREE.MathUtils.degToRad(SITIOS[cosa.arco][cosa.casilla]);
+        if (cosa.angulo == null) cosa.angulo = destino;
+        cosa.angulo += Math.atan2(Math.sin(destino - cosa.angulo), Math.cos(destino - cosa.angulo)) * suavizado(dt, 2.4);
+        const angulo = cosa.angulo + (reducido ? 0 : 0.035 * Math.sin(tiempo * 0.45 + cosa.fase));
+        const tamano = tamanoDe(cosa) * cosa.escala;
+        cosa.malla.position.set(Math.cos(angulo) * radio, 0, Math.sin(angulo) * radio);
+        cosa.malla.scale.setScalar(Math.max(0.0001, tamano));
+        mundo.copy(cosa.malla.position);
+        grupo.localToWorld(mundo);
+        cosa.pantalla = aPantalla(mundo.x, mundo.y, mundo.z);
+        const fondo = hondura(mundo);
+        cosa.radioPx = radioPx * tamano * (honduraDelPlaneta / Math.max(0.1, fondo));
+        cosa.tamano = tamano;
+        cosa.tapada = fondo > honduraDelPlaneta && Math.hypot(cosa.pantalla.x - centro.x, cosa.pantalla.y - centro.y) < radioPx;
+        if (!cosa.muere && !cosa.tapada) discos.push({ de: cosa, x: cosa.pantalla.x, y: cosa.pantalla.y, radio: cosa.radioPx });
+      }
+    };
+    const rotular = (lista, conRotulo, sitioDelRotulo) => {
+      // Los que se tocan ahora y los más recientes eligen sitio primero.
+      const porOrden = lista.filter((cosa) => !cosa.muere).sort((a, b) => a.orden - b.orden);
+      porOrden.forEach((cosa, lugar) => {
+        let visible = conRotulo(cosa, lugar) && cosa.escala > 0.6 && cosa.pantalla.delante && !cosa.tapada;
+        const texto = cosa.accion ? `${cosa.nombre}\n${cosa.accion}` : cosa.nombre;
+        const anchoPx = Math.min(ancho * 0.45, letra * 0.6 * Math.max(cosa.nombre.length, cosa.accion.length) + 6);
+        const altoPx = letra * 1.2 * (cosa.accion ? 2 : 1);
+        const sitio = sitioDelRotulo(cosa, anchoPx, altoPx);
+        // Junto a un borde, el rótulo se arrima hacia dentro. Si en su lado no cabe, al otro.
+        const izquierda = Math.max(3, Math.min(ancho - anchoPx - 3, sitio.izquierda));
+        const x = izquierda + anchoPx / 2;
+        let y = sitio.y;
+        if (visible && !cabe(x, y, anchoPx, altoPx, cosa)) {
+          y = sitio.otra;
+          visible = cabe(x, y, anchoPx, altoPx, cosa);
+        }
+        cosa.rotulo.hidden = !visible;
+        if (!visible) return;
+        ocupadas.push({ x, y, ancho: anchoPx, alto: altoPx });
+        if (cosa.rotulo.textContent !== texto) cosa.rotulo.textContent = texto;
+        cosa.rotulo.classList.toggle('ahora', cosa.ahora);
+        cosa.rotulo.classList.toggle('termina', sitio.ancla === 1);
+        poner(cosa.rotulo, izquierda + anchoPx * sitio.ancla, y);
+      });
+    };
+
+    // Lunas: la que se toca ahora crece y suelta ondas. Rombos: el más reciente, entero; los
+    // demás, algo apagados.
+    mover(lunas, R_LUNAS, planoDeLunas, (luna) => TAMANO_LUNA[luna.estado] * (1 + (LUNA_DE_AHORA - 1) * luna.pulso));
+    mover(rombos, R_SKILLS, planoDeSkills,
+      (rombo) => TAMANO_ROMBO * (rombo.orden === 0 ? 1.1 : 1) * (1 + (reducido ? 0 : 0.1 * rombo.pulso * Math.sin(tiempo * 5))));
+    for (const luna of lunas) {
+      const viva = luna.pulso > 0.02 && !luna.muere;
+      luna.onda.visible = viva;
+      if (!viva) continue;
+      // Como la onda de la maqueta: crece de 1 a 2,6 veces la luna mientras se apaga, cada 1,6 s.
+      const paso = reducido ? 0.25 : ((tiempo + luna.fase) / 1.6) % 1;
+      const suave = 1 - (1 - paso) * (1 - paso);
+      luna.onda.position.copy(luna.malla.position);
+      luna.onda.scale.setScalar(Math.max(0.0001, luna.tamano * (1 + 1.6 * suave)));
+      luna.onda.material.uniforms.uOpacidad.value = 0.9 * (1 - suave) * luna.pulso;
+    }
+    for (const rombo of rombos) rombo.malla.material.uniforms.uOpacidad.value = 0.7 + 0.3 * (rombo.orden === 0 ? 1 : rombo.pulso);
+
+    // El rótulo de una luna va centrado: debajo en las de delante (más abajo que el planeta) y
+    // encima en las de detrás. El de un rombo va encima, desde el rombo hacia el centro del hueco.
+    const hueco = 2 + radioPx * 0.04;
+    rotular(lunas, (luna, lugar) => luna.ahora || lugar < ROTULOS_DE_LUNA, (luna, anchoPx, altoPx) => {
+      const abajo = luna.pantalla.y + luna.radioPx + hueco;
+      const arriba = luna.pantalla.y - luna.radioPx - hueco - altoPx;
+      const delante = luna.pantalla.y >= centro.y;
+      return { izquierda: luna.pantalla.x - anchoPx / 2, ancla: 0.5, y: delante ? abajo : arriba, otra: delante ? arriba : abajo };
+    });
+    rotular(rombos, () => true, (rombo, anchoPx, altoPx) => {
+      const aLaDerecha = rombo.pantalla.x > centro.x;
+      return {
+        izquierda: aLaDerecha ? rombo.pantalla.x - rombo.radioPx - 2 - anchoPx : rombo.pantalla.x - rombo.radioPx,
+        ancla: aLaDerecha ? 1 : 0,
+        y: rombo.pantalla.y - rombo.radioPx - hueco - altoPx,
+        otra: rombo.pantalla.y + rombo.radioPx + hueco,
+      };
+    });
+
+    const idos = [...lunas, ...rombos].filter((cosa) => cosa.muere && cosa.escala < 0.03);
+    if (idos.length) {
+      idos.forEach(quitarSatelite);
+      lunas = lunas.filter((luna) => !idos.includes(luna));
+      rombos = rombos.filter((rombo) => !idos.includes(rombo));
+    }
+  }
+
+  const ORIGEN = new THREE.Vector3();
+  let tiempoDeOrbita = 0;
   const v = new THREE.Vector3();
   function aPantalla(x, y, z) {
     v.set(x, y, z).project(camara);
@@ -1039,8 +1704,7 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
           calidad = Math.max(0.5, calidad * 0.75);
           renderer.setPixelRatio(calidad);
           if (compositor) compositor.setPixelRatio(calidad);
-          estrellas.material.uniforms.uEscala.value = calidad;
-          polvo.material.uniforms.uEscala.value = calidad;
+          ajustarPuntos();
         }
         cuadrosMedidos = 0;
         tiempoMedido = 0;
@@ -1049,24 +1713,49 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
     if (!reducido) reloj.value += dt;
     const tiempo = reloj.value;
 
-    // Cámara
-    if (!arrastre && !reducido) azimutObjetivo += dt * 0.018;
+    // En la órbita solo se ve la órbita, y con los colores tal cual: sin pasar a lineal, sin
+    // tono de película y sin el brillo que desborda (todo eso es de la cabina).
+    const enVivo = Boolean(orbita);
+    if (enVivo !== pintandoVivo) {
+      pintandoVivo = enVivo;
+      renderer.outputColorSpace = enVivo ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace;
+      renderer.toneMapping = enVivo ? THREE.NoToneMapping : tonoDeCabina;
+      if (brilloPosterior) brilloPosterior.enabled = !enVivo;
+      sistema.visible = !enVivo;
+      cielo.visible = !enVivo;
+      if (enVivo) {
+        fugaz.visible = false;
+        fugazVida = 0;
+      }
+    }
+
+    // Cámara: gira despacio alrededor del astro; en el modo sesión se queda de frente al planeta
+    // de la sesión y solo se mece.
+    if (!arrastre && !reducido && !orbita) azimutObjetivo += dt * 0.018;
+    const vaiven = orbita && !arrastre && !reducido ? 0.1 * Math.sin(tiempoDeOrbita += dt * 0.2) : 0;
     const desvioX = puntero.dentro && !arrastre && !reducido ? ((puntero.x - caja.x) / caja.ancho - 0.5) * 0.12 : 0;
     const desvioY = puntero.dentro && !arrastre && !reducido ? ((puntero.y - caja.y) / caja.alto - 0.5) * 0.08 : 0;
-    azimut += (azimutObjetivo - desvioX - azimut) * suavizado(dt, 4);
+    azimut += (azimutObjetivo + vaiven - desvioX - azimut) * suavizado(dt, 4);
     elevacion += (elevacionObjetivo + desvioY - elevacion) * suavizado(dt, 4);
-    encuadrar(dt);
+    if (orbita) {
+      // Con el hueco de la órbita fuera de la vista no se pinta nada: todo para la terminal.
+      if (!encuadrarOrbita(dt)) return;
+      foco.lerp(orbital.position, suavizado(dt, 3.2));
+    } else {
+      encuadrar(dt);
+      foco.lerp(ORIGEN, suavizado(dt, 3.2));
+    }
     const lejania = distancia * entrada;
     camara.position.set(
-      lejania * Math.cos(elevacion) * Math.sin(azimut),
-      lejania * Math.sin(elevacion),
-      lejania * Math.cos(elevacion) * Math.cos(azimut));
-    camara.lookAt(0, 0, 0);
+      foco.x + lejania * Math.cos(elevacion) * Math.sin(azimut),
+      foco.y + lejania * Math.sin(elevacion),
+      foco.z + lejania * Math.cos(elevacion) * Math.cos(azimut));
+    camara.lookAt(foco);
     camara.updateMatrixWorld();
 
     // Cielo, estrella fugaz y astro
     estrellas.material.uniforms.uTiempo.value = tiempo;
-    if (!reducido) {
+    if (!reducido && !enVivo) {
       cielo.rotation.y += dt * 0.003;
       if (fugazVida > 0) {
         fugazVida += dt;
@@ -1108,7 +1797,9 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
     marcador.visible = false;
     for (const cuerpo of cuerpos) {
       if (cuerpo.espera > 0) cuerpo.espera -= dt;
-      const objetivo = cuerpo.espera > 0 ? 0 : cuerpo.escalaObjetivo;
+      // El planeta de la sesión que se ve en la órbita ya está allí, en grande: aquí se esconde.
+      const enOrbita = Boolean(orbita) && cuerpo.id === orbita.datos.id;
+      const objetivo = cuerpo.espera > 0 || enOrbita ? 0 : cuerpo.escalaObjetivo;
       cuerpo.escala += (objetivo - cuerpo.escala) * suavizado(dt, cuerpo.muere ? 12 : 6);
       cuerpo.radio += (cuerpo.radioObjetivo - cuerpo.radio) * suavizado(dt, 4);
       const destacado = cuerpo.id === focoId || cuerpo.id === elegida;
@@ -1147,8 +1838,29 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
         x: p.x, y: p.y, radio: Math.abs(borde.y - p.y),
         visible: p.delante && cuerpo.escala > 0.4 && !fuera,
       };
+      // Halo y rótulo de las sesiones que el panel tiene abiertas.
+      const abierta = abiertas.has(cuerpo.id) && !cuerpo.muere;
+      if (abierta && !cuerpo.halo) {
+        cuerpo.halo = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: texturaDeHalo, color: 0x5cc8b8, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+        }));
+        cuerpo.halo.material.color.multiplyScalar(1.5);
+        sistema.add(cuerpo.halo);
+      }
+      if (cuerpo.halo) {
+        cuerpo.halo.visible = abierta && cuerpo.escala > 0.3;
+        cuerpo.halo.position.set(x, 0, z);
+        cuerpo.halo.scale.setScalar(tamano * (cuerpo.anillos ? 7.4 : 4.6) * (1 + (reducido ? 0 : 0.06 * Math.sin(tiempo * 2.4))));
+        cuerpo.halo.material.opacity = cuerpo.escala * (1 - 0.8 * cuerpo.atenuado);
+      }
+      if (abierta !== cuerpo.rotulada && !cuerpo.muere) {
+        cuerpo.rotulada = abierta;
+        const cifra = cuerpo.sesion.contexto == null ? '' : enMiles(cuerpo.sesion.contexto);
+        cuerpo.cifra.textContent = abierta ? `${cifra}${cifra ? ' · ' : ''}sesión abierta` : cifra;
+        cuerpo.cifra.classList.toggle('abierta', abierta);
+      }
       if (!cuerpo.muere) {
-        const cx = p.x + cuerpo.pantalla.radio * (cuerpo.anillos ? 2.2 : 1) + 7;
+        const cx = p.x + cuerpo.pantalla.radio * (abierta ? (cuerpo.anillos ? 3.9 : 2.5) : cuerpo.anillos ? 2.2 : 1) + 7;
         const cy = p.y - 8;
         const pisa = marcas.some((marca) => !marca.nodo.hidden && Math.abs(marca.x - cx) < 44 && Math.abs(marca.y - cy) < 15);
         cuerpo.cifra.hidden = !cuerpo.pantalla.visible || destacado || pisa;
@@ -1182,6 +1894,8 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
       const separacion = conFicha.pantalla.radio * (conFicha.anillos ? 2.3 : 1) + 14;
       colocar(ficha, conFicha.pantalla.x + (aLaIzquierda ? -separacion : separacion), conFicha.pantalla.y);
     }
+
+    if (orbita) animarOrbita(dt, tiempo);
 
     if (compositor) compositor.render();
     else renderer.render(escena, camara);

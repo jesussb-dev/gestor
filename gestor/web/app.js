@@ -390,8 +390,21 @@ function pintarLeyenda() {
 
 const ORDENES = [['recientes', 'Recientes'], ['contexto', 'Contexto'], ['coste', 'Coste']];
 
+// Las sesiones del proyecto que el panel tiene abiertas y vivas, por su identificador.
+function sesionesAbiertas() {
+  const abiertas = modoSesion ? modoSesion.abiertas() : [];
+  return new Set(abiertas.filter((terminal) => terminal.viva && terminal.sesion).map((terminal) => terminal.sesion));
+}
+
 // «Reanudar» abre la sesión dentro del panel; el botón de al lado, en Konsole.
-function botonesDeReanudar(sesion) {
+// Si ya está abierta en el panel, «Volver» lleva a su pestaña.
+function botonesDeReanudar(sesion, abiertas = sesionesAbiertas()) {
+  if (abiertas.has(sesion.id)) {
+    const volver = h('button', { clase: `${BOTON} border-verde/50`, type: 'button', title: 'Esta sesión está abierta en el panel' },
+      h('span', { clase: `size-1.5 rounded-full ${BRILLO_VERDE}` }), 'Volver');
+    volver.addEventListener('click', () => abrirDentro(volver, '/api/sesion', { reanudar: sesion.id }));
+    return h('span', { clase: 'inline-flex items-center gap-1.5' }, volver);
+  }
   const reanudar = h('button', { clase: BOTON, type: 'button' }, icono(REPRODUCIR, 13), 'Reanudar');
   reanudar.addEventListener('click', () => abrirDentro(reanudar, '/api/sesion', { reanudar: sesion.id }));
   const fuera = h('button', {
@@ -405,6 +418,7 @@ function botonesDeReanudar(sesion) {
 function pintarSesiones() {
   const d = estado.detalle;
   const maximo = maximoDe(d.sesiones);
+  const abiertas = sesionesAbiertas();
   const filtradas = d.sesiones.filter((sesion) => coincide(`${sesion.titulo} ${sesion.rama}`));
   if (estado.orden === 'contexto') filtradas.sort((a, b) => (b.contexto || 0) - (a.contexto || 0));
   else if (estado.orden === 'coste') filtradas.sort((a, b) => (b.coste || 0) - (a.coste || 0));
@@ -443,7 +457,7 @@ function pintarSesiones() {
         pointerenter: () => escena && escena.resaltar(sesion.id),
         pointerleave: () => escena && escena.resaltar(null),
       },
-    }, elegir, botonesDeReanudar(sesion));
+    }, elegir, botonesDeReanudar(sesion, abiertas));
   };
 
   let contenido;
@@ -469,7 +483,10 @@ function pintarSesiones() {
     h('div', { clase: `${DESPLAZA} px-2.5 pt-1.5 pb-3`, 'data-desplaza': true }, contenido));
   panelSesiones.querySelector('[data-desplaza]').scrollTop = altura;
 
-  if (escena) escena.filtrar(estado.busqueda ? new Set(filtradas.map((sesion) => sesion.id)) : null);
+  if (escena) {
+    escena.filtrar(estado.busqueda ? new Set(filtradas.map((sesion) => sesion.id)) : null);
+    escena.marcarAbiertas(abiertas);
+  }
 }
 
 function elegirSesion(id, desdeLaEscena = false) {
@@ -1032,6 +1049,15 @@ function pintarTodo() {
 // ---------- Modo sesión: las terminales abiertas dentro del panel ----------
 // La cabina y el modo sesión están montados a la vez; solo uno a la vista.
 
+// Al abrirse, acabar o cerrarse una terminal: el acceso de la barra y las marcas de la cabina.
+function alCambiarTerminales() {
+  pintarAcceso();
+  if (estado.detalle && cabina.isConnected) {
+    pintarSesiones();
+    pintarIdentidad();
+  }
+}
+
 function pintarAcceso() {
   const abiertas = modoSesion ? modoSesion.abiertas() : [];
   accesoSesiones.hidden = estado.modo === 'sesion' || !abiertas.length;
@@ -1200,8 +1226,8 @@ if (!estado.llave) fallo(new SinLlave());
 else {
   const modoRecordado = guardado('gestor-modo');
   modoSesion = crearModoSesion({
-    llave: estado.llave, api, avisar, fallo, guardado, clases: { PANEL },
-    alCambiar: pintarAcceso,
+    llave: estado.llave, api, avisar, fallo, guardado, clases: { PANEL }, escena,
+    alCambiar: alCambiarTerminales,
     alQuedarVacio: () => { if (estado.modo === 'sesion') cambiarModo('cabina'); },
     alPerderLlave: () => fallo(new SinLlave()),
     alVolver: () => cambiarModo('cabina'),

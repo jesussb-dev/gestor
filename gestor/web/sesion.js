@@ -1,4 +1,5 @@
-// Modo sesión: las terminales que el panel tiene abiertas, cada una en su pestaña.
+// Modo sesión: las terminales que el panel tiene abiertas, cada una en su pestaña, y a su lado
+// la columna «En vivo» de la que se está viendo (vivo.js; la órbita la pinta escena.js).
 // Lee el flujo del servidor (una línea JSON por suceso) y pinta lo que llega. Hacia el servidor
 // solo van el identificador de la terminal y la acción; las teclas son la única excepción a
 // «el navegador no envía órdenes», y solo llegan a una terminal que el propio panel abrió.
@@ -6,14 +7,18 @@
 import { h, icono } from './md.js';
 import { colorDeProyecto } from './escena.js';
 import { crearTerminal } from './terminal.js';
+import { crearColumnaVivo } from './vivo.js';
 
 const TROZO = 8192; // caracteres de teclas por envío: un pegado largo sale en varios, en orden
 const REINTENTOS = [1000, 2000, 5000]; // ms entre intentos de recuperar el flujo
 const CONFIRMAR = 4000; // ms que dura el «¿Cerrar?» de una sesión viva
+const REFRESCO = 5000; // ms entre repintados de «En vivo», para que «hace 20 s» no se quede viejo
 
 const ATRAS = ['M19 12H5', 'M11 6l-6 6 6 6'];
 const MAS = ['M12 5v14', 'M5 12h14'];
 const ASPA = ['M6 6l12 12', 'M18 6L6 18'];
+const ENSANCHAR = ['M14 4h6v6', 'M20 4l-7 7', 'M10 20H4v-6', 'M4 20l7-7'];
+const ESTRECHAR = ['M20 10h-6V4', 'M14 10l6-6', 'M4 14h6v6', 'M10 14l-6 6'];
 
 const PESTANA = 'inline-flex shrink-0 items-center rounded-full border border-transparent text-tinta-2 transition-colors hover:bg-niebla/8 hover:text-tinta data-[activa=true]:border-oro/55 data-[activa=true]:bg-oro/12 data-[activa=true]:text-tinta data-[viva=false]:opacity-60';
 const ELEGIR = 'inline-flex max-w-64 items-center gap-2 rounded-l-full py-1 pr-1 pl-3 font-semibold whitespace-nowrap';
@@ -24,6 +29,8 @@ const OTRA = 'grid size-7 shrink-0 place-items-center self-center rounded-full b
 const LUZ_VIVA = 'size-2 shrink-0 rounded-full bg-verde shadow-[0_0_9px_rgba(92,200,184,0.95)]';
 const LUZ_APAGADA = 'size-2 shrink-0 rounded-full bg-tinta-3';
 const LUZ_CAIDA = 'size-2 shrink-0 rounded-full bg-coral shadow-[0_0_9px_rgba(255,107,74,0.95)]';
+const DE_CABECERA = 'grid size-7 shrink-0 place-items-center rounded-lg text-tinta-3 transition-colors hover:bg-niebla/12 hover:text-tinta';
+const CIERRE_DE_CABECERA = 'grid h-7 shrink-0 place-items-center rounded-lg bg-coral/20 px-2 text-xs font-bold text-coral transition-colors hover:bg-coral/30';
 
 function bytesDe(base64) {
   const binario = atob(base64);
@@ -37,11 +44,13 @@ const esperar = (ms) => new Promise((resolver) => { setTimeout(resolver, ms); })
 // llave: la de este arranque · api, avisar, fallo, guardado: los de app.js · clases: { PANEL }
 // alCambiar(): tras cada alta, fin o baja · alQuedarVacio(): al quitarse la última
 // alPerderLlave(): el flujo responde 403 · alVolver(): «← Cabina» · nueva(boton): «+»
+// escena: la escena 3D (o null sin WebGL), que en este modo enseña la órbita de la sesión
 export function crearModoSesion({
-  llave, api, avisar, fallo, guardado, clases, alCambiar, alQuedarVacio, alPerderLlave, alVolver, nueva,
+  llave, api, avisar, fallo, guardado, clases, escena, alCambiar, alQuedarVacio, alPerderLlave, alVolver, nueva,
 }) {
   const terminales = new Map(); // id → entrada, en el orden en que se abrieron
   let activa = guardado('gestor-terminal') || null;
+  let ancha = guardado('gestor-ancha') === '1'; // la terminal a todo lo ancho, sin «En vivo»
   let esperada = null; // la que se ha pedido mostrar y cuya alta aún no ha llegado
   let dentro = false; // el modo sesión está a la vista
   let conectado = false;
@@ -56,20 +65,78 @@ export function crearModoSesion({
   const titulo = h('h2', { clase: 'min-w-0 truncate font-bold' });
   const astro = h('span', { clase: 'size-1.5 rounded-full shadow-[0_0_8px_currentColor]' });
   const deProyecto = h('span');
+  const detalle = h('span', { clase: 'min-w-0 truncate text-sm text-tinta-3' }); // modelo y rama
+  const botonAncho = h('button', { clase: DE_CABECERA, type: 'button', on: { click: () => ensanchar(!ancha) } });
+  const botonCierre = h('button', {
+    clase: DE_CABECERA, type: 'button',
+    on: { click: () => { const actual = terminales.get(activa); if (actual) pedirCierre(actual); } },
+  });
+  const columna = crearColumnaVivo({ con3d: Boolean(escena) });
   const hueco = h('div', { clase: 'relative min-h-0 flex-1 bg-abismo' });
   const vacio = h('p', { clase: 'absolute inset-0 grid place-items-center text-tinta-3' }, 'Abriendo la sesión…');
   const pie = h('p', { clase: 'flex-none border-t border-niebla/15 px-5 py-2 text-sm text-tinta-2', role: 'status', hidden: true });
   hueco.append(vacio);
-  const vista = h('section', {
-    clase: `${clases.PANEL} m-4 h-[calc(100dvh-6.5rem)] overflow-hidden cabina:mx-5 cabina:mb-5 cabina:h-auto`,
-    'aria-label': 'Sesión', hidden: true,
+  const panel = h('section', {
+    clase: `${clases.PANEL} h-[calc(100dvh-6.5rem)] overflow-hidden cabina:h-auto`,
+    'aria-label': 'Sesión',
   },
-    h('header', { clase: 'flex flex-none items-center gap-3 border-b border-niebla/15 px-5 py-2.5' },
+    h('header', { clase: 'flex flex-none items-center gap-3 border-b border-niebla/15 py-2 pr-2.5 pl-5' },
       luz, titulo,
       h('span', { clase: 'inline-flex shrink-0 items-center gap-1.5 rounded-full border border-niebla/20 bg-niebla/5 px-2.5 py-0.5 text-xs text-tinta-2' }, astro, deProyecto),
-      h('span', { clase: 'ml-auto hidden shrink-0 text-xs text-tinta-3 lg:block' },
-        h('kbd', { clase: 'rounded-md border border-niebla/30 px-1.5 font-mono' }, 'Ctrl+Mayús+C'), ' copia la selección')),
+      detalle,
+      h('span', { clase: 'ml-auto hidden shrink-0 text-xs text-tinta-3 2xl:block' },
+        h('kbd', { clase: 'rounded-md border border-niebla/30 px-1.5 font-mono' }, 'Ctrl+Mayús+C'), ' copia la selección'),
+      h('span', { clase: 'ml-auto flex shrink-0 items-center gap-0.5 2xl:ml-2' }, botonAncho, botonCierre)),
     hueco, pie);
+  // La terminal y, a su lado (debajo en pantallas estrechas), lo que la sesión toca.
+  const vista = h('div', {
+    clase: 'grid min-h-0 min-w-0 grid-cols-1 gap-4 p-4 cabina:grid-rows-[minmax(0,1fr)] cabina:px-5 cabina:pb-5 cabina:data-[ancha=false]:grid-cols-[minmax(0,1fr)_clamp(21rem,27%,34rem)]',
+    hidden: true,
+  }, panel, columna.nodo);
+
+  function pintarCierre() {
+    const actual = terminales.get(activa);
+    const confirmando = Boolean(actual && actual.confirmando);
+    botonCierre.hidden = !actual;
+    botonCierre.className = confirmando ? CIERRE_DE_CABECERA : DE_CABECERA;
+    botonCierre.replaceChildren(confirmando ? '¿Cerrar?' : icono(ASPA, 15));
+    const rotulo = confirmando ? 'Confirmar el cierre de la sesión' : 'Cerrar la sesión';
+    botonCierre.title = rotulo;
+    botonCierre.setAttribute('aria-label', rotulo);
+  }
+
+  // «En vivo» de la sesión que se ve: la columna, el modelo y la rama de la cabecera, y la órbita.
+  function pintarVivo() {
+    const actual = terminales.get(activa);
+    const vivo = actual ? actual.vivo : null;
+    columna.pintar(vivo);
+    detalle.textContent = [vivo && vivo.modelo, vivo && vivo.rama && `rama ${vivo.rama}`].filter(Boolean).join(' · ');
+    if (!escena) return;
+    if (!dentro) escena.orbitar(null);
+    else if (actual) {
+      escena.orbitar({ ancla: columna.ancla, capa: columna.capa }, {
+        id: actual.datos.sesion || actual.id,
+        contexto: vivo ? vivo.contexto : null,
+        aviso: vivo ? vivo.aviso : 150000,
+        archivos: vivo ? vivo.archivos.lista : [],
+        skills: vivo ? vivo.skills.usadas : [],
+      });
+    }
+  }
+
+  function ensanchar(si) {
+    ancha = si;
+    guardado('gestor-ancha', si ? '1' : '0');
+    vista.dataset.ancha = si ? 'true' : 'false';
+    columna.nodo.hidden = si;
+    const rotulo = si ? 'Mostrar «En vivo»' : 'Terminal a todo lo ancho';
+    botonAncho.replaceChildren(icono(si ? ESTRECHAR : ENSANCHAR, 15));
+    botonAncho.title = rotulo;
+    botonAncho.setAttribute('aria-label', rotulo);
+    botonAncho.setAttribute('aria-pressed', si ? 'true' : 'false');
+    const actual = terminales.get(activa);
+    if (dentro && actual) actual.terminal.enfocar();
+  }
 
   function pintarPestanas() {
     const conFoco = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.foco : null;
@@ -107,10 +174,12 @@ export function crearModoSesion({
       const mismo = [...pestanas.querySelectorAll('[data-foco]')].find((nodo) => nodo.dataset.foco === conFoco);
       if (mismo) mismo.focus();
     }
+    pintarCierre();
   }
 
   function pintar() {
     pintarPestanas();
+    pintarVivo();
     const actual = terminales.get(activa);
     for (const entrada of terminales.values()) {
       const visible = entrada === actual;
@@ -151,7 +220,7 @@ export function crearModoSesion({
   // ---------- Altas y bajas ----------
 
   function crear(datos) {
-    const entrada = { id: datos.id, datos, cola: [], enviando: false, tamano: null, midiendo: false, confirmando: null, terminal: null };
+    const entrada = { id: datos.id, datos, vivo: null, cola: [], enviando: false, tamano: null, midiendo: false, confirmando: null, terminal: null };
     entrada.terminal = crearTerminal({
       filas: datos.filas,
       columnas: datos.columnas,
@@ -291,6 +360,16 @@ export function crearModoSesion({
       else elegirSiFalta();
       pintar();
       alCambiar();
+    } else if (suceso.t === 'vivo') {
+      const entrada = terminales.get(suceso.id);
+      if (!entrada) return;
+      entrada.vivo = suceso.vivo;
+      // Tras un `/clear` la sesión de Claude Code es otra: la terminal pasa a ser la de esa.
+      const sesion = suceso.vivo.sesion;
+      const otra = Boolean(sesion) && sesion !== entrada.datos.sesion;
+      if (otra) entrada.datos = { ...entrada.datos, sesion };
+      if (suceso.id === activa) pintarVivo();
+      if (otra) alCambiar();
     } else if (suceso.t === 'fin') {
       const entrada = terminales.get(suceso.id);
       if (entrada) terminar(entrada, suceso.codigo);
@@ -375,8 +454,10 @@ export function crearModoSesion({
     pintar();
   }
 
+  ensanchar(ancha);
   pintar();
   leerFlujo();
+  setInterval(() => { if (dentro && !document.hidden) columna.pintar(terminales.get(activa)?.vivo || null); }, REFRESCO);
 
   return {
     vista,
