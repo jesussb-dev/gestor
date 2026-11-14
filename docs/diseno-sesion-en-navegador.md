@@ -241,6 +241,7 @@ Cada una termina con sus pruebas en verde y una parada para que el usuario la pr
 
 - Los ganchos se probaron sin interfaz. Falta ver si en una sesión interactiva piden alguna
   confirmación. Si no sirven, «En vivo» sale de la transcripción con sus 3 o 4 s de retraso.
+  (No piden nada; comprobado en la fase 6: «Fases 6 y 7, decisiones de detalle».)
 - El navegador se queda con algunos atajos (Ctrl+W, Ctrl+T, Ctrl+N): no llegan a la terminal.
   Pegar imágenes en la sesión no está comprobado. Para eso queda «Abrir en Konsole».
 - Dos contextos WebGL a la vez (escena y terminal) en una gráfica integrada. La escena ya
@@ -319,3 +320,84 @@ navegador sin errores y `gestor` parado con Ctrl+C sin que quede ningún `claude
 
 Sin comprobar: Ctrl+Mayús+C (necesita el portapapeles de un navegador con ventana), pegar
 imágenes, los atajos que se queda el navegador y la fluidez con la gráfica de verdad.
+
+## Fases 6 y 7, decisiones de detalle
+
+Hechas el 2026-11-14 sobre la rama `fase-5-terminal`. Se construyeron seguidas, sin plan aparte:
+el usuario vio que el modo sesión solo tenía la terminal y pidió lo que faltaba de la
+disposición C.
+
+### Fase 6 · «En vivo»
+
+- **Ganchos.** Cada sesión del panel arranca con `--settings <fichero>`; el fichero y el de sus
+  avisos se crean en `<caché>/vivo/` (`vivo.preparar`) y se borran al cerrar la terminal.
+  Sucesos: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`
+  y `Stop`; los de herramienta, solo para `Read`, `Edit`, `Write`, `NotebookEdit` y `Skill`.
+  Las sesiones de Konsole no llevan ganchos.
+- **Qué apunta el gancho.** `gancho.py` corre con `python -I -S`, añade una línea corta y sale
+  siempre con 0 y sin escribir nada, para no estorbar a la sesión. Apunta el suceso, la hora,
+  la sesión y, según el caso, la herramienta con su identificador y la ruta o la skill. De una
+  petición del usuario solo guarda la primera palabra, y solo si empieza por `/`. Nunca copia
+  el contenido de un fichero ni el texto de una petición.
+- **De dónde sale cada cosa.** Archivos y skills usadas, de los avisos. El contexto, su aumento
+  en el último turno, el modelo y la lista de skills cargadas, de la transcripción (se lee su
+  principio, donde está la lista, y luego solo lo nuevo). Las órdenes con `/` del usuario
+  cuentan como skill si su nombre está entre las cargadas. La rama sale de `.git/HEAD` del
+  proyecto y, si no se puede leer, de la transcripción.
+- **«Ahora».** Un aviso de inicio sin su aviso de fin. Una herramienta denegada deja el inicio
+  sin fin: se limpia al acabar el turno (`Stop`). Con `/clear` la sesión cambia de
+  identificador: la cuenta empieza de cero y la terminal pasa a ser la de la sesión nueva.
+- **Reparto.** Un hilo (`vivo.Vigia`) mira cada 0,4 s los avisos y la transcripción de las
+  sesiones abiertas y, si algo cambia, publica el resumen por el flujo de las terminales como
+  suceso `vivo` (`{"t":"vivo","id":…,"vivo":{…}}`). El último resumen va también en la foto de
+  quien llega, así que recargar la página no pierde «En vivo».
+- **Columna.** Ocupa el 27 % del ancho, como en la maqueta (entre 21 y 34 rem); en pantallas
+  estrechas va debajo de la terminal. Listas de hasta 60 archivos y, de las skills sin usar,
+  tres nombres y la cuenta del resto. El aumento del último turno, que la maqueta C no enseña,
+  va al final de la leyenda.
+- **Cabecera de la terminal.** Modelo y rama, «⤢» (terminal a todo lo ancho; se recuerda) y «✕»
+  (cerrar la sesión, con confirmación si sigue viva).
+- **Cabina.** El planeta de una sesión abierta lleva halo verde y «sesión abierta» junto a su
+  cifra; su fila y la tarjeta de «Última sesión» ofrecen «Volver».
+
+### Fase 7 · Órbita
+
+Se dibuja como la maqueta C, no como la cabina. Una primera versión enseñaba el planeta dentro
+de la escena de la cabina (nebulosa, estrellas, planeta con relieve) y el usuario la rechazó:
+no se parecía a la maqueta.
+
+- **Qué se ve.** Fondo liso con un resplandor azul; planeta verde y liso con su halo; aro de
+  oro con las puntas redondas sobre una pista tenue, que se llena desde arriba en el sentido
+  de las agujas, con la marca del umbral a las nueve (el aro lleno son 4/3 del umbral); dos
+  órbitas de puntos ladeadas diez grados; lunas de un color (oro, editado; azul, leído) y
+  rombos violetas. Medidas y colores salen de la maqueta (`escena.js`, constantes del
+  principio). Lo que pasa del umbral se pinta en coral: eso no está en la maqueta.
+- **Solo la órbita.** En el modo sesión el astro, los demás planetas y el cielo se apagan, y el
+  lienzo se encoge al hueco de la columna (si la columna está oculta, no se pinta nada).
+  Mientras dura, la escena no pasa a lineal ni lleva tono de película ni brillo desbordado:
+  los colores son los de la maqueta y las transparencias se mezclan como en CSS.
+- **Formas.** Planeta con halo y aro, lunas, rombos y ondas son carteles (planos de cara a la
+  cámara) dibujados en el sombreador, con el borde suavizado allí mismo. Siguen estando en el
+  espacio: se tapan con el planeta, cambian de tamaño con la distancia y giran con la cámara.
+- **Sitios.** Los editados van delante y los leídos detrás, cada uno en un sitio fijo de su
+  arco; los primeros sitios son los de la maqueta. Una luna que pasa de leída a editada cambia
+  de color y viaja por la órbita hasta un sitio de delante. La que se toca ahora crece y suelta
+  ondas. Hasta 12 lunas y 6 rombos; rótulo en las 6 lunas más recientes y en todos los rombos,
+  salvo que pisen algo.
+- **Cámara.** Campo estrecho (12°) para que se parezca al dibujo. Al entrar llega de lejos y de
+  lado; después solo se mece. Se gira arrastrando y vuelve a su sitio con doble clic. Con
+  movimiento reducido no hay llegada ni vaivén, y la onda queda quieta.
+- **Sin WebGL.** En vez de la órbita va el medidor plano de la maqueta B.
+
+### Comprobado
+
+Con Chrome sin ventana y el `claude` de mentira (`falso-3-vivo.mjs`): sesión vacía, turno en
+marcha con un fichero escribiéndose, fin de turno, terminal a todo lo ancho, recarga, marcas
+en la cabina, pantalla estrecha, una sesión por encima del umbral con 12 lunas y 6 rombos, y
+los colores de la órbita medidos contra la maqueta en los mismos puntos. Con el `claude` de
+verdad: los ganchos no piden confirmación en una sesión interactiva, llega la primera foto de
+«En vivo» y `/exit` cierra limpio.
+
+Sin comprobar: un turno de verdad con herramientas y skills dentro del panel, la fluidez con la
+gráfica de verdad y pantallas de alta densidad (con la densidad emulada a 2, Chrome sin ventana
+pinta el texto de la terminal al doble; puede ser cosa de la emulación).
