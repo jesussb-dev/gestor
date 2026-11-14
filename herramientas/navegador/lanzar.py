@@ -6,6 +6,7 @@ Uso: lanzar.py real|falso PUERTO CARPETA   (ver LEEME.md)
   falso → un `claude` de mentira y una sesión de mentira que reanudar; Konsole no se abre: se apunta.
 """
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -53,6 +54,8 @@ if modo == "falso":
         + "\n",
         encoding="utf-8",
     )
+    # El `claude` de mentira escribe aquí su transcripción cuando hace como que trabaja.
+    os.environ["GESTOR_FALSO_TRANSCRIPCIONES"] = str(registros)
     PanelDeVerdad = servidor.Panel
     fuera = raiz / "fuera.log"
 

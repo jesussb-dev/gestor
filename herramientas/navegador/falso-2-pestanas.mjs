@@ -7,7 +7,8 @@ const PUERTO = 8791;
 const token = readFileSync(`${P}/gestor-falso.log`, 'utf8').match(/#t=([\w-]+)/)[1];
 const paso = (texto) => console.log(`· ${texto}`);
 const pestanas = `[...document.querySelectorAll('#sesiones-abiertas > div')].map((d) => d.innerText.trim() + (d.dataset.activa === 'true' ? ' [activa]' : '') + (d.dataset.viva === 'false' ? ' [terminada]' : '')).join(' | ')`;
-const enSesion = `!document.getElementById('sesiones-abiertas').hidden`;
+// Con `?.`: justo después de recargar, la página aún no tiene nada.
+const enSesion = `document.getElementById('sesiones-abiertas')?.hidden === false`;
 const pie = `(() => { const p = document.querySelector('section[aria-label="Sesión"] p[role="status"]'); return p && !p.hidden ? p.textContent : ''; })()`;
 
 const flujo = escucharFlujo(PUERTO, token);
@@ -28,7 +29,8 @@ await c.clic('#ir-a-sesiones');
 await c.hasta(enSesion, 5000, 'vuelta al modo sesión');
 paso(`vuelta al modo sesión: ${await c.evaluar(pestanas)}; acceso oculto: ${await c.evaluar(`document.getElementById('ir-a-sesiones').hidden`)}`);
 
-// Reanudar dos veces la misma sesión: una sola terminal
+// Reanudar una sesión y volver a ella desde la cabina: una sola terminal. Una vez abierta en el
+// panel, su fila ya no ofrece «Reanudar», sino «Volver».
 await c.clic('Cabina');
 await c.hasta(`document.getElementById('sesiones-abiertas').hidden`, 5000, 'cabina');
 await c.dormir(500);
@@ -39,10 +41,11 @@ paso(`tras «Reanudar»: ${await c.evaluar(pestanas)}`);
 await c.clic('Cabina');
 await c.hasta(`document.getElementById('sesiones-abiertas').hidden`, 5000, 'cabina');
 await c.dormir(1700); // el botón queda desactivado 1,5 s tras pulsarlo
-await c.clic('Reanudar');
+paso(`botones de la sesión abierta en la cabina: ${await c.evaluar(`[...new Set([...document.querySelectorAll('button')].filter((b) => b.offsetParent && /^(Volver|Reanudar)$/.test(b.textContent.trim())).map((b) => b.textContent.trim()))].join(' | ')`)}`);
+await c.clic('Volver');
 await c.hasta(enSesion, 8000, 'modo sesión');
 await c.dormir(800);
-paso(`tras «Reanudar» otra vez: ${await c.evaluar(pestanas)}`);
+paso(`tras «Volver»: ${await c.evaluar(pestanas)}`);
 const abiertas = await fotoDeTerminales(PUERTO, token);
 paso(`terminales en el servidor: ${abiertas.map((t) => `${t.titulo} (${t.sesion.slice(0, 8)})`).join(', ')}`);
 const reanudada = abiertas.find((t) => t.titulo === 'Sesión de mentira');

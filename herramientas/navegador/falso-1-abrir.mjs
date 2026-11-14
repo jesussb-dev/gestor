@@ -10,7 +10,7 @@ const paso = (texto) => console.log(`· ${texto}`);
 const flujo = escucharFlujo(PUERTO, token);
 const c = await conectar(9333);
 await c.tamano(1500, 950);
-await c.enviar('Page.navigate', { url: `http://127.0.0.1:${PUERTO}/#t=${token}` });
+await c.ir(`http://127.0.0.1:${PUERTO}/#t=${token}`);
 await c.hasta(`document.querySelector('h1')?.textContent === 'Gestor'`, 20000, 'cabina pintada');
 await c.dormir(1500);
 await c.captura(`${P}/f1-cabina.png`);

@@ -15,7 +15,8 @@ google-chrome-stable --headless=new --remote-debugging-port=9333 --user-data-dir
 # Con un `claude` de mentira (falso-claude.py): no abre Konsole, lo apunta en datos-falso/fuera.log
 python3 $H/lanzar.py falso 8791 $T/datos-falso > $T/gestor-falso.log 2>&1 &
 node $H/falso-1-abrir.mjs $T        # abrir, teclas, pegado largo, tamaño, recarga
-node $H/falso-2-pestanas.mjs $T     # cabina ↔ sesiones, reanudar, pestañas, fin, cierre, Konsole
+node $H/falso-2-pestanas.mjs $T     # cabina ↔ sesiones, reanudar, «Volver», pestañas, fin, cierre, Konsole
+node $H/falso-3-vivo.mjs $T         # «En vivo» y la órbita: vacía, trabajando, fin de turno, ancha, recarga, cabina
 
 # Con el `claude` de verdad (no envía ningún mensaje: solo /help y /exit)
 python3 $H/lanzar.py real 8790 $T/datos-real > $T/gestor-real.log 2>&1 &
@@ -23,9 +24,23 @@ node $H/real.mjs $T                 # bienvenida, /help, tamaño, recarga, dos s
 ```
 
 Para parar: `kill -INT` al gestor (es su Ctrl+C: después no debe quedar ningún
-`claude --add-dir`) y `kill` a Chrome. El pid sale del puerto: `ss -ltnp | grep 8791`.
+`claude --add-dir`) y `kill` a Chrome. El pid sale del puerto: `ss -ltnp | grep 8791`. Si el
+gestor se lanzó en segundo plano desde un intérprete no interactivo, ignora SIGINT: `kill` a secas.
+
+Los tres guiones del `claude` de mentira van en ese orden sobre un gestor recién arrancado: el
+segundo sigue donde lo deja el primero (con su sesión abierta) y acaba cerrándolas todas.
 
 Cosas que conviene saber:
+
+- El `claude` de mentira trabaja con dos teclas: «v» hace un turno como el de la maqueta (lanza
+  los ganchos de su `--settings` igual que Claude Code, escribe una transcripción de mentira y
+  se queda con un fichero a medio escribir) y «w» lo acaba. Así se ve «En vivo» sin gastar un
+  turno de verdad.
+- Para abrir el panel, `c.ir(dirección)` y no `Page.navigate`: si la página ya estaba en el
+  panel con la llave de un gestor anterior, cambiar solo la llave no la recarga.
+- La órbita con movimiento: el cliente emula `prefers-reduced-motion`; para ver la llegada de
+  la cámara o la onda hay que quitarlo antes de abrir la página (`Emulation.setEmulatedMedia`
+  con `no-preference`) y contar con unos 7 cuadros por segundo.
 
 - Con WebGL, xterm no deja el texto de la terminal en la página: lo que pinta cada terminal se
   lee del flujo desde fuera (`escucharFlujo` en `cdp.mjs`); lo visual, de las capturas.

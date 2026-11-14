@@ -81,8 +81,15 @@ export async function conectar(puerto, url) {
     })()`);
     if (!hecho) throw new Error(`No hay nada que pulsar: ${selectorOTexto}`);
   };
-  if (url) await enviar('Page.navigate', { url });
-  return { enviar, evaluar, hasta, captura, tamano, teclear, tecla, clic, dormir, consola, cerrar: () => ws.close() };
+  // Ir a una dirección. Si la página ya estaba en ese sitio con otra llave (un gestor anterior),
+  // cambiar solo la llave no la recarga: se sale antes a una página en blanco.
+  const ir = async (direccion) => {
+    await enviar('Page.navigate', { url: 'about:blank' });
+    await evaluar('1');
+    await enviar('Page.navigate', { url: direccion });
+  };
+  if (url) await ir(url);
+  return { enviar, evaluar, hasta, captura, tamano, teclear, tecla, clic, dormir, ir, consola, cerrar: () => ws.close() };
 }
 
 // Lo que pinta la terminal que está a la vista, leyendo las filas de xterm (capa de accesibilidad no hace falta).
