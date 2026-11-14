@@ -3,6 +3,7 @@ import http.client
 import json
 import queue
 import re
+import subprocess
 import sys
 import tempfile
 import threading
@@ -11,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from gestor import agentes, config, servicios, servidor, sesiones, terminales
+from gestor import agentes, config, servicios, servidor, sesiones, terminales, vivo
 from tests.test_servicios import Maquina, contenedor
 
 TOKEN = "token-de-prueba"
@@ -133,6 +134,8 @@ class ConServidor(unittest.TestCase):
             encargado=agentes.Agentes(ejecutar=self.maquina.ejecutar, claude="claude", camino="/usr/bin"),
             abiertas=self.abiertas,
         )
+        self.panel = panel
+        self.addCleanup(panel.vigia.parar)
         self.servidor = servidor.crear_servidor(panel, TOKEN)
         self.puerto = self.servidor.server_address[1]
         hilo = threading.Thread(target=lambda: self.servidor.serve_forever(poll_interval=0.01), daemon=True)
@@ -596,6 +599,118 @@ class SesionesDentro(ConServidor):
         self.assertIn("No se pudo abrir la terminal: no quedan pseudoterminales", datos["error"])
 
 
+class EnVivo(ConServidor):
+    """Cada sesión de dentro lleva sus ganchos, y lo que toca llega por el flujo de las terminales."""
+
+    def abrir(self, **cuerpo):
+        estado, datos = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", **cuerpo})
+        self.assertEqual(estado, 200)
+        orden = self.abiertas.pedidas[-1]["orden"]
+        ajustes = Path(orden[orden.index("--settings") + 1])
+        gancho = json.loads(ajustes.read_text(encoding="utf-8"))["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+        return datos["terminal"], ajustes, Path(gancho.split()[-1])
+
+    def vivo_de(self, respuesta, identificador, condicion=lambda vivo: True):
+        sucesos = self.hasta(
+            respuesta, lambda s: s["t"] == "vivo" and s["id"] == identificador and condicion(s["vivo"])
+        )
+        return sucesos[-1]["vivo"]
+
+    def test_la_sesion_de_dentro_lleva_sus_propios_ganchos(self):
+        _, ajustes, avisos = self.abrir()
+        carpeta = self.configuracion.cache / "vivo"
+        self.assertEqual((ajustes.parent, avisos.parent), (carpeta, carpeta))
+        self.assertTrue(avisos.exists())
+        ganchos = json.loads(ajustes.read_text(encoding="utf-8"))["hooks"]
+        self.assertIn(str(vivo.GANCHO), ganchos["Stop"][0]["hooks"][0]["command"])
+
+    def test_cada_sesion_tiene_sus_ficheros(self):
+        _, ajustes, avisos = self.abrir()
+        _, otros, otros_avisos = self.abrir()
+        self.assertNotEqual((ajustes, avisos), (otros, otros_avisos))
+
+    def test_la_ficha_de_dentro_tambien_los_lleva_y_konsole_no(self):
+        self.pedir("POST", "/api/ficha", {"proyecto": "SinFicha"})
+        self.assertIn("--settings", self.abiertas.pedidas[-1]["orden"])
+        self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "fuera": True})
+        self.pedir("POST", "/api/ficha", {"proyecto": "SinFicha", "fuera": True})
+        for _, orden in self.lanzamientos:
+            self.assertNotIn("--settings", orden)
+        self.assertEqual(len(self.lanzamientos), 2)
+
+    def test_una_sesion_reanudada_llega_con_su_contexto(self):
+        terminal, _, _ = self.abrir(reanudar=ID)
+        ahora = self.vivo_de(self.flujo(), terminal["id"])
+        self.assertEqual((ahora["sesion"], ahora["contexto"], ahora["aviso"]), (ID, 200_000, 150_000))
+        self.assertEqual(ahora["archivos"], {"editados": 0, "leidos": 0, "lista": []})
+
+    def test_lo_que_avisa_el_gancho_llega_por_el_flujo(self):
+        terminal, _, avisos = self.abrir()
+        respuesta = self.flujo()
+        self.hasta(respuesta, al_dia)
+        apunte = {
+            "s": "antes", "t": time.time(), "sesion": terminal["sesion"], "h": "Edit", "id": "t1",
+            "ruta": str(self.repo / "gestor" / "vivo.py"),
+        }
+        with open(avisos, "a", encoding="utf-8") as fichero:
+            fichero.write(json.dumps(apunte) + "\n")
+        self.panel.vigia.paso()
+        ahora = self.vivo_de(respuesta, terminal["id"], lambda vivo: vivo["archivos"]["lista"])
+        (archivo,) = ahora["archivos"]["lista"]
+        self.assertEqual((archivo["ruta"], archivo["ahora"], archivo["accion"]), ("gestor/vivo.py", True, "editando"))
+
+    def test_el_gancho_de_verdad_avisa_al_panel(self):
+        terminal, ajustes, _ = self.abrir()
+        respuesta = self.flujo()
+        self.hasta(respuesta, al_dia)
+        gancho = json.loads(ajustes.read_text(encoding="utf-8"))["hooks"]["PostToolUse"][0]["hooks"][0]["command"]
+        aviso = {
+            "hook_event_name": "PostToolUse", "session_id": terminal["sesion"], "tool_name": "Read",
+            "tool_input": {"file_path": str(self.repo / "LEEME.md")}, "tool_use_id": "t1",
+        }
+        subprocess.run(gancho, shell=True, input=json.dumps(aviso), text=True, check=True, timeout=20)
+        ahora = self.vivo_de(respuesta, terminal["id"], lambda vivo: vivo["archivos"]["lista"])  # lo ve el vigía solo
+        self.assertEqual(ahora["archivos"]["lista"][0]["ruta"], "LEEME.md")
+        self.assertEqual(ahora["archivos"]["leidos"], 1)
+
+    def test_tras_borrar_la_conversacion_reanudar_la_nueva_lleva_a_la_misma_terminal(self):
+        terminal, _, avisos = self.abrir(reanudar=ID)
+        registros = sesiones.carpeta_de_sesiones(self.repo, self.configuracion.sesiones)
+        (registros / f"{OTRO_ID}.jsonl").write_text(
+            json.dumps({"type": "assistant", "isSidechain": False, "timestamp": "2026-11-12T10:00:00.000Z"}) + "\n",
+            encoding="utf-8",
+        )
+        with open(avisos, "a", encoding="utf-8") as fichero:
+            fichero.write(json.dumps({"s": "inicio", "t": time.time(), "sesion": OTRO_ID, "origen": "clear"}) + "\n")
+        self.panel.vigia.paso()
+
+        _, datos = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "reanudar": OTRO_ID})
+
+        self.assertEqual(datos["terminal"]["id"], terminal["id"])
+        self.assertEqual(datos["terminal"]["sesion"], OTRO_ID)
+        self.assertEqual(len(self.abiertas.pedidas), 1)
+
+    def test_cerrar_la_terminal_borra_sus_ficheros(self):
+        terminal, ajustes, avisos = self.abrir()
+        self.assertEqual(self.pedir("POST", "/api/terminal", {"id": terminal["id"], "accion": "cerrar"})[0], 200)
+        self.assertFalse(ajustes.exists() or avisos.exists())
+
+    def test_si_la_terminal_no_arranca_no_quedan_ficheros(self):
+        def falla(*argumentos, **mas):
+            raise OSError("sin pseudoterminales")
+
+        self.abiertas.abrir = falla
+        estado, _ = self.pedir("POST", "/api/sesion", {"proyecto": "Demo"})
+        self.assertEqual(estado, 500)
+        self.assertEqual(list((self.configuracion.cache / "vivo").iterdir()), [])
+
+    def test_al_parar_el_panel_no_queda_nada(self):
+        _, ajustes, avisos = self.abrir()
+        self.panel.parar()
+        self.assertFalse(ajustes.exists() or avisos.exists())
+        self.assertEqual(self.abiertas.lista(), [])
+
+
 class TerminalesDelPanel(ConServidor):
     """Lo que el panel hace con una terminal ya abierta, sin HTTP."""
 
@@ -808,7 +923,7 @@ class Parada(unittest.TestCase):
     def test_al_parar_el_gestor_se_cierran_las_terminales(self):
         pasos = []
         panel = mock.Mock()
-        panel.abiertas.cerrar_todas.side_effect = lambda: pasos.append("terminales")
+        panel.parar.side_effect = lambda: pasos.append("terminales")
         cierre = servidor.ThreadingHTTPServer.server_close
 
         def cerrar_el_servidor(este):

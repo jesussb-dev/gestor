@@ -88,6 +88,19 @@ def leer_sesion(ruta):
     )
 
 
+def contexto_de(entrada):
+    """Tokens de contexto del turno de una entrada `assistant` del hilo principal; si no, None."""
+    if entrada.get("type") != "assistant" or entrada.get("isSidechain"):
+        return None
+    mensaje = entrada.get("message")
+    uso = mensaje.get("usage") if isinstance(mensaje, dict) else None
+    if not isinstance(uso, dict):
+        return None
+    return sum(
+        uso.get(clave) or 0 for clave in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+    )
+
+
 def _extraer(entradas):
     hallado = dict.fromkeys(["a_mano", "de_la_ia", "ultimo_mensaje", "fecha", "contexto", "coste", "rama"])
     for entrada in entradas:
@@ -102,15 +115,8 @@ def _extraer(entradas):
             hallado["ultimo_mensaje"] = entrada.get("lastPrompt")
         elif tipo == "cost-state":
             hallado["coste"] = entrada.get("totalCostUSD")
-        elif tipo == "assistant" and not entrada.get("isSidechain"):
-            mensaje = entrada.get("message")
-            uso = mensaje.get("usage") if isinstance(mensaje, dict) else None
-            if not isinstance(uso, dict):
-                continue
-            contexto = sum(
-                uso.get(clave) or 0
-                for clave in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
-            )
+        elif tipo == "assistant":
+            contexto = contexto_de(entrada)
             if contexto:
                 hallado["contexto"] = contexto
                 hallado["rama"] = entrada.get("gitBranch")

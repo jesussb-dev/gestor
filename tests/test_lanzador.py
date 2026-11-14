@@ -60,6 +60,18 @@ class OrdenDeSesion(Base):
         )
         self.assertEqual(orden[-4:], ["--session-id", ID, "-n", "Demo · 2026-11-12"])
 
+    def test_con_ajustes_la_sesion_lleva_los_suyos_propios(self):
+        nueva = lanzador.orden_de_sesion(
+            self.proyecto, self.configuracion, Path("/c/Demo.md"), hoy="2026-11-12", nueva=ID, ajustes=Path("/c/vivo/a.json")
+        )
+        self.assertEqual(nueva[nueva.index("--settings") + 1], "/c/vivo/a.json")
+        self.assertEqual(nueva[-4:], ["--session-id", ID, "-n", "Demo · 2026-11-12"])
+        reanudada = lanzador.orden_de_sesion(
+            self.proyecto, self.configuracion, Path("/c/Demo.md"), hoy="2026-11-12", reanudar=ID, ajustes=Path("/c/vivo/a.json")
+        )
+        self.assertEqual(reanudada[reanudada.index("--settings") + 1], "/c/vivo/a.json")
+        self.assertEqual(reanudada[-2:], ["--resume", ID])
+
     def test_el_identificador_nuevo_tiene_que_serlo(self):
         for mal in ("--bare", "", "123"):
             with self.subTest(mal=mal), self.assertRaises(ValueError):
@@ -119,6 +131,14 @@ class OrdenDeFicha(Base):
         self.assertIn(str(self.raiz / "Boveda" / "Proyectos" / "Nuevo"), encargo)
         self.assertIn("ruta: /tmp/nuevo", encargo)
         self.assertIn(str(self.raiz / "Boveda" / "Plantillas"), encargo)
+
+    def test_con_ajustes_la_sesion_de_la_ficha_lleva_los_suyos(self):
+        nuevo = config.Proyecto("Nuevo", Path("/tmp/nuevo"), None, {}, True)
+        sin = lanzador.orden_de_ficha(nuevo, self.configuracion)
+        con = lanzador.orden_de_ficha(nuevo, self.configuracion, ajustes=Path("/c/vivo/a.json"))
+        self.assertEqual(con[con.index("--settings") + 1], "/c/vivo/a.json")
+        self.assertEqual([parte for parte in con if parte not in ("--settings", "/c/vivo/a.json")], sin)
+        self.assertEqual(con[-1], sin[-1])  # el encargo sigue siendo lo último
 
 
 class OrdenDeTerminal(Base):

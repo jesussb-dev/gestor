@@ -44,10 +44,13 @@ def entorno_de_sesion(entorno=None):
     return {clave: valor for clave, valor in entorno.items() if clave not in MARCAS_DE_SESION}
 
 
-def orden_de_sesion(proyecto, configuracion, resumen, hoy, reanudar=None, claude="claude", nueva=None):
+def orden_de_sesion(
+    proyecto, configuracion, resumen, hoy, reanudar=None, claude="claude", nueva=None, ajustes=None
+):
     """Orden de `claude` para abrir una sesión nueva del proyecto o reanudar una.
 
     Con `nueva`, la sesión nace con ese identificador: quien la abre sabe cuál es desde el principio.
+    Con `ajustes`, lleva además ese fichero de ajustes, solo para ella (los ganchos de «En vivo»).
     """
     for identificador in (reanudar, nueva):
         if identificador is not None and not sesiones.es_id(identificador):
@@ -55,6 +58,8 @@ def orden_de_sesion(proyecto, configuracion, resumen, hoy, reanudar=None, claude
     if reanudar is not None and nueva is not None:
         raise ValueError("Una sesión se reanuda o se estrena, no las dos cosas.")
     orden = [claude, "--add-dir", str(configuracion.boveda), "--append-system-prompt-file", str(resumen)]
+    if ajustes is not None:
+        orden += ["--settings", str(ajustes)]
     if reanudar is not None:
         return [*orden, "--resume", reanudar]
     if nueva is not None:
@@ -62,7 +67,7 @@ def orden_de_sesion(proyecto, configuracion, resumen, hoy, reanudar=None, claude
     return [*orden, "-n", f"{proyecto.nombre} · {hoy}"]
 
 
-def orden_de_ficha(proyecto, configuracion, claude="claude"):
+def orden_de_ficha(proyecto, configuracion, claude="claude", ajustes=None):
     """Orden de `claude` para una sesión que redacta la ficha de un proyecto que no la tiene."""
     encargo = ENCARGO_DE_FICHA.format(
         boveda=configuracion.boveda,
@@ -71,7 +76,8 @@ def orden_de_ficha(proyecto, configuracion, claude="claude"):
         nombre=proyecto.nombre,
         ruta=proyecto.ruta,
     )
-    return [claude, "--add-dir", str(configuracion.boveda), "-n", f"Ficha · {proyecto.nombre}", encargo]
+    de_ajustes = ["--settings", str(ajustes)] if ajustes is not None else []
+    return [claude, "--add-dir", str(configuracion.boveda), *de_ajustes, "-n", f"Ficha · {proyecto.nombre}", encargo]
 
 
 def orden_de_terminal(configuracion, directorio, orden):

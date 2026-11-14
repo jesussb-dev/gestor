@@ -23,7 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from gestor import agentes, boveda, config, lanzador, servicios, sesiones, terminales
+from gestor import agentes, boveda, config, lanzador, servicios, sesiones, terminales, vivo
 
 WEB = Path(__file__).parent / "web"
 TIPOS = {
@@ -70,7 +70,8 @@ class Fallo(Exception):
 class Panel:
     """Lo que el panel sabe hacer, sin HTTP.
 
-    Solo guarda una cosa, las terminales que tiene abiertas; lo demás lo lee cada vez.
+    Solo guarda una cosa, las terminales que tiene abiertas (y lo que su vigía va viendo de
+    cada sesión); lo demás lo lee cada vez.
     """
 
     def __init__(
@@ -82,6 +83,7 @@ class Panel:
         operador=None,
         encargado=None,
         abiertas=None,
+        vigia=None,
     ):
         self.configuracion = configuracion
         self.lanzar = lanzar
@@ -90,6 +92,7 @@ class Panel:
         self.operador = operador or servicios.Operador()
         self.encargado = encargado or agentes.Agentes(claude=claude)
         self.abiertas = abiertas or terminales.Terminales()
+        self.vigia = vigia or vivo.Vigia(self._publicar_vivo)
         self._apertura = threading.Lock()  # mirar si una sesión ya está abierta y abrirla, de una vez
 
     def _buscar(self, nombre):
@@ -198,16 +201,47 @@ class Panel:
             raise Fallo(500, f"No se pudo abrir la terminal: {error}") from error
         return {"abierta": True}
 
-    def _abrir_dentro(self, proyecto, titulo, orden, sesion=None):
-        """Dentro del panel: en una terminal propia, que la página pinta."""
+    def _publicar_vivo(self, identificador, resumen):
+        """Lo que el vigía ve de una sesión va a su terminal; falso si ya no está abierta."""
+        try:
+            self.abiertas.anotar(identificador, resumen, sesion=resumen.get("sesion"))
+        except terminales.NoExiste:
+            return False
+        return True
+
+    def _abrir_dentro(self, proyecto, titulo, componer, sesion=None):
+        """Dentro del panel: en una terminal propia, que la página pinta.
+
+        `componer(ajustes)` da la orden: la sesión lleva sus propios ganchos, que apuntan lo que
+        toca para «En vivo»; el vigía la sigue desde ya.
+        """
         if not proyecto.existe:
             raise Fallo(409, f"La carpeta {proyecto.ruta} no existe. Corrige «ruta» en la ficha.")
+        ajustes = avisos = None
         try:
+            ajustes, avisos = vivo.preparar(self.configuracion.cache)
             terminal = self.abiertas.abrir(
-                proyecto.nombre, titulo, proyecto.ruta, orden, sesion=sesion, entorno=lanzador.entorno_de_sesion()
+                proyecto.nombre,
+                titulo,
+                proyecto.ruta,
+                componer(ajustes),
+                sesion=sesion,
+                entorno=lanzador.entorno_de_sesion(),
             )
         except OSError as error:
+            for fichero in (ajustes, avisos):
+                if fichero:
+                    fichero.unlink(missing_ok=True)
             raise Fallo(500, f"No se pudo abrir la terminal: {error}") from error
+        self.vigia.seguir(
+            terminal["id"],
+            avisos,
+            proyecto.ruta,
+            sesiones.carpeta_de_sesiones(proyecto.ruta, self.configuracion.sesiones),
+            ajustes=ajustes,
+            sesion=sesion,
+            aviso=self.configuracion.aviso_contexto,
+        )
         return {"terminal": terminal}
 
     def abrir_sesion(self, nombre, reanudar=None, fuera=False):
@@ -222,28 +256,41 @@ class Panel:
         hoy = self.hoy()
         nueva = str(uuid.uuid4()) if reanudar is None and not fuera else None
         resumen = lanzador.guardar_resumen(proyecto, self.configuracion)
-        orden = lanzador.orden_de_sesion(
-            proyecto, self.configuracion, resumen, hoy, reanudar=reanudar, claude=self.claude, nueva=nueva
-        )
+
+        def componer(ajustes=None):
+            return lanzador.orden_de_sesion(
+                proyecto,
+                self.configuracion,
+                resumen,
+                hoy,
+                reanudar=reanudar,
+                claude=self.claude,
+                nueva=nueva,
+                ajustes=ajustes,
+            )
+
         if fuera:
-            return self._abrir(proyecto, orden)
+            return self._abrir(proyecto, componer())
         if reanudar is None:
-            return self._abrir_dentro(proyecto, f"{proyecto.nombre} · {hoy}", orden, sesion=nueva)
+            return self._abrir_dentro(proyecto, f"{proyecto.nombre} · {hoy}", componer, sesion=nueva)
         with self._apertura:
             abierta = self.abiertas.de_sesion(reanudar)
             if abierta:
                 return {"terminal": abierta}
             titulo = las_sesiones[reanudar].titulo or "Sin título"
-            return self._abrir_dentro(proyecto, titulo, orden, sesion=reanudar)
+            return self._abrir_dentro(proyecto, titulo, componer, sesion=reanudar)
 
     def crear_ficha(self, nombre, fuera=False):
         proyecto = self._buscar(nombre)
         if proyecto.notas:
             raise Fallo(409, f"«{nombre}» ya tiene ficha en la bóveda.")
-        orden = lanzador.orden_de_ficha(proyecto, self.configuracion, claude=self.claude)
+
+        def componer(ajustes=None):
+            return lanzador.orden_de_ficha(proyecto, self.configuracion, claude=self.claude, ajustes=ajustes)
+
         if fuera:
-            return self._abrir(proyecto, orden)
-        return self._abrir_dentro(proyecto, f"Ficha · {proyecto.nombre}", orden)
+            return self._abrir(proyecto, componer())
+        return self._abrir_dentro(proyecto, f"Ficha · {proyecto.nombre}", componer)
 
     def _con_terminal(self, accion, *argumentos):
         try:
@@ -262,7 +309,14 @@ class Panel:
         return self._con_terminal(self.abiertas.redimensionar, identificador, filas, columnas)
 
     def cerrar_terminal(self, identificador):
-        return self._con_terminal(self.abiertas.cerrar, identificador)
+        hecho = self._con_terminal(self.abiertas.cerrar, identificador)
+        self.vigia.soltar(identificador)
+        return hecho
+
+    def parar(self):
+        """Ninguna sesión sobrevive al panel (se recuperan con «Reanudar»), ni sus ganchos."""
+        self.abiertas.cerrar_todas()
+        self.vigia.parar()
 
     def _estados(self, proyecto):
         return [self.operador.estado(proyecto, servicio) for servicio in self._definidos(proyecto)]
@@ -573,5 +627,5 @@ def main(argumentos=None):
     except KeyboardInterrupt:
         print("\nGestor parado.")
     finally:
-        panel.abiertas.cerrar_todas()  # ninguna sesión sobrevive al panel: se recuperan con «Reanudar»
+        panel.parar()
         servidor.server_close()

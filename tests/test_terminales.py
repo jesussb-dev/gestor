@@ -264,6 +264,52 @@ while True: time.sleep(0.05)
 IGNORA_LA_SENAL = 'trap "" HUP; echo $$; while :; do sleep 0.1; done'
 
 
+class Anotaciones(Base):
+    """Lo que se sabe de la sesión de una terminal («En vivo») viaja por el mismo flujo."""
+
+    def test_anotar_reparte_la_anotacion_a_quien_escucha(self):
+        descripcion = self.abrir(["cat"])
+        cola = self.t.suscribir()
+        self.pendientes(cola)
+
+        self.t.anotar(descripcion["id"], {"contexto": 84_200})
+
+        self.assertEqual(
+            self.pendientes(cola), [{"t": "vivo", "id": descripcion["id"], "vivo": {"contexto": 84_200}}]
+        )
+
+    def test_quien_llega_tarde_recibe_la_ultima_anotacion_con_la_foto(self):
+        descripcion = self.abrir(["cat"])
+        self.t.anotar(descripcion["id"], {"contexto": 1})
+        self.t.anotar(descripcion["id"], {"contexto": 2})
+
+        sucesos = self.pendientes(self.t.suscribir())
+
+        self.assertEqual([s["t"] for s in sucesos], ["alta", "vivo", "al_dia"])
+        self.assertEqual(sucesos[1], {"t": "vivo", "id": descripcion["id"], "vivo": {"contexto": 2}})
+
+    def test_una_terminal_sin_anotar_no_trae_nada_de_mas(self):
+        self.abrir(["cat"])
+        self.assertEqual([s["t"] for s in self.pendientes(self.t.suscribir())], ["alta", "al_dia"])
+
+    def test_anotar_con_sesion_cambia_la_sesion_de_la_terminal(self):
+        descripcion = self.abrir(["cat"], sesion="vieja")
+        self.t.anotar(descripcion["id"], {"contexto": 1})
+        self.assertEqual(self.t.de_sesion("vieja")["id"], descripcion["id"])
+
+        self.t.anotar(descripcion["id"], {"contexto": 1}, sesion="nueva")
+
+        self.assertIsNone(self.t.de_sesion("vieja"))
+        self.assertEqual(self.t.de_sesion("nueva")["id"], descripcion["id"])
+        self.assertEqual(self.t.lista()[0]["sesion"], "nueva")
+
+    def test_no_se_anota_una_terminal_que_no_esta(self):
+        descripcion = self.abrir(["cat"])
+        self.t.cerrar(descripcion["id"])
+        with self.assertRaises(terminales.NoExiste):
+            self.t.anotar(descripcion["id"], {"contexto": 1})
+
+
 class TeclasTamanoYCierre(Base):
     def listo(self, cola):
         self.hasta(cola, lambda sucesos, salida: b"listo" in salida)

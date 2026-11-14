@@ -58,6 +58,7 @@ class _Terminal:
         self.columnas = columnas
         self.viva = True
         self.codigo = None
+        self.vivo = None  # lo último que se anotó de ella («En vivo»): va en la foto de quien llega
 
     def descripcion(self):
         return {
@@ -158,6 +159,8 @@ class Terminales:
                     cola.put(
                         {"t": "salida", "id": terminal.id, "d": _en_base64(terminal.memoria)}
                     )
+                if terminal.vivo is not None:
+                    cola.put({"t": "vivo", "id": terminal.id, "vivo": terminal.vivo})
             cola.put({"t": "al_dia"})
             self._colas.append(cola)
         return cola
@@ -174,6 +177,20 @@ class Terminales:
                 if terminal.viva and terminal.sesion == sesion:
                     return terminal.descripcion()
         return None
+
+    def anotar(self, id, vivo, sesion=None):
+        """Guarda lo que se sabe de la sesión de esa terminal y lo reparte a quien escucha.
+
+        Con `sesion`, la terminal pasa a ser la de esa sesión de Claude Code (cambia con `/clear`).
+        """
+        with self._cerrojo:
+            terminal = self._abiertas.get(id)
+            if terminal is None:
+                raise NoExiste(id)
+            terminal.vivo = vivo
+            if sesion:
+                terminal.sesion = sesion
+            self._repartir({"t": "vivo", "id": id, "vivo": vivo})
 
     def escribir(self, id, datos):
         """Teclas hacia la orden. `Terminada` si ya acabó."""
