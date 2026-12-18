@@ -1,0 +1,46 @@
+# Claude Code: qué usa el Gestor de él
+
+Fase 0 del plan de varias herramientas: lo que el Gestor necesita de un agente de terminal, escrito
+para Claude Code (la única integración que existe hoy). Es la plantilla con la que se investigan
+Codex y OpenCode. Comprobado con Claude Code 2.1.352 (`claude --help` y las pruebas con el
+`claude` de verdad, `herramientas/navegador/real.mjs`).
+
+## Capacidades que el panel ofrece y de qué dependen
+
+1. **Abrir una sesión nueva en la terminal del panel** (`lanzador.py`, `terminales.py`).
+   Orden: `claude --add-dir <bóveda> --append-system-prompt-file <resumen>` y, si procede,
+   `--settings <ganchos>`. Pide: pasar instrucciones adicionales por fichero, abrir una carpeta extra y
+   arrancar interactivo en una terminal (pty).
+2. **Reanudar** una sesión: `--resume <id>`. Pide: poder retomar una conversación por identificador.
+3. **Nombrar** la sesión: `-n <nombre>`.
+4. **Listar sesiones y medir su contexto y coste** (`sesiones.py`): lee los registros de
+   `~/.claude/projects/<ruta con no alfanuméricos → «-»>/<id>.jsonl`. Cada línea es un objeto con
+   `type` (`user`/`assistant`), `message.usage` (`input_tokens`, `cache_creation_input_tokens`,
+   `cache_read_input_tokens`), `timestamp`, rama y modelo. Pide: un registro local legible y estable.
+5. **«En vivo»** (`gancho.py`, `vivo.py`): ganchos que Claude Code ejecuta por suceso
+   (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop`),
+   entregados por la entrada estándar como JSON. Viajan solo con la sesión del panel (`--settings`).
+   Pide: ganchos por herramienta y suceso, configurables por sesión.
+6. **Agente autónomo** (`agentes.py`): `--bg`, `-w <worktree>`, `-n`, `--permission-mode auto`,
+   `--add-dir`, `--append-system-prompt-file`, `--model`; y `claude agents --json --all --cwd`,
+   `claude stop|attach|logs|rm`. El tope de tiempo es un temporizador de systemd que ejecuta
+   `claude stop <id>`. Pide: sesión en segundo plano, aislamiento en worktree, modo sin preguntas,
+   poder listarla y pararla.
+
+## Condiciones que han dado problemas
+
+- `--add-dir` sobre una carpeta sin confianza aceptada hace que `--bg` se niegue («Added folder not
+  trusted…») con código 0 y sin identificador: el Gestor lo traduce (`agentes.explicar`).
+- Si el Gestor se lanza desde una sesión de Claude Code, las sesiones del panel no deben heredar
+  sus variables (`lanzador.entorno_de_sesion`).
+- Cada sesión real deja una carpeta vacía en `~/.claude/session-env/`.
+- Los formatos y flags cambian entre versiones: toda integración debe tener una prueba real mínima
+  tras actualizar la herramienta (lección de proceso, 2026-12-18).
+
+## Plantilla para investigar otra herramienta
+
+Para cada una de las seis capacidades: ¿existe?, ¿con qué orden o fichero exactos?, ¿cómo se
+comprueba?, ¿qué versión?. Y además: dónde guarda las sesiones y en qué formato; cómo se le pasan
+las instrucciones del proyecto (flag, `AGENTS.md`, fichero de reglas); si tiene modo en segundo
+plano o sin interfaz; si aísla en worktree; y qué pasa con la confianza de carpetas. Lo que no se
+pueda comprobar con una ejecución real se marca «sin comprobar» y no se asume.
