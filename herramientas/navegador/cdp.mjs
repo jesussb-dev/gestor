@@ -1,5 +1,8 @@
 // Cliente mínimo del protocolo de depuración de Chrome para las comprobaciones sin ventana.
-import { writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 export async function conectar(puerto, url) {
   let objetivo;
@@ -17,8 +20,10 @@ export async function conectar(puerto, url) {
   let numero = 0;
   const pendientes = new Map();
   const consola = [];
+  let alLlegarUnCuadro = null;
   ws.onmessage = (mensaje) => {
     const datos = JSON.parse(mensaje.data);
+    if (datos.method === 'Page.screencastFrame') { alLlegarUnCuadro?.(datos.params); return; }
     if (datos.id && pendientes.has(datos.id)) {
       const { resolver, rechazar } = pendientes.get(datos.id);
       pendientes.delete(datos.id);
@@ -88,8 +93,38 @@ export async function conectar(puerto, url) {
     await evaluar('1');
     await enviar('Page.navigate', { url: direccion });
   };
+  // Vídeo de lo que ocurre en la página: `GRABAR=<ruta>.webm node falso-1-abrir.mjs <carpeta>` o `grabar(ruta)`.
+  // Chrome solo manda un cuadro cuando la página cambia; cada uno dura hasta el siguiente.
+  let parar = null;
+  const grabar = async (ruta) => {
+    const carpeta = mkdtempSync(join(tmpdir(), 'grabacion-'));
+    const cuadros = [];
+    alLlegarUnCuadro = (cuadro) => {
+      const fichero = join(carpeta, `${String(cuadros.length).padStart(6, '0')}.jpg`);
+      writeFileSync(fichero, Buffer.from(cuadro.data, 'base64'));
+      cuadros.push({ fichero, t: cuadro.metadata.timestamp });
+      ws.send(JSON.stringify({ id: ++numero, method: 'Page.screencastFrameAck', params: { sessionId: cuadro.sessionId } }));
+    };
+    await enviar('Page.startScreencast', { format: 'jpeg', quality: 80, everyNthFrame: 1 });
+    parar = () => {
+      alLlegarUnCuadro = null;
+      parar = null;
+      if (cuadros.length < 2) { rmSync(carpeta, { recursive: true, force: true }); return null; }
+      const lista = cuadros.map((c, i) => `file '${c.fichero}'\nduration ${Math.max(0.02, (cuadros[i + 1]?.t ?? c.t + 1) - c.t).toFixed(3)}`);
+      lista.push(`file '${cuadros.at(-1).fichero}'`);
+      writeFileSync(join(carpeta, 'lista.txt'), lista.join('\n'));
+      const salida = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', join(carpeta, 'lista.txt'),
+        '-vf', 'fps=25,pad=ceil(iw/2)*2:ceil(ih/2)*2', '-c:v', ruta.endsWith('.mp4') ? 'libx264' : 'libvpx-vp9', '-pix_fmt', 'yuv420p', ...(ruta.endsWith('.mp4') ? [] : ['-b:v', '0', '-crf', '38']), ruta]);
+      rmSync(carpeta, { recursive: true, force: true });
+      if (salida.status !== 0) throw new Error(`ffmpeg falló: ${salida.stderr}`);
+      return ruta;
+    };
+  };
+  // El vídeo se cierra al salir el guion, termine bien o mal: así queda también el de una prueba que falla.
+  process.on('exit', () => { const hecho = parar?.(); if (hecho) console.log(`· vídeo: ${hecho}`); });
+  if (process.env.GRABAR) await grabar(process.env.GRABAR);
   if (url) await ir(url);
-  return { enviar, evaluar, hasta, captura, tamano, teclear, tecla, clic, dormir, ir, consola, cerrar: () => ws.close() };
+  return { grabar, enviar, evaluar, hasta, captura, tamano, teclear, tecla, clic, dormir, ir, consola, cerrar: () => ws.close() };
 }
 
 // Lo que pinta la terminal que está a la vista, leyendo las filas de xterm (capa de accesibilidad no hace falta).

@@ -15,6 +15,7 @@ google-chrome-stable --headless=new --remote-debugging-port=9333 --user-data-dir
 # Con un `claude` de mentira (falso-claude.py): no abre Konsole, lo apunta en datos-falso/fuera.log
 python3 $H/lanzar.py falso 8791 $T/datos-falso > $T/gestor-falso.log 2>&1 &
 node $H/falso-1-abrir.mjs $T        # abrir, teclas, pegado largo, tamaño, recarga
+# Con vídeo: GRABAR=$T/abrir.webm node $H/falso-1-abrir.mjs $T   (ffmpeg; Chrome manda un cuadro por cambio)
 node $H/falso-2-pestanas.mjs $T     # cabina ↔ sesiones, reanudar, «Volver», pestañas, fin, cierre, Konsole
 node $H/falso-3-vivo.mjs $T         # «En vivo» y la órbita: vacía, trabajando, fin de turno, ancha, recarga, cabina
 node $H/falso-4-tareas.mjs $T       # «Tareas» en la columna, marcar desde el modo sesión, buscador en los dos modos
