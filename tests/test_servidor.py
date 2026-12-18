@@ -1,8 +1,11 @@
 import base64
 import http.client
+import io
 import json
 import queue
 import re
+import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -1226,6 +1229,101 @@ class Agentes(ConServidor):
         estado, datos = self.pedir("GET", "/api/agentes?nombre=Demo")
         self.assertEqual(estado, 500)
         self.assertIn("claude", datos["error"])
+
+
+class PaginaQueSeVa(ConServidor):
+    """La página corta conexiones sin avisar: al recargar, al cerrar la pestaña o si el navegador
+    descarta una petición de `vigilar` que aún espera. No es un fallo del gestor y no se cuenta en
+    su terminal; un fallo de verdad, sí."""
+
+    def setUp(self):
+        super().setUp()
+        self.terminal = io.StringIO()
+        parche = mock.patch("sys.stderr", self.terminal)
+        parche.start()
+        self.addCleanup(parche.stop)
+        self.atendidas = threading.Semaphore(0)
+        cerrar = self.servidor.shutdown_request
+
+        def contar(peticion):  # lo último que hace el servidor con cada conexión
+            cerrar(peticion)
+            self.atendidas.release()
+
+        self.servidor.shutdown_request = contar
+
+    def conectar(self, inicio):
+        conexion = socket.create_connection(("127.0.0.1", self.puerto), timeout=5)
+        self.addCleanup(conexion.close)
+        conexion.sendall(inicio.encode())
+        return conexion
+
+    def cabeceras(self, metodo, ruta, *mas):
+        return "".join(
+            f"{linea}\r\n"
+            for linea in (f"{metodo} {ruta} HTTP/1.1", f"Host: 127.0.0.1:{self.puerto}", f"X-Gestor-Token: {TOKEN}", *mas)
+        )
+
+    @staticmethod
+    def cortar(conexion):
+        """Cierra de golpe (RST), como un navegador que abandona la conexión."""
+        conexion.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+        conexion.close()
+
+    def sin_quejas(self):
+        self.assertTrue(self.atendidas.acquire(timeout=5), "El servidor no terminó con la conexión")
+        self.assertEqual(self.terminal.getvalue(), "")
+        self.assertEqual(self.pedir("GET", "/api/proyectos")[0], 200)
+
+    def test_si_la_pagina_se_va_antes_de_la_respuesta_no_se_queja(self):
+        pedida, seguir = threading.Event(), threading.Event()
+        proyectos = self.panel.proyectos
+
+        def lento():
+            pedida.set()
+            seguir.wait(5)
+            return proyectos()
+
+        with mock.patch.object(self.panel, "proyectos", lento):
+            conexion = self.conectar(self.cabeceras("GET", "/api/proyectos") + "\r\n")
+            self.assertTrue(pedida.wait(5))
+            self.cortar(conexion)
+            seguir.set()
+            self.sin_quejas()
+
+    def test_si_la_pagina_se_va_a_mitad_del_cuerpo_no_se_queja(self):
+        leyendo = threading.Event()
+        cuerpo = servidor.Manejador._cuerpo
+
+        def avisar(manejador):
+            leyendo.set()
+            return cuerpo(manejador)
+
+        with mock.patch.object(servidor.Manejador, "_cuerpo", avisar):
+            conexion = self.conectar(
+                self.cabeceras("POST", "/api/tarea", "Content-Type: application/json", "Content-Length: 100")
+                + '\r\n{"proyecto": "De'
+            )
+            self.assertTrue(leyendo.wait(5))
+            self.cortar(conexion)
+            self.sin_quejas()
+
+    def test_si_la_pagina_se_va_a_mitad_de_la_peticion_no_se_queja(self):
+        self.cortar(self.conectar("GET /api/proy"))
+        self.sin_quejas()
+
+    def test_un_fallo_de_verdad_sigue_saliendo_en_la_terminal(self):
+        with mock.patch.object(self.panel, "proyectos", side_effect=RuntimeError("roto")):
+            estado, datos = self.pedir("GET", "/api/proyectos")
+        self.assertEqual(estado, 500)
+        self.assertIn("terminal", datos["error"])
+        self.assertIn("RuntimeError: roto", self.terminal.getvalue())
+
+    def test_un_corte_dentro_del_panel_no_se_confunde_con_la_pagina(self):
+        """Una tubería rota de una orden que lanza el panel es un fallo del gestor, no de la página."""
+        with mock.patch.object(self.panel, "proyectos", side_effect=BrokenPipeError(32, "Broken pipe")):
+            estado, _ = self.pedir("GET", "/api/proyectos")
+        self.assertEqual(estado, 500)
+        self.assertIn("BrokenPipeError", self.terminal.getvalue())
 
 
 if __name__ == "__main__":

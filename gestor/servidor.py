@@ -441,6 +441,19 @@ class Manejador(BaseHTTPRequestHandler):
     def log_message(self, formato, *argumentos):
         pass
 
+    def handle(self):
+        """La página puede cortar la conexión cuando quiera: al recargar, al cerrar la pestaña o si
+        el navegador abandona una petición que aún espera. Entonces leer o escribir en ella falla y
+        no hay a quién contestar, y no es un fallo del gestor: no se cuenta en su terminal.
+
+        Lo que falla dentro del panel no llega hasta aquí (`_atender` lo recoge y responde 500), así
+        que un corte de conexión a esta altura es siempre el de la página.
+        """
+        try:
+            super().handle()
+        except ConnectionError:
+            self.close_connection = True
+
     def _atender(self, metodo):
         if self.headers.get("Host") not in self.server.hosts:
             return self._json(403, {"error": "Host no permitido."})
@@ -457,13 +470,16 @@ class Manejador(BaseHTTPRequestHandler):
             return self._json(403, {"error": "Falta el token de este arranque."})
         if metodo == "GET" and partes.path == "/api/terminales/flujo":
             return self._flujo()
+        # Solo se recoge lo que falla al preparar la respuesta; si al enviarla la página ya no
+        # está, eso no es un fallo del panel y lo trata `handle`.
         try:
-            self._json(200, self._api(metodo, partes))
+            estado, datos = 200, self._api(metodo, partes)
         except Fallo as fallo:
-            self._json(fallo.estado, {"error": fallo.mensaje})
+            estado, datos = fallo.estado, {"error": fallo.mensaje}
         except Exception:
             traceback.print_exc()
-            self._json(500, {"error": "Error interno del gestor. El detalle está en su terminal."})
+            estado, datos = 500, {"error": "Error interno del gestor. El detalle está en su terminal."}
+        self._json(estado, datos)
 
     def _api(self, metodo, partes):
         panel = self.server.panel
@@ -563,7 +579,12 @@ class Manejador(BaseHTTPRequestHandler):
         if not 0 < longitud <= CUERPO_MAXIMO:
             raise Fallo(400, "El cuerpo falta o es demasiado grande.")
         try:
-            datos = json.loads(self.rfile.read(longitud))
+            crudo = self.rfile.read(longitud)
+        except ConnectionError:
+            # La página se fue a medias: la respuesta no le llegará, y `handle` no se queja.
+            raise Fallo(400, "La conexión se cortó antes de que llegara el cuerpo.") from None
+        try:
+            datos = json.loads(crudo)
         except ValueError:
             raise Fallo(400, "El cuerpo no es JSON.") from None
         if not isinstance(datos, dict):
