@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from gestor import boveda, servicios, sesiones
+from gestor.herramientas.base import FalloDeHerramienta
 
 LARGO_DEL_TITULO = 60
 ESPERA_DE_LANZAMIENTO = 30  # segundos; `claude --bg` vuelve en uno o dos
@@ -53,7 +54,7 @@ Tienes {tope} minutos: pasado ese tiempo la sesión se para sola. Reglas:
 """
 
 
-class Fallo(Exception):
+class Fallo(FalloDeHerramienta):
     """Algo que no ha salido, con el motivo en palabras para quien mira el panel."""
 
 

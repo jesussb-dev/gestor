@@ -1,0 +1,37 @@
+"""Lo que el panel pide a una herramienta de agentes (Claude Code, y las que vengan).
+
+Cada herramienta es una clase con estas piezas. No hay clase base que heredar: el panel solo
+llama a lo que está aquí, y `Capacidades` dice qué de todo esto ofrece de verdad esa herramienta.
+
+    nombre, capacidades, modelos          datos fijos (`modelos`: los que admite el agente autónomo)
+    entorno_de_sesion()                   el entorno de lo que se lanza
+    carpeta_de_sesiones(proyecto, conf)   dónde guarda la herramienta las sesiones del proyecto
+    listar_sesiones(proyecto, conf)       las sesiones del proyecto, de la más reciente a la más antigua
+    orden_de_sesion(proyecto, conf, resumen, hoy, reanudar=None, nueva=None, ajustes=None)
+    orden_de_ficha(proyecto, conf, ajustes=None)
+    preparar_ganchos(conf)                (ajustes, avisos) de «En vivo»; solo si `en_vivo`
+    listar_agentes(proyecto), lanzar_agente(proyecto, conf, tarea, modelo=None),
+    parar_agente(proyecto, id), registro_de_agente(conf, sesion), orden_de_adjuntar(id),
+    opciones_de_modelo(conf)              solo si `agente`
+
+Todo fallo que haya que contar a quien mira el panel se lanza como `FalloDeHerramienta`, con el
+motivo en palabras.
+"""
+
+from dataclasses import dataclass
+
+
+class FalloDeHerramienta(Exception):
+    """Algo que no ha salido, con el motivo en palabras para quien mira el panel."""
+
+
+@dataclass(frozen=True)
+class Capacidades:
+    """Qué ofrece una herramienta. El panel enseña solo lo que está a True."""
+
+    reanudar: bool
+    nombrar: bool
+    listar_sesiones: bool
+    uso: bool  # contexto y coste de cada sesión
+    en_vivo: bool
+    agente: bool

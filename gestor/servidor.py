@@ -23,7 +23,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from gestor import agentes, boveda, config, lanzador, servicios, sesiones, terminales, vivo
+from gestor import boveda, config, lanzador, servicios, terminales, vivo
+from gestor.herramientas import FalloDeHerramienta
+from gestor.herramientas.claude_code import ClaudeCode
 
 WEB = Path(__file__).parent / "web"
 TIPOS = {
@@ -83,14 +85,16 @@ class Panel:
         operador=None,
         encargado=None,
         abiertas=None,
+        herramienta=None,
         vigia=None,
     ):
         self.configuracion = configuracion
         self.lanzar = lanzar
         self.hoy = hoy or (lambda: date.today().isoformat())
-        self.claude = claude
         self.operador = operador or servicios.Operador()
-        self.encargado = encargado or agentes.Agentes(claude=claude)
+        # La herramienta de agentes: todo lo que depende de ella pasa por aquí. `claude` y `encargado`
+        # solo sirven para montar la de Claude Code cuando no se da otra.
+        self.herramienta = herramienta or ClaudeCode(claude=claude, encargado=encargado)
         self.abiertas = abiertas or terminales.Terminales()
         self.vigia = vigia or vivo.Vigia(self._publicar_vivo)
         self._apertura = threading.Lock()  # mirar si una sesión ya está abierta y abrirla, de una vez
@@ -102,7 +106,7 @@ class Panel:
         raise Fallo(404, f"No hay ningún proyecto llamado «{nombre}».")
 
     def _sesiones(self, proyecto):
-        return sesiones.listar(sesiones.carpeta_de_sesiones(proyecto.ruta, self.configuracion.sesiones))
+        return self.herramienta.listar_sesiones(proyecto, self.configuracion)
 
     def _tareas(self, proyecto):
         return boveda.leer_tareas(boveda.leer(proyecto.notas / "Tareas.md")) if proyecto.notas else []
@@ -220,14 +224,14 @@ class Panel:
             raise Fallo(409, f"La carpeta {proyecto.ruta} no existe. Corrige «ruta» en la ficha.")
         ajustes = avisos = None
         try:
-            ajustes, avisos = vivo.preparar(self.configuracion.cache)
+            ajustes, avisos = self.herramienta.preparar_ganchos(self.configuracion)
             terminal = self.abiertas.abrir(
                 proyecto.nombre,
                 titulo,
                 proyecto.ruta,
                 componer(ajustes),
                 sesion=sesion,
-                entorno=lanzador.entorno_de_sesion(),
+                entorno=self.herramienta.entorno_de_sesion(),
             )
         except OSError as error:
             for fichero in (ajustes, avisos):
@@ -238,7 +242,7 @@ class Panel:
             terminal["id"],
             avisos,
             proyecto.ruta,
-            sesiones.carpeta_de_sesiones(proyecto.ruta, self.configuracion.sesiones),
+            self.herramienta.carpeta_de_sesiones(proyecto, self.configuracion),
             ajustes=ajustes,
             sesion=sesion,
             aviso=self.configuracion.aviso_contexto,
@@ -259,15 +263,8 @@ class Panel:
         resumen = lanzador.guardar_resumen(proyecto, self.configuracion)
 
         def componer(ajustes=None):
-            return lanzador.orden_de_sesion(
-                proyecto,
-                self.configuracion,
-                resumen,
-                hoy,
-                reanudar=reanudar,
-                claude=self.claude,
-                nueva=nueva,
-                ajustes=ajustes,
+            return self.herramienta.orden_de_sesion(
+                proyecto, self.configuracion, resumen, hoy, reanudar=reanudar, nueva=nueva, ajustes=ajustes
             )
 
         if fuera:
@@ -287,7 +284,7 @@ class Panel:
             raise Fallo(409, f"«{nombre}» ya tiene ficha en la bóveda.")
 
         def componer(ajustes=None):
-            return lanzador.orden_de_ficha(proyecto, self.configuracion, claude=self.claude, ajustes=ajustes)
+            return self.herramienta.orden_de_ficha(proyecto, self.configuracion, ajustes=ajustes)
 
         if fuera:
             return self._abrir(proyecto, componer())
@@ -358,8 +355,8 @@ class Panel:
         if not proyecto.existe:
             return []
         try:
-            return self.encargado.listar(proyecto)
-        except agentes.Fallo as fallo:
+            return self.herramienta.listar_agentes(proyecto)
+        except FalloDeHerramienta as fallo:
             raise Fallo(500, f"No se pudo preguntar por las sesiones en segundo plano: {fallo}") from fallo
 
     def _agente(self, proyecto, identificador):
@@ -373,12 +370,12 @@ class Panel:
         return {
             "agentes": self._agentes(self._buscar(nombre)),
             "tope": self.configuracion.tope_agente,
-            "modelos": agentes.opciones_de_modelo(self.configuracion),
+            "modelos": self.herramienta.opciones_de_modelo(self.configuracion),
         }
 
     def lanzar_agente(self, nombre, linea, texto, modelo=None):
         """Lanza el agente autónomo sobre una tarea `#auto`, que se lee de la bóveda."""
-        if modelo is not None and modelo not in agentes.MODELOS:
+        if modelo is not None and modelo not in self.herramienta.modelos:
             raise Fallo(400, "Ese modelo no está entre los que puede usar el agente.")
         proyecto = self._con_ficha(nombre)
         if not proyecto.existe:
@@ -393,8 +390,8 @@ class Panel:
         if tarea.hecha or not tarea.auto:
             raise Fallo(409, "El agente solo toma tareas abiertas marcadas con #auto.")
         try:
-            lanzado = self.encargado.lanzar(proyecto, self.configuracion, tarea, modelo=modelo)
-        except agentes.Fallo as fallo:
+            lanzado = self.herramienta.lanzar_agente(proyecto, self.configuracion, tarea, modelo=modelo)
+        except FalloDeHerramienta as fallo:
             raise Fallo(500, f"No se pudo lanzar el agente: {fallo}") from fallo
         return {**lanzado, "agentes": self._agentes(proyecto)}
 
@@ -405,10 +402,10 @@ class Panel:
         agente = self._agente(proyecto, identificador)
         try:
             if accion == "parar":
-                self.encargado.parar(proyecto, agente["id"])
+                self.herramienta.parar_agente(proyecto, agente["id"])
                 return {"agentes": self._agentes(proyecto)}
-            orden = agentes.orden_de_adjuntar(agente["id"], claude=self.claude)
-        except agentes.Fallo as fallo:
+            orden = self.herramienta.orden_de_adjuntar(agente["id"])
+        except FalloDeHerramienta as fallo:
             raise Fallo(500, f"No se pudo {accion} la sesión: {fallo}") from fallo
         return self._abrir(proyecto, orden)
 
@@ -417,8 +414,8 @@ class Panel:
         if not agente["sesion"]:
             return {"registro": ""}
         try:
-            return {"registro": self.encargado.registro(self.configuracion, agente["sesion"])}
-        except agentes.Fallo as fallo:
+            return {"registro": self.herramienta.registro_de_agente(self.configuracion, agente["sesion"])}
+        except FalloDeHerramienta as fallo:
             raise Fallo(500, f"No se pudo leer lo que hizo la sesión: {fallo}") from fallo
 
 
