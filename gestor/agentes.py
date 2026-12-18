@@ -107,7 +107,7 @@ def rama_de(nombre, proyecto):
 def instrucciones(proyecto, configuracion, tarea):
     """Lo que se añade a las instrucciones de la sesión: el resumen de arranque y las reglas."""
     reglas = boveda.leer(configuracion.boveda / "Agente" / "Reglas.md")
-    lecciones = boveda.lecciones_de(configuracion.boveda, proyecto.notas)
+    lecciones = boveda.lecciones_de(configuracion.boveda)
     resumen = boveda.construir_resumen(proyecto.nombre, proyecto.notas, reglas, configuracion.tope_resumen, lecciones)
     return (
         resumen.rstrip()

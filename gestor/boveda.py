@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 TOPE_RESUMEN = 7000
-TOPE_LECCIONES = 9000
-LECCIONES_SIEMPRE = "proceso"
+TOPE_LECCIONES = 4500
+LECCIONES_SIEMPRE = "Proceso"
 TAREAS_EN_RESUMEN = 5
 
 _CASILLA = re.compile(r"^(\s*[-*] \[)([ xX])(\] )(.*)$")
@@ -201,51 +201,24 @@ def seguir_por(cuerpo):
     return ""
 
 
-def herramientas_de(ficha):
-    """Herramientas que declara la cabecera de una ficha: `herramientas: [java-maven, postgresql]`."""
-    cabecera, _ = leer_cabecera(ficha)
-    crudo = cabecera.get("herramientas", "").strip("[]")
-    return [h.strip().strip("\"'").lower() for h in crudo.split(",") if h.strip()]
-
-
-def _lecciones_de_un_fichero(texto):
+def _reglas_de_lecciones(texto):
     """La regla de cada lección (lo que va antes del « — por qué »); el porqué se queda en el fichero."""
     lineas = [linea for _, linea in _fuera_de_comentarios(texto.splitlines()) if linea.startswith("- ")]
     return [linea.split(" — ")[0].rstrip() for linea in lineas]
 
 
-def lecciones_de(raiz, carpeta, tope=TOPE_LECCIONES):
-    """Lecciones de `Agente/Lecciones/` que tocan al proyecto: las de proceso y las de sus herramientas.
+def lecciones_de(raiz, tope=TOPE_LECCIONES):
+    """Lecciones de proceso (`Agente/Lecciones/Proceso.md`): las que valen siempre y viajan en el resumen.
 
-    Las herramientas salen de `herramientas:` en la cabecera de la ficha; cada una es el nombre de un
-    fichero de la carpeta, sin la extensión y en minúsculas. Nunca pasa de `tope` caracteres: lo que
-    no cabe se deja dicho, con su fichero, para que se lea a mano.
+    Las de cada herramienta no van aquí: son skills (`Agente/Skills/`) que el agente invoca cuando las
+    necesita. Solo viaja la regla de cada lección; nunca pasa de `tope` caracteres.
     """
-    carpeta_de_lecciones = Path(raiz) / "Agente" / "Lecciones"
-    if not carpeta_de_lecciones.is_dir():
+    lineas = _reglas_de_lecciones(leer(Path(raiz) / "Agente" / "Lecciones" / f"{LECCIONES_SIEMPRE}.md"))
+    if not lineas:
         return ""
-    ficheros = {ruta.stem.lower(): ruta for ruta in sorted(carpeta_de_lecciones.glob("*.md"))}
-    nombres = [LECCIONES_SIEMPRE, *herramientas_de(leer(Path(carpeta) / "Ficha.md"))]
-    partes, omitidas, usado = [], [], 0
-    for nombre in dict.fromkeys(nombres):
-        ruta = ficheros.get(nombre)
-        if ruta is None:
-            continue
-        lineas = _lecciones_de_un_fichero(leer(ruta))
-        if not lineas:
-            continue
-        bloque = f"### {ruta.stem}\n\n" + "\n".join(lineas) + "\n"
-        if usado + len(bloque) > tope:
-            omitidas.append(ruta)
-            continue
-        partes.append(bloque)
-        usado += len(bloque)
-    if not partes and not omitidas:
-        return ""
-    texto = "## Lecciones de otras sesiones\n\nPara el proceso y para las herramientas de este proyecto.\n\n"
-    texto += "\n".join(partes)
-    if omitidas:
-        texto += "\nNo caben aquí, léelas antes de tocar esa herramienta: " + ", ".join(f"`{r}`" for r in omitidas) + "\n"
+    texto = "## Lecciones de proceso\n\n" + "\n".join(lineas) + "\n"
+    if len(texto) > tope:
+        texto = texto[:tope].rsplit("\n", 1)[0] + "\n\n[Recortadas: enteras en `Agente/Lecciones/Proceso.md`]\n"
     return texto
 
 

@@ -250,60 +250,37 @@ if __name__ == "__main__":
 
 
 class Lecciones(CarpetaTemporal):
-    def preparar(self, herramientas="[java-maven, postgresql]", **lecciones):
+    def preparar(self, proceso=None):
         self.raiz = self.carpeta / "raiz"
         (self.raiz / "Agente" / "Lecciones").mkdir(parents=True, exist_ok=True)
-        (self.raiz / "Agente" / "Reglas.md").write_text("Reglas de la bóveda.\n", encoding="utf-8")
-        for nombre, texto in lecciones.items():
-            (self.raiz / "Agente" / "Lecciones" / f"{nombre}.md").write_text(texto, encoding="utf-8")
-        cabecera = f"herramientas: {herramientas}\n" if herramientas else ""
-        self.escribir("Ficha.md", f"---\nproyecto: Demo\n{cabecera}---\n\n# Demo\n")
+        if proceso is not None:
+            (self.raiz / "Agente" / "Lecciones" / "Proceso.md").write_text(proceso, encoding="utf-8")
 
-    def test_la_ficha_declara_sus_herramientas(self):
-        self.assertEqual(boveda.herramientas_de("---\nherramientas: [Java-Maven, 'postgresql']\n---\n"), ["java-maven", "postgresql"])
-        self.assertEqual(boveda.herramientas_de("---\nproyecto: X\n---\n"), [])
-        self.assertEqual(boveda.herramientas_de("sin cabecera"), [])
-
-    def test_carga_proceso_y_solo_las_herramientas_declaradas(self):
-        self.preparar(
-            Proceso="# Proceso\n<!-- - comentario -->\n- Ver fallar la prueba.\n",
-            **{"Java-Maven": "# Java\n- Contar en el XML.\n", "PostgreSQL": "- Usar has_any_column_privilege.\n", "Angular": "- Cosa de Angular.\n"},
-        )
-        texto = boveda.lecciones_de(self.raiz, self.carpeta)
-        for esperado in ("Ver fallar la prueba.", "Contar en el XML.", "has_any_column_privilege"):
-            self.assertIn(esperado, texto)
-        self.assertNotIn("Angular", texto)
+    def test_viaja_la_regla_de_cada_leccion_y_el_porque_se_queda_en_el_fichero(self):
+        self.preparar("# Proceso\n<!-- - comentario -->\n- 2026-01-01 · Hacer X — porque Y (en Demo, caso).\n- Otra.\n")
+        texto = boveda.lecciones_de(self.raiz)
+        self.assertIn("Hacer X", texto)
+        self.assertIn("Otra.", texto)
+        self.assertNotIn("porque Y", texto)
         self.assertNotIn("comentario", texto)
 
-    def test_sin_herramientas_declaradas_solo_va_proceso(self):
-        self.preparar(herramientas="", Proceso="- Una.\n", **{"Java-Maven": "- Otra.\n"})
-        texto = boveda.lecciones_de(self.raiz, self.carpeta)
-        self.assertIn("Una.", texto)
-        self.assertNotIn("Otra.", texto)
-
-    def test_lo_que_no_cabe_se_dice_con_su_fichero(self):
-        self.preparar(Proceso="- " + "a" * 100 + "\n", **{"Java-Maven": "- " + "b" * 300 + "\n"})
-        texto = boveda.lecciones_de(self.raiz, self.carpeta, tope=200)
-        self.assertIn("aaaa", texto)
-        self.assertNotIn("bbbb", texto)
-        self.assertIn("Java-Maven.md", texto)
-
-    def test_sin_carpeta_de_lecciones_no_hay_nada(self):
+    def test_sin_fichero_de_proceso_no_hay_nada(self):
         self.preparar()
-        (self.raiz / "Agente" / "Lecciones").rmdir()
-        self.assertEqual(boveda.lecciones_de(self.raiz, self.carpeta), "")
+        self.assertEqual(boveda.lecciones_de(self.raiz), "")
 
-    def test_solo_va_la_regla_y_el_porque_se_queda_en_el_fichero(self):
-        self.preparar(Proceso="- 2026-01-01 · Hacer X — porque Y (en Demo, caso).\n")
-        texto = boveda.lecciones_de(self.raiz, self.carpeta)
-        self.assertIn("Hacer X", texto)
-        self.assertNotIn("porque Y", texto)
+    def test_si_no_caben_se_recortan_por_lineas_y_se_dice(self):
+        self.preparar("".join(f"- Regla {n} " + "a" * 50 + "\n" for n in range(20)))
+        texto = boveda.lecciones_de(self.raiz, tope=300)
+        self.assertLess(len(texto), 450)
+        self.assertIn("Proceso.md", texto)
+        self.assertNotIn("Regla 19", texto)
 
     def test_el_resumen_lleva_las_lecciones_detras_sin_restar_sitio_a_la_ficha(self):
-        self.preparar(Proceso="- Una.\n")
+        self.preparar("- Una.\n")
+        self.escribir("Ficha.md", FICHA)
         self.escribir("Tareas.md", TAREAS)
         self.escribir("Bitacora.md", BITACORA)
-        lecciones = boveda.lecciones_de(self.raiz, self.carpeta)
+        lecciones = boveda.lecciones_de(self.raiz)
         sin = boveda.construir_resumen("Demo", self.carpeta, REGLAS, tope=3000)
         con = boveda.construir_resumen("Demo", self.carpeta, REGLAS, tope=3000, lecciones=lecciones)
         self.assertTrue(con.startswith(sin.rstrip("\n")))
