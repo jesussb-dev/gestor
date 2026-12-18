@@ -117,3 +117,29 @@ tenerlo en cuenta. `opencode debug paths` lista un directorio `tmp` en `/tmp/ope
 Los plugins con la interfaz (solo se probaron con `run`), `POST /api/session/{id}/interrupt`, el
 proveedor DeepSeek con clave propia, qué manda si hay `AGENTS.md` y `CLAUDE.md` a la vez, `--auto` en
 la interfaz, el esquema de la base SQLite y qué sucesos emite `run --format json`.
+
+## Fase 2: cómo la usa el Gestor (hecha 2026-12-18)
+
+Solo abrir una sesión nueva y continuar la última, en la terminal del panel o en Konsole. Sin lista
+de sesiones, uso, «En vivo» ni agente (Fases 3 y 4). Código: `gestor/herramientas/opencode.py`.
+
+- **Configuración** (`~/.config/gestor/config.json`): `"herramientas": {"opencode": {"modelo":
+  "proveedor/modelo", "ejecutable": "opencode"}}` y, opcional, `"herramienta": "opencode"` como la de
+  siempre. `modelo` es obligatorio: sin él OpenCode usaría uno gratuito que recibe el código. Un proyecto
+  puede elegir la suya con `herramienta: opencode` en la cabecera de su `Ficha.md`.
+- **Orden:** `env OPENCODE_CONFIG_CONTENT={"instructions":["<resumen>"]} opencode -m <modelo> [--continue]`.
+  Con `env` por delante, la misma orden sirve en el panel y en Konsole. El resumen va por `instructions`
+  y no se escribe nada en el proyecto.
+- **Continuar** es `--continue`: la última sesión **de esa carpeta** (comprobado en Fase 0). Reanudar una
+  concreta por identificador espera a la Fase 3, que es la que las lista.
+- **Panel:** si hay más de una herramienta, la cabina enseña «Abrir con» (por proyecto, en memoria de la
+  página) y, con OpenCode, «Continuar la última de esta carpeta». «Crear ficha» y los agentes siguen
+  siendo de Claude Code.
+- **Límites que se ven:** no hay `--add-dir`, así que la bóveda solo llega por el resumen (leer otros
+  ficheros de ella puede pedir un permiso); el título de la sesión no se puede fijar; la columna «En vivo»
+  de su terminal aparece vacía; el resumen de arranque son unas 76 palabras de la bóveda desechable, no
+  se ha medido con una real.
+- **Comprobado (2026-12-18):** con un `opencode` de mentira (no está instalado): la orden llega intacta,
+  con su JSON, por la pseudoterminal real y en la carpeta del proyecto; la interfaz, con Chrome sin
+  ventana (`OPENCODE=<ruta> python3 herramientas/navegador/lanzar.py falso …`). **Sin comprobar con el
+  `opencode` real en la interfaz** (`--continue` junto a `-m` y a `OPENCODE_CONFIG_CONTENT`).

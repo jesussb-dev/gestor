@@ -29,6 +29,9 @@ class Configuracion:
     servicios: dict = field(default_factory=dict)
     tope_agente: int = 30  # minutos que puede trabajar un agente autónomo antes de que se le pare
     modelo_agente: str | None = None  # modelo de los agentes; None es el de siempre de Claude Code
+    # Otras herramientas además de Claude Code, que siempre está: nombre → {"modelo": …, "ejecutable": …}.
+    herramientas: dict = field(default_factory=dict)
+    herramienta: str = "claude-code"  # la de «Nueva sesión» si el proyecto no dice otra en su ficha
 
 
 @dataclass
@@ -72,12 +75,48 @@ def cargar(ruta=RUTA):
             raise ConfiguracionInvalida(f"{ruta}: «terminal» debe ser una lista de textos")
     if not isinstance(datos.get("modelo_agente", "x"), str) or datos.get("modelo_agente") == "":
         raise ConfiguracionInvalida(f"{ruta}: «modelo_agente» debe ser el nombre de un modelo, como \"sonnet\"")
+    if "herramientas" in datos:
+        datos["herramientas"] = _herramientas(ruta, datos["herramientas"])
+    if not isinstance(datos.get("herramienta", ""), str):
+        raise ConfiguracionInvalida(f"{ruta}: «herramienta» debe ser el nombre de una herramienta")
+    por_defecto = datos.get("herramienta", "claude-code")
+    if por_defecto != "claude-code" and por_defecto not in datos.get("herramientas", {}):
+        raise ConfiguracionInvalida(
+            f"{ruta}: «herramienta» es «{por_defecto}», que no está en «herramientas». Vale «claude-code» o una de las definidas"
+        )
     if "servicios" in datos:
         try:
             datos["servicios"] = servicios.definir(datos["servicios"])
         except servicios.DefinicionInvalida as error:
             raise ConfiguracionInvalida(f"{ruta}: {error}") from error
     return Configuracion(**datos)
+
+
+HERRAMIENTAS_ADMITIDAS = ("opencode",)
+
+
+def _herramientas(ruta, crudo):
+    """`herramientas` ya comprobada. Cada una lleva el modelo fijado: sin él, OpenCode usaría uno
+    gratuito que recibe el código del proyecto."""
+    if not isinstance(crudo, dict):
+        raise ConfiguracionInvalida(f"{ruta}: «herramientas» debe ser un objeto, como {{\"opencode\": {{\"modelo\": …}}}}")
+    definidas = {}
+    for nombre, valor in crudo.items():
+        if nombre not in HERRAMIENTAS_ADMITIDAS:
+            raise ConfiguracionInvalida(
+                f"{ruta}: herramienta desconocida «{nombre}». Claude Code siempre está; además valen: {', '.join(HERRAMIENTAS_ADMITIDAS)}"
+            )
+        if not isinstance(valor, dict) or set(valor) - {"modelo", "ejecutable"}:
+            raise ConfiguracionInvalida(f"{ruta}: «{nombre}» solo admite «modelo» y «ejecutable»")
+        for clave in ("modelo", "ejecutable"):
+            if clave in valor and (not isinstance(valor[clave], str) or not valor[clave]):
+                raise ConfiguracionInvalida(f"{ruta}: «{nombre}.{clave}» debe ser un texto")
+        if "modelo" not in valor:
+            raise ConfiguracionInvalida(
+                f"{ruta}: «{nombre}» necesita «modelo» (proveedor/modelo): sin él usaría uno gratuito que recibe el código del proyecto"
+            )
+        definidas[nombre] = valor
+    return definidas
 
 
 def descubrir(configuracion):

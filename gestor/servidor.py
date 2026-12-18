@@ -26,6 +26,7 @@ from urllib.parse import parse_qs, urlsplit
 from gestor import boveda, config, lanzador, servicios, terminales, vivo
 from gestor.herramientas import FalloDeHerramienta
 from gestor.herramientas.claude_code import ClaudeCode
+from gestor.herramientas.opencode import OpenCode
 
 WEB = Path(__file__).parent / "web"
 TIPOS = {
@@ -95,6 +96,11 @@ class Panel:
         # La herramienta de agentes: todo lo que depende de ella pasa por aquí. `claude` y `encargado`
         # solo sirven para montar la de Claude Code cuando no se da otra.
         self.herramienta = herramienta or ClaudeCode(claude=claude, encargado=encargado)
+        # Las demás herramientas de la configuración, solo para abrir sesiones (`abrir_sesion`).
+        self.otras = {
+            nombre: OpenCode(modelo=datos["modelo"], ejecutable=datos.get("ejecutable", "opencode"))
+            for nombre, datos in configuracion.herramientas.items()
+        }
         self.abiertas = abiertas or terminales.Terminales()
         self.vigia = vigia or vivo.Vigia(self._publicar_vivo)
         self._apertura = threading.Lock()  # mirar si una sesión ya está abierta y abrirla, de una vez
@@ -150,6 +156,8 @@ class Panel:
             "arranque": None,
             "notas": None,
             "seguir_por": None,
+            "herramientas": self._herramientas_de_sesion(),
+            "herramienta": self._herramienta_por_defecto(proyecto),
         }
         if proyecto.notas:
             cabecera, ficha = boveda.leer_cabecera(boveda.leer(proyecto.notas / "Ficha.md"))
@@ -176,6 +184,18 @@ class Panel:
             if paso:
                 datos["seguir_por"] = {"texto": paso, "entrada": entradas[0].titulo}
         return datos
+
+    def _herramientas_de_sesion(self):
+        """Con qué se puede abrir una sesión nueva: Claude Code y las de la configuración."""
+        todas = [self.herramienta, *self.otras.values()]
+        return [{"nombre": h.nombre, "continuar_ultima": h.capacidades.continuar_ultima} for h in todas]
+
+    def _herramienta_por_defecto(self, proyecto):
+        """La de la ficha del proyecto; si no está o ya no existe, la de la configuración."""
+        for nombre in (proyecto.cabecera.get("herramienta"), self.configuracion.herramienta):
+            if nombre == self.herramienta.nombre or nombre in self.otras:
+                return nombre
+        return self.herramienta.nombre
 
     def _con_ficha(self, nombre):
         proyecto = self._buscar(nombre)
@@ -249,12 +269,42 @@ class Panel:
         )
         return {"terminal": terminal}
 
-    def abrir_sesion(self, nombre, reanudar=None, fuera=False):
+    def _abrir_con_otra(self, proyecto, otra, continuar, fuera):
+        """Sesión de una herramienta que solo sabe abrir y continuar: sin lista, sin «En vivo»."""
+        if continuar and not otra.capacidades.continuar_ultima:
+            raise Fallo(409, f"{otra.nombre} no sabe continuar la última sesión.")
+        hoy = self.hoy()
+        resumen = lanzador.guardar_resumen(proyecto, self.configuracion)
+        orden = otra.orden_de_sesion(proyecto, self.configuracion, resumen, hoy, continuar=continuar)
+        if fuera:
+            return self._abrir(proyecto, orden)
+        if not proyecto.existe:
+            raise Fallo(409, f"La carpeta {proyecto.ruta} no existe. Corrige «ruta» en la ficha.")
+        titulo = f"{proyecto.nombre} · {hoy} · {otra.nombre}"
+        try:
+            terminal = self.abiertas.abrir(
+                proyecto.nombre, titulo, proyecto.ruta, orden, entorno=self.herramienta.entorno_de_sesion()
+            )
+        except OSError as error:
+            raise Fallo(500, f"No se pudo abrir la terminal: {error}") from error
+        return {"terminal": terminal}
+
+    def abrir_sesion(self, nombre, reanudar=None, fuera=False, herramienta=None, continuar=False):
         """Sesión nueva o reanudada: dentro del panel o, con `fuera`, en Konsole.
 
         Dentro, la nueva nace con su identificador y reanudar una ya abierta lleva a su terminal.
+        `herramienta` elige con cuál; sin ella, la del proyecto.
         """
         proyecto = self._con_ficha(nombre)
+        herramienta = herramienta or self._herramienta_por_defecto(proyecto)
+        if herramienta != self.herramienta.nombre:
+            if herramienta not in self.otras:
+                raise Fallo(404, f"No hay ninguna herramienta llamada «{herramienta}» en la configuración.")
+            if reanudar is not None:
+                raise Fallo(409, f"{herramienta} no reanuda por identificador; usa «continuar».")
+            return self._abrir_con_otra(proyecto, self.otras[herramienta], continuar, fuera)
+        if continuar:
+            raise Fallo(409, f"{herramienta} no sabe continuar la última sesión.")
         las_sesiones = {sesion.id: sesion for sesion in self._sesiones(proyecto)}
         if reanudar is not None and reanudar not in las_sesiones:
             raise Fallo(404, "Esa sesión no es de este proyecto.")
@@ -508,7 +558,11 @@ class Manejador(BaseHTTPRequestHandler):
             return panel.archivar(proyecto)
         if partes.path == "/api/sesion":
             reanudar = _campo(datos, "reanudar", str) if "reanudar" in datos else None
-            return panel.abrir_sesion(proyecto, reanudar, fuera=datos.get("fuera") is True)
+            herramienta = _campo(datos, "herramienta", str) if "herramienta" in datos else None
+            return panel.abrir_sesion(
+                proyecto, reanudar, fuera=datos.get("fuera") is True, herramienta=herramienta,
+                continuar=datos.get("continuar") is True,
+            )
         if partes.path == "/api/ficha":
             return panel.crear_ficha(proyecto, fuera=datos.get("fuera") is True)
         if partes.path == "/api/servicio":

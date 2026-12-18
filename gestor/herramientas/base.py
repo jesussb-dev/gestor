@@ -35,3 +35,4 @@ class Capacidades:
     uso: bool  # contexto y coste de cada sesión
     en_vivo: bool
     agente: bool
+    continuar_ultima: bool = False  # retomar la última sesión de la carpeta, sin elegirla de una lista

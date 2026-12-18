@@ -12,7 +12,7 @@ const estado = {
   llave: null, proyectos: [], aviso: 150000, elegido: null, detalle: null,
   pestana: 'tareas', busqueda: '', sesion: null, orden: 'recientes',
   servicios: null, ocupados: new Set(), registro: null, agentes: null, tope: null, anteriores: false,
-  modelos: null,
+  modelos: null, herramientaDe: {}, // la herramienta elegida para «Nueva sesión», por proyecto
   modo: 'cabina', // 'cabina' o 'sesion': las terminales abiertas dentro del panel
 };
 
@@ -294,20 +294,50 @@ function indicadores(d) {
       h('div', { clase: 'mt-1 flex items-end justify-between gap-3' }, cifra(enDolares(coste)), barrasDeCoste(d.sesiones))));
 }
 
+const NOMBRES_DE_HERRAMIENTA = { 'claude-code': 'Claude Code', opencode: 'OpenCode' };
+const nombreDeHerramienta = (nombre) => NOMBRES_DE_HERRAMIENTA[nombre] || nombre;
+
+function herramientaElegida(d) {
+  const elegida = estado.herramientaDe[d.nombre];
+  return d.herramientas.find((herramienta) => herramienta.nombre === elegida) || d.herramientas.find((herramienta) => herramienta.nombre === d.herramienta);
+}
+
 function pintarIdentidad() {
   const d = estado.detalle;
+  const herramienta = d.tiene_ficha ? herramientaElegida(d) : null;
+  const extra = herramienta ? { herramienta: herramienta.nombre } : {};
   const abrir = h('button', {
     clase: 'mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-linear-to-b from-oro-claro to-oro px-4 py-3 text-lg font-bold text-oro-tinta shadow-[0_0_0_1px_rgba(242,193,78,0.4),0_12px_36px_-10px_rgba(242,193,78,0.65)] transition hover:brightness-110 active:translate-y-px',
     type: 'button',
   }, icono(MAS, 19), d.tiene_ficha ? 'Nueva sesión' : 'Crear ficha');
-  abrir.addEventListener('click', () => abrirDentro(abrir, d.tiene_ficha ? '/api/sesion' : '/api/ficha'));
+  abrir.addEventListener('click', () => abrirDentro(abrir, d.tiene_ficha ? '/api/sesion' : '/api/ficha', extra));
   const fuera = h('button', {
     clase: 'inline-flex items-center gap-1.5 text-xs text-tinta-3 underline decoration-tinta-3/40 underline-offset-4 transition-colors hover:text-tinta',
     type: 'button',
   }, icono(FUERA, 12), 'Abrir en Konsole');
   fuera.addEventListener('click', () => (d.tiene_ficha
-    ? lanzar(fuera, '/api/sesion', { fuera: true }, 'Sesión nueva abierta en Konsole.')
+    ? lanzar(fuera, '/api/sesion', { fuera: true, ...extra }, 'Sesión nueva abierta en Konsole.')
     : lanzar(fuera, '/api/ficha', { fuera: true }, 'Sesión abierta en Konsole para redactar la ficha.')));
+
+  // Con qué se abre: solo se pregunta si el gestor conoce más de una herramienta.
+  const elegirHerramienta = herramienta && d.herramientas.length > 1 && h('div', {
+    clase: 'mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-tinta-3',
+  },
+    h('span', {}, 'Abrir con'),
+    h('div', { clase: 'inline-flex rounded-lg border border-niebla/15 bg-niebla/5 p-0.5', role: 'group', 'aria-label': 'Herramienta de la sesión nueva' },
+      d.herramientas.map((otra) => h('button', {
+        clase: 'rounded-md px-2.5 py-1 font-medium text-tinta-3 transition-colors hover:text-tinta aria-pressed:bg-niebla/18 aria-pressed:text-tinta',
+        type: 'button', 'aria-pressed': otra.nombre === herramienta.nombre ? 'true' : 'false',
+        on: { click: () => { estado.herramientaDe[d.nombre] = otra.nombre; pintarIdentidad(); } },
+      }, nombreDeHerramienta(otra.nombre)))));
+  let continuar = null;
+  if (herramienta && herramienta.continuar_ultima) {
+    continuar = h('button', {
+      clase: 'inline-flex items-center gap-1.5 text-xs text-tinta-3 underline decoration-tinta-3/40 underline-offset-4 transition-colors hover:text-tinta',
+      type: 'button',
+    }, 'Continuar la última de esta carpeta');
+    continuar.addEventListener('click', () => abrirDentro(continuar, '/api/sesion', { ...extra, continuar: true }));
+  }
 
   // Cuánto ocupa el resumen con el que arranca una sesión nueva, frente a su tope.
   let arranque;
@@ -357,6 +387,8 @@ function pintarIdentidad() {
       h('span', { clase: CHIP }, icono(CARPETA, 12), h('code', { clase: 'text-[0.8rem]' }, d.ruta.replace(/^\/home\/[^/]+/, '~')))),
     !d.existe && h('p', { clase: 'mt-3 text-sm text-coral' }, 'Esta carpeta no existe: corrige «ruta» en la ficha.'),
     abrir,
+    elegirHerramienta,
+    continuar && h('p', { clase: 'mt-2 text-center' }, continuar),
     h('p', { clase: 'mt-2 text-center' }, fuera),
     arranque,
     siguiente && h('div', { clase: 'mt-5 rounded-xl border border-oro/30 bg-linear-to-br from-oro/14 via-oro/4 to-transparent p-4' },
