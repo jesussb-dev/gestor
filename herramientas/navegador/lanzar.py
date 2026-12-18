@@ -34,9 +34,10 @@ notas.mkdir(parents=True, exist_ok=True)
 configuracion = config.Configuracion(
     boveda=boveda, proyectos=raiz / "Projects", sesiones=raiz / "sesiones", cache=raiz / "cache"
 )
-# OPENCODE=ruta: el panel conoce también OpenCode (aquí un ejecutable de mentira).
+# OPENCODE=ruta: el panel conoce también OpenCode (un ejecutable de mentira, o el de verdad con
+# OPENCODE_MODELO=proveedor/modelo; un modelo que no existe hace que OpenCode use otro en silencio).
 if os.environ.get("OPENCODE"):
-    configuracion.herramientas = {"opencode": {"modelo": "opencode/de-mentira", "ejecutable": os.environ["OPENCODE"]}}
+    configuracion.herramientas = {"opencode": {"modelo": os.environ.get("OPENCODE_MODELO", "opencode/de-mentira"), "ejecutable": os.environ["OPENCODE"]}}
 config.cargar = lambda: configuracion
 
 if modo == "falso":
