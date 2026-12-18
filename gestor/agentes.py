@@ -57,6 +57,23 @@ class Fallo(Exception):
     """Algo que no ha salido, con el motivo en palabras para quien mira el panel."""
 
 
+_CARPETA_SIN_CONFIANZA = re.compile(r"Added folder not trusted: (\S+?)\.? ")
+
+
+def explicar(resultado):
+    """El motivo de un lanzamiento fallido; los que tienen arreglo conocido, en español y con la indicación."""
+    texto = " ".join(f"{resultado.error or ''} {resultado.salida or ''}".split())
+    sin_confianza = _CARPETA_SIN_CONFIANZA.search(texto)
+    if sin_confianza:
+        carpeta = sin_confianza.group(1)
+        return (
+            f"Claude Code no se fía todavía de la carpeta {carpeta}, y el agente la necesita para escribir la "
+            f"bitácora y las tareas. Ábrela una vez a mano y acepta el aviso de confianza: "
+            f"`cd {carpeta} && claude`, acepta, sal con /exit y vuelve a lanzar el agente."
+        )
+    return servicios.motivo(resultado)
+
+
 def titulo(texto):
     """La tarea sin etiquetas ni puntero al repo, recortada para nombrar la sesión."""
     limpio = " ".join(_ETIQUETA.sub("", texto.split(" → ")[0]).replace("`", "").split())
@@ -321,10 +338,12 @@ class Agentes:
         orden = orden_de_lanzamiento(proyecto, configuracion, tarea, fichero, claude=self.claude, modelo=modelo)
         resultado = self._correr(orden, directorio=proyecto.ruta, espera=ESPERA_DE_LANZAMIENTO)
         if resultado.codigo != 0:
-            raise Fallo(servicios.motivo(resultado))
+            raise Fallo(explicar(resultado))
         identificador = id_lanzado(resultado.salida)
         if not identificador:
-            raise Fallo(f"claude no ha dicho qué sesión ha abierto: {servicios.motivo(resultado)}")
+            motivo = explicar(resultado)
+            # Claude puede negarse sin fallar (código 0): entonces el motivo ya es la explicación.
+            raise Fallo(motivo if motivo != servicios.motivo(resultado) else f"claude no ha dicho qué sesión ha abierto: {motivo}")
 
         minutos = configuracion.tope_agente
         tope = self._correr(orden_de_tope(identificador, minutos, self.claude, self.camino))

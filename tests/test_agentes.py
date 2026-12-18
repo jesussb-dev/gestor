@@ -301,6 +301,19 @@ class Lanzar(Base):
         self.assertIn("Workspace not trusted", str(error.exception))
         self.assertEqual(self.maquina.lanzadas(["systemd-run"]), [])
 
+    def test_una_carpeta_sin_confianza_se_explica_en_espanol_con_el_arreglo(self):
+        # Claude Code 2.1.x se niega con código 0 y sin id de sesión.
+        motivo = "Added folder not trusted: /home/usuario/Boveda. Leave out its --add-dir or, if you trust it, start `claude` there once.\n"
+        for resultado in (servicios.Resultado(0, motivo, ""), servicios.Resultado(1, "", motivo)):
+            with self.subTest(codigo=resultado.codigo):
+                self.maquina.responder(["claude", "--bg"], resultado)
+                with self.assertRaises(agentes.Fallo) as error:
+                    self.agentes.lanzar(self.proyecto, self.configuracion, self.tarea)
+                self.assertIn("no se fía", str(error.exception))
+                self.assertIn("cd /home/usuario/Boveda && claude", str(error.exception))
+                self.assertNotIn("Added folder", str(error.exception))
+        self.assertEqual(self.maquina.lanzadas(["systemd-run"]), [])
+
     def test_no_se_lanzan_dos_agentes_sobre_la_misma_tarea(self):
         (self.repo / ".claude" / "worktrees" / "auto-anadir-prueba-de-la-cola").mkdir(parents=True)
         with self.assertRaises(agentes.Fallo) as error:
