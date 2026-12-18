@@ -139,7 +139,7 @@ class Definir(unittest.TestCase):
 
 class Unidad(unittest.TestCase):
     def test_lleva_el_proyecto_y_el_servicio(self):
-        self.assertEqual(servicios.unidad("Proyecto", "backend"), "gestor-Proyecto-backend.service")
+        self.assertEqual(servicios.unidad("MiProyecto", "backend"), "gestor-MiProyecto-backend.service")
 
     def test_un_nombre_con_espacios_o_acentos_da_una_unidad_que_systemd_acepta(self):
         unidad = servicios.unidad("Mi diseño nº 2", "api")

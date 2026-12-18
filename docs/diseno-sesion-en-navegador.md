@@ -107,7 +107,7 @@ sirve sola.
 ### Lo que se ve
 
 ```
-┌ ✦ Gestor  [← Cabina] │ ● Gestor · 13 nov   ● Proyecto · R4   +          [Buscar…] ┐
+┌ ✦ Gestor  [← Cabina] │ ● Gestor · 13 nov   ● Ejemplo · R4   +          [Buscar…] ┐
 │ ┌───────────────────────────────────────────────┐ ┌───────────────────────────┐ │
 │ │ ● Gestor · 13 nov   Opus · rama main       ⤢ ✕ │ │      órbita en vivo       │ │
 │ │                                               │ │  aro = contexto (84,2k)   │ │

@@ -8,12 +8,12 @@ tarea, y gestionar las sesiones. Le preocupa el consumo de tokens y de ventana d
 
 Lo que se midió en su máquina (2026-11-11) y condiciona el diseño:
 
-- Las sesiones de Proyecto arrancan en 68k–88k tokens y llegan a picos de 585k–967k, con hasta 50
+- Las sesiones de un proyecto grande arrancan en 68k–88k tokens y llegan a picos de 585k–967k, con hasta 50
   compactaciones. **El gasto está en sesiones maratón, no en dónde viven las notas.** Reanudar una
   sesión pesada vuelve a enviar todo ese contexto.
 - Obsidian 1.15.0 está instalado, sin bóveda y sin MCP. Leer una nota por MCP cuesta lo mismo que
   leer el archivo, así que el MCP no ahorra tokens.
-- Proyecto ya tiene su conocimiento en el repo (`especificaciones/`, `.claude/rules/` con carga por
+- Un proyecto grande ya tiene su conocimiento en el repo (`especificaciones/`, `.claude/rules/` con carga por
   ruta, `docs/operaciones/decisiones-pendientes.md` con tabla índice en las líneas 1–45).
 - Claude Code 2.1.322 trae de serie lo necesario: `--append-system-prompt-file`, `--add-dir`,
   `-n/--name`, `--resume`, `-w/--worktree`, `--bg`, `claude agents --json`, `claude logs`,
@@ -51,7 +51,7 @@ Plantillas/Ficha.md
 - **Escritura:** el agente marca la tarea cuando cambia; la skill `/bitacora` añade la entrada de
   cierre, archiva las hechas y propone lecciones. Las lecciones de un proyecto siguen en la memoria
   nativa de Claude Code.
-- **Nunca** secretos ni datos personales del producto (invariantes 6 y 7 de Proyecto).
+- **Nunca** secretos ni datos personales del producto (invariantes del proyecto).
 
 ### Gestor (`~/Projects/Gestor`, repo nuevo; solo biblioteca estándar de Python)
 
@@ -92,8 +92,8 @@ redacta con la plantilla).
 - `proceso`: `systemd-run --user --unit=gestor-<proyecto>-<id>` con directorio y entorno; estado
   con `systemctl --user is-active` y comprobación de puerto; registro con `journalctl --user`.
   Siguen vivos aunque se cierre el panel.
-- Proyecto: infra (compose), backend `:8080`, frontend `:4200`. Las órdenes exactas se toman de
-  `CLAUDE.md §Comandos` y `.claude/skills/run-proyecto/SKILL.md`.
+- Proyecto de ejemplo: infra (compose), backend `:8080`, frontend `:4200`. Las órdenes exactas se toman de
+  `CLAUDE.md §Comandos` y la skill de ejecución del propio proyecto.
 
 **Agente autónomo** (solo tareas marcadas `#auto`):
 - Lanza `claude --bg -w auto-<tarea> -n "auto · <Proyecto> · <tarea>" --permission-mode auto
@@ -111,35 +111,35 @@ y acción, nunca órdenes; el Markdown de la bóveda se muestra escapado.
 
 ## Fases (parada para que el usuario pruebe tras cada una)
 
-1. **Bóveda.** Crear la estructura y `git init`; redactar la ficha de Proyecto a partir de
+1. **Bóveda.** Crear la estructura y `git init`; redactar la ficha del proyecto de ejemplo a partir de
    `CLAUDE.md`, `README.md` y `git log`, con punteros a `especificaciones/`, `.claude/rules/` y
    `decisiones-pendientes.md`; `Tareas.md` con lo que dicte el usuario; skill `/bitacora`. El
    usuario abre la carpeta en Obsidian («Abrir carpeta como bóveda»).
 2. **Panel base.** Repo `Gestor` con el diseño guardado en `docs/diseno.md`; `config`, `boveda`,
    `sesiones`, `lanzador`, `servidor` y la web: proyectos, ficha, tareas, bitácora, sesiones.
    Pruebas primero en lectores y constructores.
-3. **Servicios.** `servicios.py`, configuración de Proyecto y su bloque en el panel.
+3. **Servicios.** `servicios.py`, configuración del proyecto de ejemplo y su bloque en el panel.
 4. **Agente autónomo.** Empieza con una prueba corta en un repo desechable para confirmar el
    comportamiento real de `--bg` con mensaje inicial, `-w` y modo de permisos; después
    `agentes.py` y su bloque en el panel.
 
-Fuera de alcance: MCP de Obsidian, migrar o trocear documentos de Proyecto, y un perfil ligero de
+Fuera de alcance: MCP de Obsidian, migrar o trocear documentos del proyecto, y un perfil ligero de
 arranque (queda pendiente de medir con `/context` qué parte de los ~70k iniciales es recortable).
-No se modifica nada dentro del repo de Proyecto.
+No se modifica nada dentro del repo del proyecto.
 
 ## Verificación
 
 - **Fase 1:** el resumen generado no pasa de 7.000 caracteres; una sesión nueva lanzada con las
   opciones de arriba sube el contexto del primer turno en ~2k (campo `usage` del `.jsonl`);
   `/bitacora` añade la entrada y se ve en Obsidian.
-- **Fase 2:** `python -m unittest` en verde; `gestor` abre el panel y muestra Proyecto con sus 13
+- **Fase 2:** `python -m unittest` en verde; `gestor` abre el panel y muestra el proyecto de ejemplo con sus 13
   sesiones y títulos iguales a los de `/resume`; «Nueva sesión» abre Konsole con el nombre y el
   acceso a la bóveda; marcar una tarea cambia `Tareas.md` (`git -C ~/Boveda diff`); una llamada a
   la API sin token o con otro `Host` devuelve 403.
 - **Fase 3:** el estado coincide con `docker ps` y `systemctl --user`; arrancar y parar backend y
   frontend desde el panel; el registro se ve; los servicios siguen tras cerrar el panel.
 - **Fase 4:** en el repo desechable, una tarea `#auto` crea su worktree y su rama, no hace push,
-  escribe la bitácora y el tope de tiempo la detiene; solo entonces se habilita en Proyecto.
+  escribe la bitácora y el tope de tiempo la detiene; solo entonces se habilita en el proyecto de ejemplo.
 
 ## Cambios desde la aprobación
 
@@ -209,7 +209,7 @@ No se modifica nada dentro del repo de Proyecto.
     proyecto → lista de servicios. Si algo está mal escrito, `gestor` no arranca y dice qué.
 
     ```json
-    {"servicios": {"Proyecto": [
+    {"servicios": {"MiProyecto": [
       {"id": "infra", "tipo": "compose", "nombre": "Infraestructura"},
       {"id": "backend", "tipo": "proceso", "nombre": "Backend", "directorio": "backend",
        "puerto": 8080, "orden": ["sh", "-c", "./mvnw … clean install … && exec ./mvnw … spring-boot:run …"]},
@@ -245,7 +245,7 @@ No se modifica nada dentro del repo de Proyecto.
     responde, «Arrancar», «Parar» y «Registro» (se abre en una ventana y se actualiza solo).
     El estado se vuelve a preguntar cada 6 s, cada 2,5 s si algo está cambiando, y solo con
     la pestaña a la vista.
-  - *Proyecto.* Las órdenes son las de `.claude/skills/run-proyecto/SKILL.md`. El backend
+  - *Proyecto de ejemplo.* Las órdenes son las de la skill de ejecución del propio proyecto. El backend
     compila siempre antes de arrancar (`clean install`), como pide esa skill; tarda alrededor
     de un minuto.
 - **2026-11-13 · Fase 4, agente autónomo.**
@@ -319,7 +319,7 @@ No se modifica nada dentro del repo de Proyecto.
     «Parar» desde el panel sobre una sesión real, y `claude attach` sobre una viva y sobre una
     parada. Sin comprobar: el botón «Adjuntar» en sí (abre esa orden en Konsole igual que
     «Nueva sesión»), que el agente se abstenga de `git push` habiendo remoto (el repo de la
-    prueba no lo tiene) y una tarea real de Proyecto.
+    prueba no lo tiene) y una tarea real de un proyecto.
 - **2026-11-13 · Tipografía, a petición del usuario.** Pidió una letra más agradable. El panel
   usaba las del sistema (Noto Serif Display en los títulos y Noto Sans en el texto); ahora todo
   va en Outfit (OFL 1.1), una sola familia variable copiada en
@@ -336,16 +336,16 @@ No se modifica nada dentro del repo de Proyecto.
   ~70k tokens iniciales es recortable. Medido con sesiones sin interfaz que solo responden «ok»
   (`claude -p … --model haiku --no-session-persistence --output-format json`, sumando la
   entrada del primer turno); `/context` se queda corto porque no cuenta las herramientas.
-  - *En Proyecto: 61,1k.* 17,3k son de Claude Code (lo que queda con `--safe-mode`; no se
+  - *En un proyecto grande: 61,1k.* 17,3k son de Claude Code (lo que queda con `--safe-mode`; no se
     recorta), 26,6k son instrucciones del propio repo (`CLAUDE.md` 4,7k y sus tres reglas:
     seguridad 8,3k, vocabulario 7,8k, invariantes 5,4k) y unos 17k son plugins, conectores y
     ganchos del usuario.
   - *En el Gestor: 34,5k.* Los mismos 17,3k de base; sin conectores (`--strict-mcp-config`)
     baja 4,9k; sin skills (`--disable-slash-commands`) baja 6,3k; sin las dos cosas, 9,8k.
   - *Una sesión con interfaz* pesa unos 20k más (54,8k en una carpeta sin instrucciones,
-    70k–80k en Proyecto): son herramientas propias de Claude Code y tampoco se recortan.
+    70k–80k en un proyecto grande): son herramientas propias de Claude Code y tampoco se recortan.
   - *Conclusión.* Un «perfil ligero» puesto por el panel con esas opciones ahorraría como mucho
     10k de 61k y se llevaría por delante `/bitacora`: no compensa. Lo que más pesa y sí se
-    puede recortar está fuera del panel: las reglas de Proyecto (cargarlas solo en las rutas a
+    puede recortar está fuera del panel: las reglas del proyecto (cargarlas solo en las rutas a
     las que aplican) y los plugins que no se usan al programar (Adobe, brand-voice,
     HyperFrames…), que se pueden desactivar por proyecto. Las dos cosas las decide el usuario.
