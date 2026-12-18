@@ -1,0 +1,119 @@
+# OpenCode: qué ofrece de lo que usa el Gestor
+
+Fase 0 del plan de varias herramientas, con la plantilla de `claude-code.md`. Investigado el
+2026-12-18: primero con su documentación oficial (`https://opencode.ai/docs/…`) y después **instalado
+(`npm`, `opencode-ai` 1.19.6) en una carpeta desechable con `HOME` y `XDG_*` aislados, ya borrada**.
+
+Cómo leer las marcas:
+- **comprobado** = ejecutado de verdad con esa versión.
+- **documentado** = lo dice la documentación y no se ejecutó.
+- **sin comprobar** = ni una cosa ni la otra.
+
+**Aviso:** la documentación que se leyó estaba incompleta o era de otra generación. Decía que no había
+`--model`, reanudar, `session list`, `export` ni `run` con opciones, y todo eso existe. Antes de
+apoyarse en la documentación, ejecutar `opencode --help`.
+
+Detalles de la instalación: npm 12 no ejecuta el `postinstall` del paquete, y sin él `opencode` se
+niega a arrancar; hubo que ejecutar `node postinstall.mjs` a mano. Una instalación del Gestor tendría que
+tenerlo en cuenta. `opencode debug paths` lista un directorio `tmp` en `/tmp/opencode`, fuera de
+`XDG_*`: lo crea al ejecutar.
+
+## Las seis capacidades del panel
+
+1. **Sesión nueva en la terminal del panel.** `opencode [proyecto]` abre la interfaz en esa carpeta
+   (comprobado: **arranca en una pseudoterminal de 40×120** con pantalla alternativa, acepta texto,
+   responde, y sale con dos Ctrl+C con código 0; la respuesta consta en la sesión guardada). Opciones comprobadas en
+   la ayuda: `-m, --model proveedor/modelo`, `--agent`, `--prompt`, `--auto` («aprobar los permisos no
+   denegados explícitamente, peligroso»), `--pure` (sin plugins externos), `--port`, `--hostname`,
+   `--mini`.
+   - **Carpeta extra:** no hay `--add-dir`. Sin comprobar `references` de la configuración.
+   - **Instrucciones extra, por sesión y sin escribir en el repositorio: comprobado.** No hay opción
+     de la CLI, pero sirven dos variables de entorno: `OPENCODE_CONFIG_CONTENT='{"instructions":["/ruta/
+     resumen.md"]}'` (JSON en la propia variable) y `OPENCODE_CONFIG=/ruta/conf.json`. En las dos, el modelo
+     siguió la regla del fichero, y el control sin variable no. Es el equivalente de
+     `--append-system-prompt-file` de Claude Code. También valen un `opencode.json` con `instructions`
+     en la carpeta y `AGENTS.md` (ver abajo).
+2. **Reanudar.** Comprobado: `opencode run -s <id> "…"` retomó la sesión (el modelo recordó lo anterior).
+   Existen `-c, --continue` (la última), `-s, --session <id>` y `--fork`, tanto en la interfaz como en
+   `run`. Comprobado con varias sesiones: `-c` retoma la **última sesión de esa carpeta**, no la última
+   de todas (dos sesiones en una carpeta y una en otra: cada `-c` recordó la suya). Para el panel,
+   reanudar por `-s <id>` es lo seguro.
+3. **Nombrar.** Comprobado: `opencode run --title "x" "…"` pone el título; sin él es
+   `New session - <fecha ISO>`. Para la interfaz no hay opción `--title` en su ayuda.
+4. **Listar sesiones y medir uso.** Todo comprobado:
+   - `opencode session list --format json [-n N]` da `id` (`ses_…`), `title`, `created` y `updated`
+     (milisegundos), `projectId` y `directory`. `session delete <id>`.
+   - `opencode export <id>` da JSON `{info, messages}`; cada mensaje del asistente lleva
+     `tokens {total, input, output, reasoning, cache {read, write}}`, `cost`, `modelID`, `providerID`,
+     `path.cwd`. Es el equivalente a leer los `.jsonl` de Claude Code, pero por una orden.
+   - `opencode stats` (`--days`, `--models`, `--project`) resume uso y coste.
+   - Base de datos en `$XDG_DATA_HOME/opencode/opencode.db` (`opencode db path`); `opencode db "<SQL>"`
+     ejecuta una consulta (es SQLite; la orden usa su `sqlite3`). El esquema no se miró.
+5. **«En vivo» (ganchos): comprobado, funciona.** Con un plugin de prueba que registraba lo que recibía:
+   - **Formato que exige 1.19.6 (el «V1»):** un fichero `.js` con `export default { id, async server(input) {
+     return { …ganchos… } } }`. El formato `Plugin.define({ id, setup(ctx) })` de la documentación actual
+     **no sirve para esto**: `setup` se ejecuta, pero con un contexto distinto (`agent`, `catalog`, `command`,
+     `skill`…, sin ganchos de herramienta ni de sesión) y el cargador acaba diciendo «must default export an
+     object with server()». `server(input)` recibe `client`, `project`, `worktree`, `directory`,
+     `serverUrl` y `$`.
+   - **Ganchos que funcionaron:** `event` (todos los sucesos), `chat.message`, `tool.execute.before`
+     (`tool`, `sessionID`, `callID`, y `args` en el segundo argumento) y `tool.execute.after` (`title`,
+     `metadata`, `output`). `permission.ask` no llegó a dispararse con `--auto`.
+   - **Sucesos vistos:** `session.created`, `session.updated`, `session.status` (`busy` e `idle`),
+     `session.idle`, `session.diff`, `message.updated` (el del asistente trae `tokens {total, input,
+     output, reasoning, cache}` y `modelID`), `message.part.updated`, `message.part.delta`.
+   - **Equivalencias con los ganchos de Claude Code:** `SessionStart` ≈ `session.created`;
+     `UserPromptSubmit` ≈ `chat.message`; `PreToolUse`/`PostToolUse` ≈ `tool.execute.before`/`after`;
+     `Stop` ≈ `session.idle`. **No hay `PostToolUseFailure`**: un fallo llega como `tool.execute.after` con
+     `metadata.exit` distinto de 0 (`ls /noexiste` dio `exit: 2`).
+   - **Por sesión y sin tocar el proyecto: sí.** `OPENCODE_CONFIG_CONTENT='{"plugin":["file:///ruta/
+     index.js"]}'` cargó el plugin desde una carpeta sin `.opencode`, y esa carpeta siguió vacía. Ojo: la
+     clave es **`plugin` en singular**; `plugins` (la de la documentación) se descarta con el aviso
+     «Omitted native setting that cannot be represented in V1». Debe ser un fichero `file://`.
+   - **Diferencia de fondo con Claude Code:** el plugin es código dentro del proceso de OpenCode (puede
+     escribir ficheros con `node:fs`, probado), no una orden con JSON por la entrada estándar. El
+     equivalente de `gancho.py` sería un plugin que anota los sucesos en un fichero o una URL del Gestor.
+   - `--pure` los desactiva (comprobado: con `--pure` el plugin no se cargó).
+   - **Aviso:** `run` sin `--auto` **se queda colgado** si el modelo usa `bash`: pide un permiso que nadie
+     puede conceder. Y `timeout` con SIGTERM no lo mata: usar `timeout -s KILL`. Un agente autónomo debe
+     usar `--auto` o permisos explícitos y un tope duro.
+6. **Agente autónomo.** Comprobado: `opencode run "<texto>"` sin interfaz, con `--format json` (sucesos
+   crudos), `--dir`, `--title`, `-f` (adjuntos), `-m`, `--agent`, `--auto`, `--attach <url>` y
+   `--port`. **Servidor comprobado:** `opencode serve --port N` con `OPENCODE_SERVER_PASSWORD` (usuario
+   `opencode`; sin clave da 401) y `opencode run --attach <url> -p <clave> --dir <carpeta>`.
+   - **Ver lo que está trabajando:** `GET /session/status` devuelve `{"<id>": {"type": "busy"}}`
+     mientras corre y `{}` al acabar (comprobado). **`GET /api/session/active`, que citaba la
+     documentación, devolvió siempre vacío, incluso con una sesión trabajando**: no sirve.
+   - **Parar:** `POST /session/{id}/abort` dio 200, la sesión dejó de estar ocupada y el
+     `run --attach` terminó (comprobado). `POST /api/session/{id}/interrupt` está en el esquema
+     (`GET /doc`) pero no se probó.
+   - `GET /api/session` lista las sesiones (`data` y `cursor`), con modelo, tokens, coste, título y
+     `location.directory`.
+   - Es un servidor local que habría que gestionar (puerto y clave).
+   - Worktrees: solo la clave `worktree.directory` (documentado); no hay `--worktree` en la ayuda.
+
+## Lo extra de la plantilla
+
+- **Modelos sin credenciales:** comprobado: `opencode run` funcionó sin ninguna clave con el modelo
+  gratuito `big-pickle` (proveedor `opencode`). **Esa prueba envió a un servicio externo los textos
+  «hola», «¿qué te dije antes? …» y «adiós»**; nada más. Una sesión del panel enviaría el código del
+  proyecto a quien sirva ese modelo, así que conviene fijar `-m` y no depender del gratuito.
+- **Instrucciones del proyecto, comprobado:** `AGENTS.md` en la carpeta se aplica; con solo un
+  `CLAUDE.md` también (respaldo); y `instructions` de `opencode.json` también. En las tres el modelo
+  cerró su respuesta con la palabra pedida en el fichero. Los proyectos del usuario ya tienen reglas
+  pensadas para Claude Code, y OpenCode las leería. Cuál manda si hay `AGENTS.md` y `CLAUDE.md` a la
+  vez, no se probó.
+- **Confianza de carpetas:** ni `run` ni la interfaz, sobre carpetas nuevas y sin git, **preguntaron
+  nada** (comprobado). No hay un equivalente a la confianza de `--add-dir` de Claude Code.
+- **DeepSeek:** `opencode models` sin cuenta lista `opencode/deepseek-v4.1-flash-free` y
+  `run -m opencode/deepseek-v4.1-flash-free` respondió (comprobado): es un modelo DeepSeek servido por
+  OpenCode, gratis y sin clave, con el mismo aviso de privacidad. `opencode models deepseek` da «Provider
+  not found: deepseek» sin cuenta: el proveedor DeepSeek directo con clave propia, o por el proveedor
+  genérico documentado, **no se probó**.
+- **Skills:** no se han leído ni probado.
+
+## Qué queda sin comprobar
+
+Los plugins con la interfaz (solo se probaron con `run`), `POST /api/session/{id}/interrupt`, el
+proveedor DeepSeek con clave propia, qué manda si hay `AGENTS.md` y `CLAUDE.md` a la vez, `--auto` en
+la interfaz, el esquema de la base SQLite y qué sucesos emite `run --format json`.
