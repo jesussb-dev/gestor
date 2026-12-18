@@ -1461,6 +1461,15 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
     polvo.material.uniforms.uEscala.value = calidad;
   }
 
+  // La cabina se pinta a la resolución que el equipo aguante (`calidad`); la órbita, que son
+  // cuatro formas en un hueco pequeño, siempre a la de la pantalla: borrosa no se lee.
+  function ponerResolucion() {
+    const escala = orbita ? escalaPixel : calidad;
+    renderer.setPixelRatio(escala);
+    if (compositor) compositor.setPixelRatio(escala);
+    ajustarPuntos();
+  }
+
   // En el modo sesión el lienzo se encoge al hueco de la órbita: no se pinta la ventana entera
   // detrás de la terminal. Devuelve falso si el hueco no está a la vista (no hay nada que pintar).
   function encuadrarOrbita(dt) {
@@ -1694,17 +1703,17 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
     const dt = Math.min(0.05, real);
     anterior = ahora;
 
-    // Si el equipo no llega a unos 30 cuadros por segundo, se pinta a menos resolución.
+    // Si el equipo no llega a unos 30 cuadros por segundo, se pinta a menos resolución. Solo
+    // cuenta la cabina: la órbita es barata y va siempre entera (ver `ponerResolucion`).
+    const enVivo = Boolean(orbita);
     cuadrosTotales += 1;
-    if (cuadrosTotales > 30 && real < 0.6) {
+    if (!enVivo && cuadrosTotales > 30 && real < 0.6) {
       cuadrosMedidos += 1;
       tiempoMedido += real;
       if (cuadrosMedidos >= 40) {
         if (tiempoMedido / cuadrosMedidos > 0.036 && calidad > 0.5) {
           calidad = Math.max(0.5, calidad * 0.75);
-          renderer.setPixelRatio(calidad);
-          if (compositor) compositor.setPixelRatio(calidad);
-          ajustarPuntos();
+          ponerResolucion();
         }
         cuadrosMedidos = 0;
         tiempoMedido = 0;
@@ -1715,9 +1724,11 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
 
     // En la órbita solo se ve la órbita, y con los colores tal cual: sin pasar a lineal, sin
     // tono de película y sin el brillo que desborda (todo eso es de la cabina).
-    const enVivo = Boolean(orbita);
     if (enVivo !== pintandoVivo) {
       pintandoVivo = enVivo;
+      cuadrosMedidos = 0;
+      tiempoMedido = 0;
+      ponerResolucion();
       renderer.outputColorSpace = enVivo ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace;
       renderer.toneMapping = enVivo ? THREE.NoToneMapping : tonoDeCabina;
       if (brilloPosterior) brilloPosterior.enabled = !enVivo;

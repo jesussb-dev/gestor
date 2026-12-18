@@ -1,4 +1,5 @@
-// Columna «En vivo» del modo sesión: lo que la sesión que se está viendo toca ahora mismo.
+// «En vivo», una de las dos caras de la columna del modo sesión (la otra son las tareas del
+// proyecto; las pestañas las pone sesion.js): lo que la sesión que se ve toca ahora mismo.
 // Arriba, el hueco de la órbita (lo pinta escena.js, fondo incluido: aro = contexto, lunas =
 // archivos, rombos = skills); debajo, las mismas cosas en lista. Sin WebGL, en vez del hueco va
 // el medidor plano de la maqueta B, con su título.
@@ -51,7 +52,7 @@ function detalleDeArchivo(archivo) {
   return `${ESTADOS[archivo.estado] || archivo.estado}${veces ? ` ×${archivo.veces}` : ''} · ${hace(archivo.ultimo)}`;
 }
 
-// con3d: hay escena, y el hueco de arriba es suyo. Devuelve el nodo de la columna, el hueco
+// con3d: hay escena, y el hueco de arriba es suyo. Devuelve el nodo de esta cara, el hueco
 // (`ancla`) con la capa de sus rótulos, y `pintar(vivo)` con lo último que se sabe de la sesión.
 export function crearColumnaVivo({ con3d }) {
   const luz = h('span', { clase: 'size-2 rounded-full bg-tinta-3' });
@@ -73,10 +74,10 @@ export function crearColumnaVivo({ con3d }) {
     h('p', { clase: 'relative mt-1.5 h-4 text-xs tabular-nums text-tinta-3' }, h('span', { clase: 'absolute left-0' }, '0'), marcaAviso, tope));
   const ancla = con3d
     ? h('div', {
-      clase: 'orbita-viva relative aspect-[360/226] max-h-[42dvh] w-full flex-none cursor-grab touch-pan-y rounded-t-2xl border-b border-niebla/12 select-none',
+      clase: 'orbita-viva relative aspect-[360/226] max-h-[42dvh] w-full flex-none cursor-grab touch-pan-y border-b border-niebla/12 select-none',
       role: 'img',
     }, capa)
-    : h('div', { clase: 'relative flex-none rounded-t-2xl border-b border-niebla/15 bg-panel/75' }, cinta, plano);
+    : h('div', { clase: 'relative flex-none border-b border-niebla/15 bg-panel/75' }, cinta, plano);
 
   // ----- Debajo: skills y archivos -----
   const leyenda = h('p', { clase: 'flex flex-none gap-4 text-xs text-tinta-3' },
@@ -89,16 +90,13 @@ export function crearColumnaVivo({ con3d }) {
   const cuentaDeArchivos = h('span', { clase: DETALLE });
   const archivos = h('ul', { clase: 'mt-1.5 grid gap-0.5' });
   const cuerpo = h('div', {
-    clase: 'flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto rounded-b-2xl bg-panel/75 px-4 pt-3 pb-4 backdrop-blur-xl backdrop-saturate-150',
+    clase: 'flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto bg-panel/75 px-4 pt-3 pb-4 backdrop-blur-xl backdrop-saturate-150',
   },
     con3d && leyenda,
     h('section', { 'aria-label': 'Skills' }, h('h3', { clase: ROTULO }, 'Skills', cuentaDeSkills), chips),
     h('section', { 'aria-label': 'Archivos' }, h('h3', { clase: ROTULO }, 'Archivos', cuentaDeArchivos), archivos));
 
-  const nodo = h('aside', {
-    clase: 'flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-niebla/15',
-    'aria-label': 'En vivo',
-  }, ancla, cuerpo);
+  const nodo = h('div', { clase: 'flex min-h-0 flex-1 flex-col', role: 'tabpanel', 'aria-label': 'En vivo' }, ancla, cuerpo);
 
   function pintarSkills(skills) {
     const usadas = skills ? skills.usadas : [];

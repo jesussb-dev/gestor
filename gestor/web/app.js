@@ -87,6 +87,11 @@ dialogo.addEventListener('click', (suceso) => { if (suceso.target === dialogo) d
 document.body.append(dialogo);
 const panelSesiones = h('section', { clase: `${PANEL} @container animate-entrar [animation-delay:0.15s]`, 'aria-label': 'Sesiones' });
 const lateral = h('section', { clase: `${PANEL} animate-entrar [animation-delay:0.28s] md:col-span-2 cabina:col-span-1`, 'aria-label': 'Notas del proyecto' });
+// Las tareas del proyecto dentro del modo sesión: la otra cara de la columna «En vivo».
+const tareasDeSesion = h('div', {
+  clase: 'min-h-0 flex-1 overflow-y-auto bg-panel/75 px-4 pt-4 pb-5 backdrop-blur-xl backdrop-saturate-150',
+  role: 'tabpanel', 'aria-label': 'Tareas del proyecto', hidden: true,
+});
 const cabina = h('div', {
   clase: 'grid min-h-0 grid-cols-1 gap-4 p-4 md:grid-cols-[minmax(17rem,21rem)_minmax(0,1fr)] cabina:grid-cols-[minmax(19rem,23rem)_minmax(0,1fr)_minmax(22rem,28rem)] cabina:grid-rows-[minmax(0,1fr)] cabina:px-5 cabina:pb-5',
 },
@@ -993,13 +998,15 @@ function pintarLateral(conservar = false) {
   const previo = lateral.querySelector('[data-desplaza]');
   const altura = conservar && previo ? previo.scrollTop : 0;
   const abiertas = d.tareas.filter((tarea) => !tarea.hecha).length;
-  const vista = { tareas: vistaTareas, bitacora: vistaBitacora, ficha: vistaFicha }[estado.pestana](d);
+  // Con una búsqueda se ven las tareas encontradas, esté la pestaña que esté.
+  const pestana = estado.busqueda ? 'tareas' : estado.pestana;
+  const vista = { tareas: vistaTareas, bitacora: vistaBitacora, ficha: vistaFicha }[pestana](d);
 
   lateral.replaceChildren(
     h('div', { clase: 'flex flex-none gap-1 border-b border-niebla/15 px-3 pt-2', role: 'tablist' },
       PESTANAS.map(([id, nombre, trazos]) => h('button', {
         clase: '-mb-px flex items-center gap-2 border-b-2 border-transparent px-3 pt-2 pb-2.5 font-semibold text-tinta-3 transition-colors hover:text-tinta aria-selected:border-oro aria-selected:text-tinta',
-        type: 'button', role: 'tab', 'aria-selected': estado.pestana === id ? 'true' : 'false',
+        type: 'button', role: 'tab', 'aria-selected': pestana === id ? 'true' : 'false',
         on: { click: () => cambiarPestana(id) },
       },
         icono(trazos, 15), nombre,
@@ -1008,10 +1015,57 @@ function pintarLateral(conservar = false) {
   lateral.querySelector('[data-desplaza]').scrollTop = altura;
 }
 
+// Pulsar una pestaña acaba la búsqueda, si la hay.
 function cambiarPestana(id) {
   estado.pestana = id;
   guardado('gestor-pestana', id);
+  limpiarBusqueda();
   pintarLateral();
+}
+
+// ---------- Tareas dentro del modo sesión ----------
+// La misma lista que en la cabina, con sus casillas y sus agentes. Con una búsqueda van debajo
+// las sesiones encontradas: en el modo sesión no hay otra lista donde enseñarlas.
+
+function sesionesEncontradas(d) {
+  const abiertas = sesionesAbiertas();
+  const encontradas = d.sesiones.filter((sesion) => coincide(`${sesion.titulo} ${sesion.rama}`));
+  return h('section', { clase: 'mt-6 border-t border-niebla/12 pt-4', 'aria-label': 'Sesiones encontradas' },
+    h('h3', { clase: 'mb-1.5 flex items-center gap-2 px-2 text-xs font-semibold text-tinta-3' }, 'Sesiones',
+      h('span', { clase: 'rounded-full bg-niebla/12 px-1.5 text-[0.7rem] tabular-nums' }, `${encontradas.length} de ${d.sesiones.length}`)),
+    encontradas.length
+      ? h('ul', { clase: 'grid gap-0.5' }, encontradas.map((sesion) => h('li', {
+        clase: 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-niebla/6',
+      },
+        h('span', { clase: 'min-w-0' },
+          h('span', { clase: 'block truncate text-[0.95rem] font-semibold' }, sesion.titulo || 'Sin título'),
+          h('span', { clase: 'mt-0.5 flex items-center gap-3 text-xs text-tinta-3' },
+            h('span', { clase: 'inline-flex shrink-0 items-center gap-1' }, icono(RELOJ, 12), cuando(sesion.fecha)),
+            sesion.contexto != null && h('span', { clase: esPesada(sesion) ? 'shrink-0 tabular-nums text-coral' : 'shrink-0 tabular-nums' }, enMiles(sesion.contexto)),
+            sesion.rama && h('span', { clase: 'inline-flex min-w-0 items-center gap-1' }, icono(RAMA, 12), h('span', { clase: 'truncate font-mono text-[0.75rem]' }, sesion.rama)))),
+        botonesDeReanudar(sesion, abiertas))))
+      : h('p', { clase: `${VACIO} px-2 text-sm` }, `Ninguna sesión contiene «${buscar.value.trim()}».`));
+}
+
+function pintarTareasDeSesion() {
+  const d = estado.detalle;
+  if (!d || !modoSesion) return;
+  const altura = tareasDeSesion.scrollTop;
+  modoSesion.anotarTareas(d.tiene_ficha ? d.tareas.filter((tarea) => !tarea.hecha).length : null);
+  const astro = h('span', { clase: 'size-1.5 rounded-full shadow-[0_0_8px_currentColor]' });
+  astro.style.backgroundColor = colorDeProyecto(d.nombre);
+  astro.style.color = colorDeProyecto(d.nombre);
+  const vista = d.tiene_ficha
+    ? vistaTareas(d)
+    : h('p', { clase: VACIO }, 'Esta carpeta no tiene ficha en la bóveda: sus tareas aparecerán aquí cuando la tenga.');
+  if (!Array.isArray(vista)) vista.classList.add('px-2'); // un aviso suelto, alineado con las filas
+  tareasDeSesion.replaceChildren(...[
+    h('p', { clase: 'mb-3 flex items-center gap-2 px-2 text-xs text-tinta-3' }, astro,
+      h('span', { clase: 'min-w-0 truncate' }, estado.busqueda ? `«${buscar.value.trim()}» en ${d.nombre}` : `Tareas de ${d.nombre}`)),
+    vista,
+    estado.busqueda && sesionesEncontradas(d),
+  ].flat().filter(Boolean));
+  tareasDeSesion.scrollTop = altura;
 }
 
 // ---------- Pantalla ----------
@@ -1040,6 +1094,7 @@ function pintarTodo() {
   pintarLeyenda();
   pintarSesiones();
   pintarLateral(true);
+  pintarTareasDeSesion();
   if (escena) {
     escena.mostrar({ proyecto: estado.detalle.nombre, sesiones: estado.detalle.sesiones, umbral: estado.aviso });
     escena.seleccionar(estado.sesion);
@@ -1055,6 +1110,7 @@ function alCambiarTerminales() {
   if (estado.detalle && cabina.isConnected) {
     pintarSesiones();
     pintarIdentidad();
+    if (estado.busqueda) pintarTareasDeSesion();
   }
 }
 
@@ -1077,6 +1133,7 @@ function aplicarModo() {
 }
 
 function cambiarModo(modo) {
+  limpiarBusqueda(); // lo que se buscaba era de lo que se estaba viendo
   estado.modo = modo;
   guardado('gestor-modo', modo);
   aplicarModo();
@@ -1161,9 +1218,11 @@ async function lanzar(boton, ruta, extra, hecho) {
 async function repintarTareas(tareas, lineaConFoco) {
   estado.detalle.tareas = tareas;
   pintarLateral(true);
+  pintarTareasDeSesion();
   pintarIdentidad();
   if (lineaConFoco != null) {
-    const casilla = lateral.querySelector(`input[data-linea="${lineaConFoco}"]`);
+    const donde = estado.modo === 'sesion' ? tareasDeSesion : lateral;
+    const casilla = donde.querySelector(`input[data-linea="${lineaConFoco}"]`);
     if (casilla) casilla.focus();
   }
   const datos = await api('/api/proyectos');
@@ -1196,12 +1255,22 @@ async function archivarHechas() {
 
 // ---------- Buscador y teclado ----------
 
+// Busca en las tareas y las sesiones del proyecto que se ve. En la cabina filtra la lista de
+// sesiones y enseña las tareas encontradas; en el modo sesión, la columna pasa a las tareas.
 buscar.addEventListener('input', () => {
   estado.busqueda = plano(buscar.value.trim());
-  if (!estado.detalle) return;
+  if (modoSesion) modoSesion.buscar(Boolean(estado.busqueda));
+  if (!estado.detalle || !cabina.isConnected) return;
   pintarSesiones();
-  if (estado.detalle.tiene_ficha && estado.pestana === 'tareas') pintarLateral();
+  if (estado.detalle.tiene_ficha) pintarLateral();
+  pintarTareasDeSesion();
 });
+
+function limpiarBusqueda() {
+  if (!buscar.value && !estado.busqueda) return;
+  buscar.value = '';
+  buscar.dispatchEvent(new Event('input'));
+}
 
 document.addEventListener('keydown', (suceso) => {
   const escribiendo = /^(INPUT|TEXTAREA|SELECT)$/.test(suceso.target.tagName);
@@ -1209,9 +1278,10 @@ document.addEventListener('keydown', (suceso) => {
     suceso.preventDefault();
     buscar.focus();
     buscar.select();
-  } else if (suceso.key === 'Escape' && suceso.target === buscar && buscar.value) {
-    buscar.value = '';
-    buscar.dispatchEvent(new Event('input'));
+  } else if (suceso.key === 'Escape' && suceso.target === buscar) {
+    // Escape quita la búsqueda y, en el modo sesión, devuelve el teclado a la terminal.
+    limpiarBusqueda();
+    if (estado.modo === 'sesion') modoSesion.enfocar();
   }
 });
 
@@ -1232,6 +1302,11 @@ else {
     alPerderLlave: () => fallo(new SinLlave()),
     alVolver: () => cambiarModo('cabina'),
     nueva: (boton) => abrirDentro(boton, '/api/sesion'),
+    tareas: { nodo: tareasDeSesion },
+    alVerTareas: () => cargar().catch(fallo),
+    alDejarDeBuscar: limpiarBusqueda,
+    // El proyecto elegido sigue a la sesión que se ve: sus tareas, su «+» y, al volver, su cabina.
+    alCambiarDeSesion: (datos) => { if (datos && datos.proyecto !== estado.elegido) elegir(datos.proyecto); },
   });
   accesoSesiones.addEventListener('click', () => cambiarModo('sesion'));
 

@@ -401,3 +401,33 @@ verdad: los ganchos no piden confirmación en una sesión interactiva, llega la 
 Sin comprobar: un turno de verdad con herramientas y skills dentro del panel, la fluidez con la
 gráfica de verdad y pantallas de alta densidad (con la densidad emulada a 2, Chrome sin ventana
 pinta el texto de la terminal al doble; puede ser cosa de la emulación).
+
+## Después de la fase 7: tareas en la columna y buscador
+
+Pedido por el usuario el 2026-11-14, al dar por buenas las fases 6 y 7.
+
+- **Dos caras.** La columna del modo sesión lleva dos pestañas: «En vivo» (la órbita y sus
+  listas) y «Tareas», las del proyecto de la sesión que se ve, con la misma lista que la
+  cabina (casillas, orden de arranque, «Lanzar agente», «Archivar»). La pestaña de «En vivo»
+  late en verde mientras la sesión trabaja; la de «Tareas» dice cuántas quedan abiertas. La
+  elegida se recuerda (`gestor-columna`). Con «Tareas» a la vista no se pinta la órbita.
+- **Las tareas siguen a la sesión.** Al pasar a la pestaña de una sesión de otro proyecto, ese
+  proyecto pasa a ser el elegido: sus tareas, el «+» y, al volver, su cabina. Las tareas se
+  releen al ponerlas a la vista y cuando la sesión acaba un turno con ellas delante (la sesión
+  puede haber tocado `Tareas.md`).
+- **Buscador.** Busca en las tareas y las sesiones del proyecto que se ve, sin acentos ni
+  mayúsculas. En la cabina filtra la lista de sesiones y los planetas, y el lateral enseña las
+  tareas encontradas aunque estuviera en «Bitácora» o «Ficha». En el modo sesión, la columna
+  pasa a «Tareas» (aparece aunque la terminal esté a todo lo ancho) con las tareas encontradas
+  y, debajo, las sesiones encontradas con «Reanudar» o «Volver». Escape la quita y devuelve el
+  teclado a la terminal; también se quita al pulsar una pestaña, al cambiar de modo y al abrir
+  una sesión. «/» solo enfoca el buscador fuera de la terminal: dentro, la barra es de Claude Code.
+- **Resolución de la órbita.** La escena baja su resolución si el equipo no llega (antes también
+  medía en el modo sesión, a pocos cuadros por segundo, y la órbita salía borrosa). Ahora solo
+  mide en la cabina y la órbita se pinta siempre a la resolución de la pantalla.
+
+Comprobado con Chrome sin ventana (`falso-4-tareas.mjs` y dos sesiones de proyectos
+distintos): las dos caras, marcar y desmarcar una tarea desde el modo sesión (llega a la
+bóveda), buscar una tarea y una sesión, Escape, la búsqueda con la terminal a todo lo ancho,
+reanudar una sesión encontrada, la cabina buscando con «Bitácora» elegida, y la órbita nítida
+tras medio minuto a 10 cuadros por segundo.

@@ -1,5 +1,6 @@
 // Modo sesión: las terminales que el panel tiene abiertas, cada una en su pestaña, y a su lado
-// la columna «En vivo» de la que se está viendo (vivo.js; la órbita la pinta escena.js).
+// una columna con dos caras: «En vivo» de la sesión que se ve (vivo.js; la órbita la pinta
+// escena.js) y las tareas de su proyecto (las pinta app.js). Con una búsqueda se ven las tareas.
 // Lee el flujo del servidor (una línea JSON por suceso) y pinta lo que llega. Hacia el servidor
 // solo van el identificador de la terminal y la acción; las teclas son la única excepción a
 // «el navegador no envía órdenes», y solo llegan a una terminal que el propio panel abrió.
@@ -19,6 +20,7 @@ const MAS = ['M12 5v14', 'M5 12h14'];
 const ASPA = ['M6 6l12 12', 'M18 6L6 18'];
 const ENSANCHAR = ['M14 4h6v6', 'M20 4l-7 7', 'M10 20H4v-6', 'M4 20l7-7'];
 const ESTRECHAR = ['M20 10h-6V4', 'M14 10l6-6', 'M4 14h6v6', 'M10 14l-6 6'];
+const HECHO = ['M9 11l3 3 8-8', 'M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9'];
 
 const PESTANA = 'inline-flex shrink-0 items-center rounded-full border border-transparent text-tinta-2 transition-colors hover:bg-niebla/8 hover:text-tinta data-[activa=true]:border-oro/55 data-[activa=true]:bg-oro/12 data-[activa=true]:text-tinta data-[viva=false]:opacity-60';
 const ELEGIR = 'inline-flex max-w-64 items-center gap-2 rounded-l-full py-1 pr-1 pl-3 font-semibold whitespace-nowrap';
@@ -31,6 +33,9 @@ const LUZ_APAGADA = 'size-2 shrink-0 rounded-full bg-tinta-3';
 const LUZ_CAIDA = 'size-2 shrink-0 rounded-full bg-coral shadow-[0_0_9px_rgba(255,107,74,0.95)]';
 const DE_CABECERA = 'grid size-7 shrink-0 place-items-center rounded-lg text-tinta-3 transition-colors hover:bg-niebla/12 hover:text-tinta';
 const CIERRE_DE_CABECERA = 'grid h-7 shrink-0 place-items-center rounded-lg bg-coral/20 px-2 text-xs font-bold text-coral transition-colors hover:bg-coral/30';
+const CARA = '-mb-px flex items-center gap-2 border-b-2 border-transparent px-3 pt-2 pb-2 text-sm font-semibold text-tinta-3 transition-colors hover:text-tinta aria-selected:border-oro aria-selected:text-tinta';
+const LUZ_DE_CARA = 'size-1.5 shrink-0 rounded-full bg-tinta-3';
+const LUZ_DE_CARA_VIVA = 'size-1.5 shrink-0 animate-pulse rounded-full bg-verde shadow-[0_0_9px_rgba(92,200,184,0.95)]';
 
 function bytesDe(base64) {
   const binario = atob(base64);
@@ -45,12 +50,20 @@ const esperar = (ms) => new Promise((resolver) => { setTimeout(resolver, ms); })
 // alCambiar(): tras cada alta, fin o baja · alQuedarVacio(): al quitarse la última
 // alPerderLlave(): el flujo responde 403 · alVolver(): «← Cabina» · nueva(boton): «+»
 // escena: la escena 3D (o null sin WebGL), que en este modo enseña la órbita de la sesión
+// tareas: { nodo }, la cara de las tareas, que pinta app.js · alVerTareas(): se va a ver (o la
+// sesión acaba un turno con ella a la vista): toca leerlas otra vez · alDejarDeBuscar(): se ha
+// pulsado una pestaña de la columna con una búsqueda puesta · alCambiarDeSesion(datos): la
+// sesión que se ve es otra, o de otro proyecto
 export function crearModoSesion({
   llave, api, avisar, fallo, guardado, clases, escena, alCambiar, alQuedarVacio, alPerderLlave, alVolver, nueva,
+  tareas, alVerTareas, alDejarDeBuscar, alCambiarDeSesion,
 }) {
   const terminales = new Map(); // id → entrada, en el orden en que se abrieron
   let activa = guardado('gestor-terminal') || null;
-  let ancha = guardado('gestor-ancha') === '1'; // la terminal a todo lo ancho, sin «En vivo»
+  let ancha = guardado('gestor-ancha') === '1'; // la terminal a todo lo ancho, sin la columna
+  let cara = guardado('gestor-columna') === 'tareas' ? 'tareas' : 'vivo'; // lo que enseña la columna
+  let buscando = false; // hay una búsqueda: la columna enseña las tareas aunque no toque o esté quitada
+  let avisada = null; // la sesión y el proyecto de los que ya se avisó a app.js
   let esperada = null; // la que se ha pedido mostrar y cuya alta aún no ha llegado
   let dentro = false; // el modo sesión está a la vista
   let conectado = false;
@@ -72,6 +85,17 @@ export function crearModoSesion({
     on: { click: () => { const actual = terminales.get(activa); if (actual) pedirCierre(actual); } },
   });
   const columna = crearColumnaVivo({ con3d: Boolean(escena) });
+  const luzDeVivo = h('span', { clase: LUZ_DE_CARA });
+  const cuentaDeTareas = h('span', { clase: 'rounded-full bg-niebla/15 px-1.5 text-xs tabular-nums text-tinta-2', hidden: true });
+  const caraVivo = h('button', { clase: CARA, type: 'button', role: 'tab', on: { click: () => elegirCara('vivo') } }, luzDeVivo, 'En vivo');
+  const caraTareas = h('button', { clase: CARA, type: 'button', role: 'tab', on: { click: () => elegirCara('tareas') } },
+    icono(HECHO, 14), 'Tareas', cuentaDeTareas);
+  const lateral = h('aside', {
+    clase: 'flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-niebla/15',
+    'aria-label': 'En vivo y tareas del proyecto',
+  },
+    h('div', { clase: 'flex flex-none gap-1 border-b border-niebla/15 bg-panel/75 px-2 backdrop-blur-xl backdrop-saturate-150', role: 'tablist' }, caraVivo, caraTareas),
+    columna.nodo, tareas.nodo);
   const hueco = h('div', { clase: 'relative min-h-0 flex-1 bg-abismo' });
   const vacio = h('p', { clase: 'absolute inset-0 grid place-items-center text-tinta-3' }, 'Abriendo la sesión…');
   const pie = h('p', { clase: 'flex-none border-t border-niebla/15 px-5 py-2 text-sm text-tinta-2', role: 'status', hidden: true });
@@ -88,11 +112,11 @@ export function crearModoSesion({
         h('kbd', { clase: 'rounded-md border border-niebla/30 px-1.5 font-mono' }, 'Ctrl+Mayús+C'), ' copia la selección'),
       h('span', { clase: 'ml-auto flex shrink-0 items-center gap-0.5 2xl:ml-2' }, botonAncho, botonCierre)),
     hueco, pie);
-  // La terminal y, a su lado (debajo en pantallas estrechas), lo que la sesión toca.
+  // La terminal y, a su lado (debajo en pantallas estrechas), la columna.
   const vista = h('div', {
     clase: 'grid min-h-0 min-w-0 grid-cols-1 gap-4 p-4 cabina:grid-rows-[minmax(0,1fr)] cabina:px-5 cabina:pb-5 cabina:data-[ancha=false]:grid-cols-[minmax(0,1fr)_clamp(21rem,27%,34rem)]',
     hidden: true,
-  }, panel, columna.nodo);
+  }, panel, lateral);
 
   function pintarCierre() {
     const actual = terminales.get(activa);
@@ -110,6 +134,7 @@ export function crearModoSesion({
     const actual = terminales.get(activa);
     const vivo = actual ? actual.vivo : null;
     columna.pintar(vivo);
+    luzDeVivo.className = vivo && vivo.trabajando && actual.datos.viva ? LUZ_DE_CARA_VIVA : LUZ_DE_CARA;
     detalle.textContent = [vivo && vivo.modelo, vivo && vivo.rama && `rama ${vivo.rama}`].filter(Boolean).join(' · ');
     if (!escena) return;
     if (!dentro) escena.orbitar(null);
@@ -124,12 +149,34 @@ export function crearModoSesion({
     }
   }
 
+  // Qué cara enseña la columna y si está a la vista. Con una búsqueda manda la búsqueda: se ven
+  // las tareas (y lo encontrado), aunque la columna esté quitada o en «En vivo».
+  function pintarColumna() {
+    const aLaVista = buscando ? 'tareas' : cara;
+    caraVivo.setAttribute('aria-selected', aLaVista === 'vivo' ? 'true' : 'false');
+    caraTareas.setAttribute('aria-selected', aLaVista === 'tareas' ? 'true' : 'false');
+    columna.nodo.hidden = aLaVista !== 'vivo';
+    tareas.nodo.hidden = aLaVista !== 'tareas';
+    lateral.hidden = ancha && !buscando;
+    vista.dataset.ancha = lateral.hidden ? 'true' : 'false';
+  }
+
+  const viendoTareas = () => dentro && !lateral.hidden && !tareas.nodo.hidden;
+
+  // Pulsar una pestaña de la columna acaba la búsqueda, si la hay.
+  function elegirCara(id) {
+    cara = id;
+    guardado('gestor-columna', id);
+    if (buscando) alDejarDeBuscar();
+    pintarColumna();
+    if (viendoTareas()) alVerTareas();
+  }
+
   function ensanchar(si) {
     ancha = si;
     guardado('gestor-ancha', si ? '1' : '0');
-    vista.dataset.ancha = si ? 'true' : 'false';
-    columna.nodo.hidden = si;
-    const rotulo = si ? 'Mostrar «En vivo»' : 'Terminal a todo lo ancho';
+    pintarColumna();
+    const rotulo = si ? 'Mostrar la columna' : 'Terminal a todo lo ancho';
     botonAncho.replaceChildren(icono(si ? ESTRECHAR : ENSANCHAR, 15));
     botonAncho.title = rotulo;
     botonAncho.setAttribute('aria-label', rotulo);
@@ -188,6 +235,12 @@ export function crearModoSesion({
       else entrada.terminal.ocultar();
     }
     vacio.hidden = Boolean(actual);
+    // La sesión que se ve es otra (o de otro proyecto): que app.js ponga al día lo suyo.
+    const clave = actual ? `${actual.id}/${actual.datos.proyecto}` : '';
+    if (dentro && clave !== avisada) {
+      avisada = clave;
+      alCambiarDeSesion(actual ? actual.datos : null);
+    }
     if (!actual) {
       luz.className = LUZ_APAGADA;
       titulo.textContent = 'Sesión';
@@ -363,6 +416,7 @@ export function crearModoSesion({
     } else if (suceso.t === 'vivo') {
       const entrada = terminales.get(suceso.id);
       if (!entrada) return;
+      const acabaElTurno = Boolean(entrada.vivo && entrada.vivo.trabajando) && !suceso.vivo.trabajando;
       entrada.vivo = suceso.vivo;
       // Tras un `/clear` la sesión de Claude Code es otra: la terminal pasa a ser la de esa.
       const sesion = suceso.vivo.sesion;
@@ -370,6 +424,8 @@ export function crearModoSesion({
       if (otra) entrada.datos = { ...entrada.datos, sesion };
       if (suceso.id === activa) pintarVivo();
       if (otra) alCambiar();
+      // Al acabar un turno la sesión puede haber tocado las tareas: si se están viendo, se releen.
+      if (acabaElTurno && suceso.id === activa && viendoTareas()) alVerTareas();
     } else if (suceso.t === 'fin') {
       const entrada = terminales.get(suceso.id);
       if (entrada) terminar(entrada, suceso.codigo);
@@ -443,10 +499,29 @@ export function crearModoSesion({
 
   function entrar() {
     dentro = true;
+    avisada = null;
     elegirSiFalta();
     pintar();
+    if (viendoTareas()) alVerTareas();
+    enfocar();
+  }
+
+  function enfocar() {
     const actual = terminales.get(activa);
-    if (actual) actual.terminal.enfocar();
+    if (dentro && actual) actual.terminal.enfocar();
+  }
+
+  // Con una búsqueda puesta, la columna enseña las tareas; al quitarla, vuelve a lo que enseñaba.
+  function buscar(si) {
+    if (buscando === si) return;
+    buscando = si;
+    pintarColumna();
+  }
+
+  // Cuántas tareas abiertas tiene el proyecto de la sesión que se ve (null: no tiene ficha).
+  function anotarTareas(abiertas) {
+    cuentaDeTareas.hidden = abiertas == null;
+    cuentaDeTareas.textContent = abiertas == null ? '' : abiertas;
   }
 
   function salir() {
@@ -467,5 +542,8 @@ export function crearModoSesion({
     mostrar,
     entrar,
     salir,
+    enfocar,
+    buscar,
+    anotarTareas,
   };
 }

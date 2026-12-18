@@ -54,7 +54,7 @@ await c.clic('button[title="Terminal a todo lo ancho"]');
 await c.dormir(1000);
 await c.captura(`${P}/f3-ancha.png`);
 paso(`ancha: columna oculta ${await c.evaluar(`document.querySelector(${JSON.stringify(VIVO)}).offsetParent === null`)}, lienzo ${await c.evaluar(`getComputedStyle(document.getElementById('cielo')).visibility`)}`);
-await c.clic('button[title="Mostrar «En vivo»"]');
+await c.clic('button[title="Mostrar la columna"]');
 await c.dormir(1000);
 
 // 5. Recargar: «En vivo» vuelve con la foto

@@ -17,6 +17,7 @@ python3 $H/lanzar.py falso 8791 $T/datos-falso > $T/gestor-falso.log 2>&1 &
 node $H/falso-1-abrir.mjs $T        # abrir, teclas, pegado largo, tamaño, recarga
 node $H/falso-2-pestanas.mjs $T     # cabina ↔ sesiones, reanudar, «Volver», pestañas, fin, cierre, Konsole
 node $H/falso-3-vivo.mjs $T         # «En vivo» y la órbita: vacía, trabajando, fin de turno, ancha, recarga, cabina
+node $H/falso-4-tareas.mjs $T       # «Tareas» en la columna, marcar desde el modo sesión, buscador en los dos modos
 
 # Con el `claude` de verdad (no envía ningún mensaje: solo /help y /exit)
 python3 $H/lanzar.py real 8790 $T/datos-real > $T/gestor-real.log 2>&1 &
@@ -27,8 +28,9 @@ Para parar: `kill -INT` al gestor (es su Ctrl+C: después no debe quedar ningún
 `claude --add-dir`) y `kill` a Chrome. El pid sale del puerto: `ss -ltnp | grep 8791`. Si el
 gestor se lanzó en segundo plano desde un intérprete no interactivo, ignora SIGINT: `kill` a secas.
 
-Los tres guiones del `claude` de mentira van en ese orden sobre un gestor recién arrancado: el
-segundo sigue donde lo deja el primero (con su sesión abierta) y acaba cerrándolas todas.
+Los guiones del `claude` de mentira van en ese orden sobre un gestor recién arrancado: el
+segundo sigue donde lo deja el primero (con su sesión abierta) y acaba cerrándolas todas; el
+tercero y el cuarto abren la suya si no la hay.
 
 Cosas que conviene saber:
 
