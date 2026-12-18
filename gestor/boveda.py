@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 TOPE_RESUMEN = 7000
+TOPE_LECCIONES = 9000
+LECCIONES_SIEMPRE = "proceso"
 TAREAS_EN_RESUMEN = 5
 
 _CASILLA = re.compile(r"^(\s*[-*] \[)([ xX])(\] )(.*)$")
@@ -199,10 +201,59 @@ def seguir_por(cuerpo):
     return ""
 
 
-def construir_resumen(nombre, carpeta, reglas, tope=TOPE_RESUMEN):
+def herramientas_de(ficha):
+    """Herramientas que declara la cabecera de una ficha: `herramientas: [java-maven, postgresql]`."""
+    cabecera, _ = leer_cabecera(ficha)
+    crudo = cabecera.get("herramientas", "").strip("[]")
+    return [h.strip().strip("\"'").lower() for h in crudo.split(",") if h.strip()]
+
+
+def _lecciones_de_un_fichero(texto):
+    """La regla de cada lección (lo que va antes del « — por qué »); el porqué se queda en el fichero."""
+    lineas = [linea for _, linea in _fuera_de_comentarios(texto.splitlines()) if linea.startswith("- ")]
+    return [linea.split(" — ")[0].rstrip() for linea in lineas]
+
+
+def lecciones_de(raiz, carpeta, tope=TOPE_LECCIONES):
+    """Lecciones de `Agente/Lecciones/` que tocan al proyecto: las de proceso y las de sus herramientas.
+
+    Las herramientas salen de `herramientas:` en la cabecera de la ficha; cada una es el nombre de un
+    fichero de la carpeta, sin la extensión y en minúsculas. Nunca pasa de `tope` caracteres: lo que
+    no cabe se deja dicho, con su fichero, para que se lea a mano.
+    """
+    carpeta_de_lecciones = Path(raiz) / "Agente" / "Lecciones"
+    if not carpeta_de_lecciones.is_dir():
+        return ""
+    ficheros = {ruta.stem.lower(): ruta for ruta in sorted(carpeta_de_lecciones.glob("*.md"))}
+    nombres = [LECCIONES_SIEMPRE, *herramientas_de(leer(Path(carpeta) / "Ficha.md"))]
+    partes, omitidas, usado = [], [], 0
+    for nombre in dict.fromkeys(nombres):
+        ruta = ficheros.get(nombre)
+        if ruta is None:
+            continue
+        lineas = _lecciones_de_un_fichero(leer(ruta))
+        if not lineas:
+            continue
+        bloque = f"### {ruta.stem}\n\n" + "\n".join(lineas) + "\n"
+        if usado + len(bloque) > tope:
+            omitidas.append(ruta)
+            continue
+        partes.append(bloque)
+        usado += len(bloque)
+    if not partes and not omitidas:
+        return ""
+    texto = "## Lecciones de otras sesiones\n\nPara el proceso y para las herramientas de este proyecto.\n\n"
+    texto += "\n".join(partes)
+    if omitidas:
+        texto += "\nNo caben aquí, léelas antes de tocar esa herramienta: " + ", ".join(f"`{r}`" for r in omitidas) + "\n"
+    return texto
+
+
+def construir_resumen(nombre, carpeta, reglas, tope=TOPE_RESUMEN, lecciones=""):
     """Texto con el que arranca una sesión: ficha, tareas abiertas, última entrada y reglas.
 
-    Nunca pasa de `tope` caracteres: si no cabe, lo que se recorta es la ficha.
+    Nunca pasa de `tope` caracteres: si no cabe, lo que se recorta es la ficha. Las `lecciones`
+    van aparte, detrás, con su propio tope (`lecciones_de`), y no restan sitio a la ficha.
     """
     carpeta = Path(carpeta)
     _, ficha = leer_cabecera(leer(carpeta / "Ficha.md"))
@@ -239,5 +290,5 @@ def construir_resumen(nombre, carpeta, reglas, tope=TOPE_RESUMEN):
         aviso = f"\n\n[Ficha recortada: entera, en `{carpeta / 'Ficha.md'}`]\n"
         ficha = ficha[: max(0, hueco - len(aviso))].rstrip() + aviso
 
-    resumen = "\n".join([entrada, ficha, *partes_fijas])
-    return resumen[:tope]
+    resumen = "\n".join([entrada, ficha, *partes_fijas])[:tope]
+    return resumen.rstrip("\n") + "\n\n" + lecciones if lecciones else resumen

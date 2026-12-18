@@ -155,6 +155,7 @@ class Panel:
                 proyecto.notas,
                 boveda.leer(self.configuracion.boveda / "Agente" / "Reglas.md"),
                 self.configuracion.tope_resumen,
+                boveda.lecciones_de(self.configuracion.boveda, proyecto.notas),
             )
             datos.update(
                 ficha=ficha,

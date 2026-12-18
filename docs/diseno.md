@@ -42,7 +42,7 @@ Proyectos/<Nombre>/
                              `#auto` marca las que puede tomar el agente autónomo
   Tareas-hechas.md           archivo de completadas
   Bitacora.md                una entrada por sesión, la más reciente arriba, ≤8 líneas
-Agente/Lecciones.md          lecciones generales entre proyectos, tope ~40 líneas
+Agente/Lecciones/*.md        lecciones generales por herramienta; el resumen carga las de `herramientas:` de la ficha (índice en Lecciones.md)
 Plantillas/Ficha.md
 ```
 

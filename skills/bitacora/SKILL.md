@@ -39,8 +39,11 @@ arranque futuro.
    fecha `actualizada:` de la cabecera. La ficha no pasa de 5.000 caracteres.
 
 6. **Lecciones.** Si de la sesión sale una lección válida para otros proyectos, propónsela al
-   usuario en una línea. Solo si acepta, añádela a `~/Boveda/Agente/Lecciones.md`. Las que solo
-   valen para este proyecto van a la memoria de Claude Code, no a la bóveda.
+   usuario en una línea, diciendo a qué fichero iría: el de `~/Boveda/Agente/Lecciones/` de la
+   herramienta a la que se refiere (`Java-Maven`, `PostgreSQL`, `Git-GitHub`…) o `Proceso` si no
+   depende de ninguna. Solo si acepta, añádela allí. Si la herramienta es nueva, crea su fichero
+   copiando el formato de otro, añádelo a `Agente/Lecciones.md` y al `herramientas:` de las fichas
+   que la usen. Las que solo valen para este proyecto van a la memoria de Claude Code, no a la bóveda.
 
 7. **Historial de la bóveda.** Confirma lo escrito en el repo de la bóveda, nunca en el del
    proyecto:

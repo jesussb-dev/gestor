@@ -87,7 +87,8 @@ def orden_de_terminal(configuracion, directorio, orden):
 def guardar_resumen(proyecto, configuracion):
     """Escribe el resumen de arranque del proyecto y devuelve su ruta."""
     reglas = boveda.leer(configuracion.boveda / "Agente" / "Reglas.md")
-    texto = boveda.construir_resumen(proyecto.nombre, proyecto.notas, reglas, configuracion.tope_resumen)
+    lecciones = boveda.lecciones_de(configuracion.boveda, proyecto.notas)
+    texto = boveda.construir_resumen(proyecto.nombre, proyecto.notas, reglas, configuracion.tope_resumen, lecciones)
     ruta = Path(configuracion.cache) / "resumen" / f"{proyecto.nombre}.md"
     ruta.parent.mkdir(parents=True, exist_ok=True)
     ruta.write_text(texto, encoding="utf-8")
