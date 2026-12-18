@@ -1,14 +1,17 @@
 """OpenCode como segunda herramienta: su orden, su configuración y su paso por el panel."""
 
 import json
+import shutil
+import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from gestor import config, servidor
+from gestor import config, servidor, vivo
 from gestor.herramientas import Capacidades
-from gestor.herramientas.opencode import OpenCode
+from gestor.herramientas.opencode import GANCHO, OpenCode
 from tests.test_config import CarpetaTemporal
 from tests.test_servidor import ID, ConServidor
 
@@ -21,7 +24,7 @@ class Adaptador(unittest.TestCase):
         self.assertEqual(
             OpenCode(MODELO).capacidades,
             Capacidades(
-                reanudar=False, nombrar=False, listar_sesiones=False, uso=False, en_vivo=False, agente=False,
+                reanudar=False, nombrar=False, listar_sesiones=False, uso=False, en_vivo=True, agente=False,
                 continuar_ultima=True,
             ),
         )
@@ -35,10 +38,83 @@ class Adaptador(unittest.TestCase):
         self.assertEqual(nombre, "OPENCODE_CONFIG_CONTENT")
         self.assertEqual(json.loads(contenido), {"instructions": ["/c/r ä.md"]})
 
+    def test_con_avisos_la_sesion_carga_el_plugin_de_en_vivo_y_sabe_donde_apuntar(self):
+        orden = OpenCode(MODELO).orden_de_sesion(PROYECTO, None, Path("/r.md"), "hoy", avisos=Path("/c/avisos.jsonl"))
+        self.assertEqual(orden[0], "env")
+        ajustes = json.loads(orden[1].split("=", 1)[1])
+        self.assertEqual(ajustes["plugin"], [GANCHO.as_uri()])
+        self.assertEqual(ajustes["instructions"], ["/r.md"])
+        self.assertEqual(orden[2], "GESTOR_AVISOS=/c/avisos.jsonl")
+        self.assertTrue(GANCHO.is_file())
+        sin = OpenCode(MODELO).orden_de_sesion(PROYECTO, None, Path("/r.md"), "hoy")
+        self.assertNotIn("plugin", json.loads(sin[1].split("=", 1)[1]))
+        self.assertFalse(any(parte.startswith("GESTOR_AVISOS") for parte in sin))
+
+    def test_preparar_deja_un_fichero_de_avisos_y_ningun_ajuste(self):
+        with tempfile.TemporaryDirectory() as carpeta:
+            ajustes, avisos = OpenCode(MODELO).preparar_ganchos(SimpleNamespace(cache=Path(carpeta)))
+            self.assertIsNone(ajustes)
+            self.assertTrue(avisos.is_file())
+            self.assertEqual(avisos.parent, Path(carpeta) / "vivo")
+
     def test_continuar_retoma_la_ultima_de_la_carpeta(self):
         orden = OpenCode(MODELO).orden_de_sesion(PROYECTO, None, Path("/r.md"), "hoy", continuar=True)
         self.assertEqual(orden[-1], "--continue")
         self.assertNotIn("--continue", OpenCode(MODELO).orden_de_sesion(PROYECTO, None, Path("/r.md"), "hoy"))
+
+
+PRUEBA_DEL_PLUGIN = """
+const { default: plugin } = await import(process.argv[1]);
+const ganchos = await plugin.server();
+const ruta = process.argv[2];
+await ganchos.event?.({ event: { type: 'session.created', properties: {} } });
+await ganchos['chat.message']?.({}, { parts: [] });
+await ganchos['tool.execute.before']?.({ tool: 'read', callID: 'c1' }, { args: { filePath: ruta } });
+await ganchos['tool.execute.after']?.({ tool: 'read', callID: 'c1', args: { filePath: ruta } }, {});
+await ganchos['tool.execute.before']?.({ tool: 'write', callID: 'c2' }, { args: { filePath: ruta + '.nuevo', content: 'SECRETO' } });
+await ganchos['tool.execute.before']?.({ tool: 'bash', callID: 'c3' }, { args: { command: 'ls' } });
+const asistente = (id, total, completo) => ({ event: { type: 'message.updated', properties: { info: { id, role: 'assistant', modelID: 'm', tokens: { total }, time: completo ? { completed: 1 } : {} } } } });
+await ganchos.event?.(asistente('m1', 500, false));
+await ganchos.event?.(asistente('m1', 500, true));
+await ganchos.event?.(asistente('m1', 500, true));
+await ganchos.event?.(asistente('m2', 0, true));
+await ganchos.event?.({ event: { type: 'session.idle', properties: {} } });
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "hace falta node")
+class ElPluginDeEnVivo(unittest.TestCase):
+    def ejecutar(self, entorno):
+        with tempfile.TemporaryDirectory() as carpeta:
+            avisos = Path(carpeta) / "avisos.jsonl"
+            resultado = subprocess.run(
+                ["node", "--input-type=module", "-e", PRUEBA_DEL_PLUGIN, GANCHO.as_uri(), str(Path(carpeta) / "a.txt")],
+                env={"PATH": "/usr/bin:/bin", **entorno(avisos)},
+                capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(resultado.returncode, 0, resultado.stderr)
+            return [json.loads(linea) for linea in avisos.read_text(encoding="utf-8").splitlines()] if avisos.exists() else None
+
+    def test_apunta_lo_que_vivo_py_entiende_y_nada_mas(self):
+        lineas = self.ejecutar(lambda avisos: {"GESTOR_AVISOS": str(avisos)})
+        self.assertEqual(
+            [(l["s"], l.get("h"), l.get("id")) for l in lineas],
+            [("inicio", None, None), ("peticion", None, None), ("antes", "Read", "c1"), ("despues", "Read", "c1"),
+             ("antes", "Write", "c2"), ("uso", None, None), ("fin", None, None)],
+        )
+        self.assertTrue(lineas[4]["nuevo"])
+        self.assertNotIn("nuevo", lineas[2])
+        self.assertEqual((lineas[5]["contexto"], lineas[5]["modelo"]), (500, "m"))
+        self.assertNotIn("SECRETO", json.dumps(lineas))
+        # y las líneas son las que Seguimiento sabe leer
+        seguimiento = vivo.Seguimiento("/")
+        for linea in lineas:
+            seguimiento.apuntar(linea)
+        self.assertEqual((seguimiento.contexto, seguimiento.trabajando), (500, False))
+        self.assertEqual({a["estado"] for a in seguimiento.archivos(0)}, {"leido"})
+
+    def test_sin_fichero_de_avisos_no_hace_nada(self):
+        self.assertIsNone(self.ejecutar(lambda avisos: {}))
 
 
 class Configuracion(CarpetaTemporal):
@@ -103,13 +179,13 @@ class ConOpenCode(ConServidor):
         ficha.write_text(ficha.read_text(encoding="utf-8").replace("herramienta: opencode", "herramienta: codex"), encoding="utf-8")
         self.assertEqual(self.pedir("GET", "/api/proyecto?nombre=Demo")[1]["herramienta"], "claude-code")
 
-    def test_la_sesion_nueva_con_opencode_se_abre_dentro_sin_ganchos(self):
+    def test_la_sesion_nueva_con_opencode_se_abre_dentro_con_su_plugin_de_en_vivo(self):
         estado, datos = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "herramienta": "opencode"})
         self.assertEqual(estado, 200)
         (pedida,) = self.abiertas.pedidas
         orden = pedida["orden"]
         self.assertEqual(orden[0], "env")
-        self.assertEqual(orden[2:4], ["opencode", "-m"])
+        self.assertEqual(orden[3:5], ["opencode", "-m"])
         instrucciones = json.loads(orden[1].split("=", 1)[1])["instructions"]
         self.assertIn("Una cosa de prueba.", Path(instrucciones[0]).read_text(encoding="utf-8"))
         self.assertEqual(pedida["directorio"], self.repo)
@@ -117,7 +193,11 @@ class ConOpenCode(ConServidor):
         self.assertIsNone(pedida["sesion"])
         self.assertNotIn("--settings", orden)
         self.assertEqual(self.lanzamientos, [])
-        self.assertEqual(self.panel.vigia._seguidas, {})
+        ajustes = json.loads(orden[1].split("=", 1)[1])
+        avisos = Path(orden[2].split("=", 1)[1])
+        self.assertEqual(ajustes["plugin"], [GANCHO.as_uri()])
+        self.assertTrue(avisos.is_file())
+        self.assertEqual(len(self.panel.vigia._seguidas), 1)
 
     def test_continuar_y_abrir_fuera(self):
         estado, _ = self.pedir(
@@ -128,10 +208,40 @@ class ConOpenCode(ConServidor):
         self.assertEqual((directorio, orden[-1]), (self.repo, "--continue"))
         self.assertEqual(self.abiertas.pedidas, [])
 
+    def test_lo_que_apunta_el_plugin_llega_por_el_flujo_con_el_contexto(self):
+        _, datos = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "herramienta": "opencode"})
+        terminal = datos["terminal"]
+        avisos = Path(self.abiertas.pedidas[-1]["orden"][2].split("=", 1)[1])
+        respuesta = self.flujo()
+        ahora = time.time()
+        lineas = [
+            {"s": "peticion", "t": ahora},
+            {"s": "antes", "t": ahora, "h": "Read", "id": "c1", "ruta": str(self.repo / "LEEME.md")},
+            {"s": "despues", "t": ahora, "h": "Read", "id": "c1", "ruta": str(self.repo / "LEEME.md")},
+            {"s": "antes", "t": ahora, "h": "Write", "id": "c2", "ruta": str(self.repo / "nuevo.txt"), "nuevo": True},
+            {"s": "despues", "t": ahora, "h": "Write", "id": "c2", "ruta": str(self.repo / "nuevo.txt")},
+            {"s": "uso", "t": ahora, "contexto": 8298, "modelo": "deepseek-v4.1-flash-free"},
+        ]
+        with open(avisos, "a", encoding="utf-8") as fichero:
+            fichero.write("".join(json.dumps(linea) + "\n" for linea in lineas))
+        self.panel.vigia.paso()
+        sucesos = self.hasta(respuesta, lambda s: s["t"] == "vivo" and s["id"] == terminal["id"] and s["vivo"]["contexto"])
+        vivo = sucesos[-1]["vivo"]
+        self.assertEqual((vivo["contexto"], vivo["modelo"], vivo["trabajando"]), (8298, "deepseek-v4.1-flash-free", True))
+        self.assertEqual(vivo["archivos"]["leidos"], 1)
+        self.assertEqual(vivo["archivos"]["editados"], 1)
+        self.assertEqual({a["ruta"]: a["estado"] for a in vivo["archivos"]["lista"]}, {"LEEME.md": "leido", "nuevo.txt": "creado"})
+
+    def test_en_konsole_no_hay_plugin_ni_avisos(self):
+        self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "herramienta": "opencode", "fuera": True})
+        orden = self.lanzamientos[0][1]
+        self.assertNotIn("plugin", json.loads(orden[1].split("=", 1)[1]))
+        self.assertFalse(any(parte.startswith("GESTOR_AVISOS") for parte in orden))
+
     def test_sin_herramienta_se_usa_la_del_proyecto(self):
         self.configuracion.herramienta = "opencode"
         self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "fuera": True})
-        self.assertEqual(self.lanzamientos[0][1][2], "opencode")
+        self.assertIn("opencode", self.lanzamientos[0][1])
 
     def test_lo_que_opencode_no_hace_se_rechaza_con_su_motivo(self):
         for cuerpo, estado_esperado, motivo in (

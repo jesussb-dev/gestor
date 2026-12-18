@@ -144,7 +144,7 @@ export function crearModoSesion({
         contexto: vivo ? vivo.contexto : null,
         aviso: vivo ? vivo.aviso : 150000,
         archivos: vivo ? vivo.archivos.lista : [],
-        skills: vivo ? vivo.skills.usadas : [],
+        skills: vivo && vivo.skills ? vivo.skills.usadas : [],
       });
     }
   }

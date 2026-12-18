@@ -11,6 +11,8 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
+# El proyecto de la ficha desechable es este repo, salvo que se pida otra carpeta (para que un agente que edita no toque el repo).
+PROYECTO = Path(os.environ.get("RUTA_DEL_PROYECTO", REPO))
 sys.path.insert(0, str(REPO))
 
 from gestor import config, servidor, sesiones  # noqa: E402
@@ -24,7 +26,7 @@ notas.mkdir(parents=True, exist_ok=True)
 (boveda / "Agente").mkdir(exist_ok=True)
 (boveda / "Agente" / "Reglas.md").write_text("Bóveda desechable de una prueba.\n", encoding="utf-8")
 (notas / "Ficha.md").write_text(
-    f"---\nproyecto: Gestor\nresumen: Prueba de la fase 5\nruta: {REPO}\nestado: activo\n---\n\n# Gestor\n\nBóveda desechable.\n",
+    f"---\nproyecto: Gestor\nresumen: Prueba de la fase 5\nruta: {PROYECTO}\nestado: activo\n---\n\n# Gestor\n\nBóveda desechable.\n",
     encoding="utf-8",
 )
 (notas / "Tareas.md").write_text("# Tareas — Gestor\n\n## Desarrollo\n\n- [ ] Una tarea de prueba\n", encoding="utf-8")
@@ -38,6 +40,10 @@ configuracion = config.Configuracion(
 # OPENCODE_MODELO=proveedor/modelo; un modelo que no existe hace que OpenCode use otro en silencio).
 if os.environ.get("OPENCODE"):
     configuracion.herramientas = {"opencode": {"modelo": os.environ.get("OPENCODE_MODELO", "opencode/de-mentira"), "ejecutable": os.environ["OPENCODE"]}}
+if os.environ.get("BOVEDA_REAL"):  # solo lectura: la bóveda de siempre ya está confiada para `--add-dir`, la desechable no
+    configuracion.boveda = Path.home() / "Boveda"
+if os.environ.get("SESIONES_REALES"):  # para ver «En vivo» con el `claude` de verdad: su contexto sale de ahí
+    configuracion.sesiones = Path.home() / ".claude" / "projects"
 config.cargar = lambda: configuracion
 
 if modo == "falso":

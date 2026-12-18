@@ -114,7 +114,7 @@ export function crearColumnaVivo({ con3d }) {
         h('em', { clase: 'text-xs text-tinta-3 not-italic' }, skill.ahora ? 'ahora' : `hace ${hace(skill.ultimo)}`))),
       ...otras.map((nombre) => h('span', { clase: CHIP_SIN_USAR, title: nombre }, h('span', { clase: 'truncate' }, nombre))),
       resto > 0 && h('span', { clase: CHIP_SIN_USAR, title: `${resto} skills más, cargadas y sin usar` }, `+${resto}`),
-      !usadas.length && !cargadas && h('p', { clase: 'text-sm text-tinta-3' }, 'Las skills aparecen con el primer turno de la sesión.'),
+      !usadas.length && !cargadas && h('p', { clase: 'text-sm text-tinta-3' }, skills === null ? 'Esta herramienta no avisa de sus skills.' : 'Las skills aparecen con el primer turno de la sesión.'),
     ].filter(Boolean));
   }
 

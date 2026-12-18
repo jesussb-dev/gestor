@@ -61,6 +61,15 @@ def preparar(cache, python=sys.executable):
     return fichero, avisos
 
 
+def preparar_avisos(cache):
+    """El fichero de avisos de una sesión que se lanza sin ajustes de Claude Code (OpenCode)."""
+    carpeta = Path(cache) / "vivo"
+    carpeta.mkdir(parents=True, exist_ok=True)
+    avisos = carpeta / f"{secrets.token_hex(8)}.jsonl"
+    avisos.touch()
+    return avisos
+
+
 def nombre_de_modelo(identificador):
     """`claude-opus-5-5` → «Opus 5.5». Sin fecha ni la marca de ventana larga."""
     if not isinstance(identificador, str):
@@ -96,6 +105,17 @@ class Seguimiento:
         self._skills = {}  # nombre → veces, ultimo
         self._ordenes = {}  # órdenes con «/» de la persona: cuentan si son una skill cargada
         self._skill_del_turno = None
+        # Lo que traen los avisos de una herramienta sin transcripción que leer (OpenCode).
+        self.contexto = None
+        self.modelo = ""
+        self._al_empezar = None
+
+    @property
+    def aumento(self):
+        """Lo que ha crecido el contexto en el último turno; None si no se sabe o ha bajado."""
+        if self.contexto is None or self._al_empezar is None or self.contexto < self._al_empezar:
+            return None
+        return self.contexto - self._al_empezar
 
     def apuntar(self, apunte):
         suceso = apunte.get("s")
@@ -109,8 +129,14 @@ class Seguimiento:
                 self._ordenes.clear()
                 self._skill_del_turno = None
             self.trabajando = False
+        elif suceso == "uso":
+            if isinstance(apunte.get("contexto"), int) and apunte["contexto"] > 0:
+                self.contexto = apunte["contexto"]
+            if isinstance(apunte.get("modelo"), str):
+                self.modelo = apunte["modelo"]
         elif suceso == "peticion":
             self.trabajando = True
+            self._al_empezar = self.contexto
             if isinstance(apunte.get("orden"), str) and apunte["orden"]:
                 self._usar(self._ordenes, apunte["orden"], momento)
         elif suceso == "fin":
@@ -322,7 +348,7 @@ class _Seguida:
         self.avisos = Path(avisos)
         self.ajustes = Path(ajustes) if ajustes else None
         self.raiz = Path(raiz)
-        self.transcripciones = Path(transcripciones)
+        self.transcripciones = Path(transcripciones) if transcripciones is not None else None
         self.sesion = sesion  # la que se abrió; los avisos pueden traer otra (tras `/clear`)
         self.aviso = aviso
         self.seguimiento = Seguimiento(raiz)
@@ -348,27 +374,29 @@ class _Seguida:
                 self.seguimiento.apuntar(apunte)
 
         sesion = self.seguimiento.sesion or self.sesion
-        if sesion and (self.transcripcion is None or self.transcripcion.ruta.stem != sesion):
+        if self.transcripciones is not None and sesion and (self.transcripcion is None or self.transcripcion.ruta.stem != sesion):
             self.transcripcion = Transcripcion(self.transcripciones / f"{sesion}.jsonl")
         if self.transcripcion:
             self.transcripcion.leer()
 
     def resumen(self, ahora):
         seguimiento = self.seguimiento
-        transcripcion = self.transcripcion or Transcripcion(self.transcripciones / "ninguna.jsonl")
+        transcripcion = self.transcripcion or Transcripcion(Path("/nada") / "ninguna.jsonl")
         archivos = seguimiento.archivos(ahora)
         usadas = seguimiento.skills(transcripcion.cargadas)
         nombres = {skill["nombre"] for skill in usadas}
         sin_usar = [nombre for nombre in transcripcion.cargadas if nombre not in nombres]
         return {
             "sesion": seguimiento.sesion or self.sesion,
-            "contexto": transcripcion.contexto,
-            "aumento": transcripcion.aumento,
+            # Sin transcripción (OpenCode), el contexto y el modelo vienen de los propios avisos.
+            "contexto": transcripcion.contexto if transcripcion.contexto is not None else seguimiento.contexto,
+            "aumento": transcripcion.aumento if transcripcion.contexto is not None else seguimiento.aumento,
             "aviso": self.aviso,
-            "modelo": transcripcion.modelo,
+            "modelo": transcripcion.modelo or seguimiento.modelo,
             "rama": rama_de(self.raiz) or transcripcion.rama,
             "trabajando": seguimiento.trabajando,
-            "skills": {
+            # None: la herramienta no avisa de sus skills (OpenCode), no que no haya ninguna.
+            "skills": None if self.transcripciones is None else {
                 "cargadas": len(transcripcion.cargadas),
                 "usadas": usadas,
                 "otras": sin_usar[:SKILLS_SIN_USAR],

@@ -25,6 +25,12 @@ python3 $H/lanzar.py real 8790 $T/datos-real > $T/gestor-real.log 2>&1 &
 node $H/real.mjs $T                 # bienvenida, /help, tamaño, recarga, dos sesiones, /exit
 ```
 
+Variables de `lanzar.py` para otras pruebas: `OPENCODE=<ejecutable>` (y `OPENCODE_MODELO=proveedor/modelo`)
+añade OpenCode al panel; `RUTA_DEL_PROYECTO=<carpeta>` pone la ficha desechable sobre otra carpeta (para que
+un agente que edita no toque este repo); `SESIONES_REALES=1` lee el contexto de `~/.claude/projects` y
+`BOVEDA_REAL=1` usa `~/Boveda` (solo lectura) para que el `claude` real no pregunte por confiar en una carpeta
+nueva de `--add-dir`: ambas, para ver «En vivo» con el `claude` de verdad.
+
 Para parar: `kill -INT` al gestor (es su Ctrl+C: después no debe quedar ningún
 `claude --add-dir`) y `kill` a Chrome. El pid sale del puerto: `ss -ltnp | grep 8791`. Si el
 gestor se lanzó en segundo plano desde un intérprete no interactivo, ignora SIGINT: `kill` a secas.

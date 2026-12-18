@@ -275,18 +275,30 @@ class Panel:
             raise Fallo(409, f"{otra.nombre} no sabe continuar la última sesión.")
         hoy = self.hoy()
         resumen = lanzador.guardar_resumen(proyecto, self.configuracion)
-        orden = otra.orden_de_sesion(proyecto, self.configuracion, resumen, hoy, continuar=continuar)
         if fuera:
-            return self._abrir(proyecto, orden)
+            return self._abrir(proyecto, otra.orden_de_sesion(proyecto, self.configuracion, resumen, hoy, continuar=continuar))
         if not proyecto.existe:
             raise Fallo(409, f"La carpeta {proyecto.ruta} no existe. Corrige «ruta» en la ficha.")
-        titulo = f"{proyecto.nombre} · {hoy} · {otra.nombre}"
+        avisos = None
         try:
+            if otra.capacidades.en_vivo:
+                _, avisos = otra.preparar_ganchos(self.configuracion)
+            orden = otra.orden_de_sesion(
+                proyecto, self.configuracion, resumen, hoy, continuar=continuar, avisos=avisos
+            )
             terminal = self.abiertas.abrir(
-                proyecto.nombre, titulo, proyecto.ruta, orden, entorno=self.herramienta.entorno_de_sesion()
+                proyecto.nombre,
+                f"{proyecto.nombre} · {hoy} · {otra.nombre}",
+                proyecto.ruta,
+                orden,
+                entorno=self.herramienta.entorno_de_sesion(),
             )
         except OSError as error:
+            if avisos:
+                avisos.unlink(missing_ok=True)
             raise Fallo(500, f"No se pudo abrir la terminal: {error}") from error
+        if avisos:
+            self.vigia.seguir(terminal["id"], avisos, proyecto.ruta, None, aviso=self.configuracion.aviso_contexto)
         return {"terminal": terminal}
 
     def abrir_sesion(self, nombre, reanudar=None, fuera=False, herramienta=None, continuar=False):

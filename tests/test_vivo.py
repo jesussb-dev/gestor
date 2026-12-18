@@ -389,6 +389,37 @@ class LaTranscripcion(unittest.TestCase):
         self.assertEqual(self.transcripcion.contexto, 60_000)
 
 
+class SinTranscripcion(unittest.TestCase):
+    """OpenCode no deja transcripción de Claude: el contexto y el modelo llegan en los propios avisos."""
+
+    def test_el_uso_trae_contexto_y_modelo_y_el_aumento_cuenta_desde_la_peticion(self):
+        seguimiento = vivo.Seguimiento("/p")
+        seguimiento.apuntar({"s": "peticion", "t": 1})
+        self.assertIsNone(seguimiento.aumento)
+        seguimiento.apuntar({"s": "uso", "t": 2, "contexto": 8000, "modelo": "m"})
+        seguimiento.apuntar({"s": "fin", "t": 3})
+        seguimiento.apuntar({"s": "peticion", "t": 4})
+        seguimiento.apuntar({"s": "uso", "t": 5, "contexto": 9500, "modelo": "m"})
+        self.assertEqual((seguimiento.contexto, seguimiento.modelo, seguimiento.aumento), (9500, "m", 1500))
+
+    def test_un_uso_sin_numero_no_borra_lo_sabido(self):
+        seguimiento = vivo.Seguimiento("/p")
+        seguimiento.apuntar({"s": "uso", "contexto": 800, "modelo": "m"})
+        seguimiento.apuntar({"s": "uso", "contexto": 0})
+        seguimiento.apuntar({"s": "uso", "contexto": "mucho", "modelo": 3})
+        self.assertEqual((seguimiento.contexto, seguimiento.modelo), (800, "m"))
+
+    def test_el_vigia_sin_transcripciones_publica_lo_que_cuentan_los_avisos(self):
+        with tempfile.TemporaryDirectory() as carpeta:
+            avisos = vivo.preparar_avisos(Path(carpeta))
+            escribir(avisos, [{"s": "uso", "t": 1, "contexto": 700, "modelo": "m"}], "a")
+            publicados = []
+            vigia = vivo.Vigia(lambda i, r: publicados.append(r) or True, reloj=lambda: 10.0, pausa=0)
+            vigia.seguir("T", avisos, carpeta, None, aviso=150_000)
+        self.assertEqual((publicados[-1]["contexto"], publicados[-1]["modelo"], publicados[-1]["sesion"]), (700, "m", None))
+        self.assertIsNone(publicados[-1]["skills"])  # no es «ninguna»: esa herramienta no las cuenta
+
+
 class ElVigia(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
