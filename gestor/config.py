@@ -8,7 +8,7 @@ from gestor import servicios
 from gestor.boveda import TOPE_RESUMEN, leer, leer_cabecera
 
 RUTA = Path.home() / ".config" / "gestor" / "config.json"
-_RUTAS = ("boveda", "proyectos", "sesiones", "cache")
+_RUTAS = ("boveda", "proyectos", "sesiones", "cache", "datos")
 
 
 class ConfiguracionInvalida(Exception):
@@ -21,6 +21,7 @@ class Configuracion:
     proyectos: Path = Path.home() / "Projects"
     sesiones: Path = Path.home() / ".claude" / "projects"
     cache: Path = Path.home() / ".cache" / "gestor"
+    datos: Path = Path.home() / ".local" / "share" / "gestor"  # lo que se guarda para siempre (libro de coste)
     # Orden que abre la terminal; detrás se añade la orden de `claude`. `{dir}` es el proyecto.
     terminal: list = field(default_factory=lambda: ["konsole", "--separate", "--workdir", "{dir}", "-e"])
     aviso_contexto: int = 150_000
