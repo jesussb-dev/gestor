@@ -349,3 +349,21 @@ No se modifica nada dentro del repo del proyecto.
     puede recortar está fuera del panel: las reglas del proyecto (cargarlas solo en las rutas a
     las que aplican) y los plugins que no se usan al programar (Adobe, brand-voice,
     HyperFrames…), que se pueden desactivar por proyecto. Las dos cosas las decide el usuario.
+
+## Cuota restante y libro de coste (2026-12-19)
+
+Diseño y plan: `docs/superpowers/specs/2026-12-19-cuota-y-libro-de-coste-design.md` y
+`docs/superpowers/plans/2026-12-19-cuota-y-libro-de-coste.md`.
+
+- **Libro de coste** (`gestor/libro.py`): `~/.local/share/gestor/libro.jsonl`, solo se añade; de cada
+  sesión vale el máximo anotado. Se alimenta al listar sesiones de Claude Code, al arrancar
+  (`Panel.volcar_todo`) y, para Codex, al pedir `/api/coste` (solo tokens: sin precio). Lo ya borrado
+  antes de existir el libro no se recupera. Claude Code borra sus `.jsonl` a los 30 días
+  (`cleanupPeriodDays`): el libro guarda el coste aunque eso pase.
+- **Cuota** (`gestor/cuota.py`, `/api/cuota`): ventana de 5 h y semanal. Claude Code: línea de estado propia
+  en los ajustes de cada sesión del panel (`gestor/linea_de_estado.py`, `vivo.ajustes`), que guarda
+  `rate_limits` en `~/.cache/gestor/cuota/claude-code.json` (solo Pro/Max y tras la primera respuesta;
+  ventana con `resets_at` pasado = «sin datos»). Codex: de sus `rollout-*.jsonl`
+  (`gestor/herramientas/codex_cuota.py`). OpenCode: solo gasto de 5 h aproximado.
+- Sin comprobar con las herramientas reales: la línea de estado en una sesión interactiva, el formato de
+  los registros de Codex y el `export` de OpenCode (ver sus documentos en `docs/herramientas/`).

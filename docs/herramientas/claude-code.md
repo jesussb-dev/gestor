@@ -44,3 +44,11 @@ comprueba?, ¿qué versión?. Y además: dónde guarda las sesiones y en qué fo
 las instrucciones del proyecto (flag, `AGENTS.md`, fichero de reglas); si tiene modo en segundo
 plano o sin interfaz; si aísla en worktree; y qué pasa con la confianza de carpetas. Lo que no se
 pueda comprobar con una ejecución real se marca «sin comprobar» y no se asume.
+
+## Cuota restante (2026-12-19)
+
+La línea de estado recibe `rate_limits.five_hour` y `seven_day` (`used_percentage`, `resets_at`), solo en
+suscripciones Pro/Max y tras la primera respuesta (doc: code.claude.com/docs/en/statusline; hay un issue
+abierto, anthropics/claude-code#45133, que dice que a veces falta). El Gestor la pasa por `--settings` en
+las sesiones que abre (`vivo.ajustes`, `gestor/linea_de_estado.py`) y no toca los ajustes del usuario.
+**Sin comprobar en una sesión interactiva real.**
