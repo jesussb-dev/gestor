@@ -135,6 +135,17 @@ class LaBase(unittest.TestCase):
         with self.assertRaisesRegex(FalloDeHerramienta, "No se pudieron leer las sesiones de OpenCode"):
             opencode_base.sesiones_de(self.datos, self.carpeta)
 
+    def test_una_columna_de_otro_tipo_avisa_y_no_tumba(self):
+        crear_base(self.datos, [{"id": "ses_textual000000", "directory": str(self.carpeta), "time_updated": "2026-12-19T00:00:00Z"}])
+        with self.assertRaisesRegex(FalloDeHerramienta, "No se pudieron leer las sesiones de OpenCode"):
+            opencode_base.sesiones_de(self.datos, self.carpeta)
+
+    def test_una_carpeta_de_datos_relativa(self):
+        crear_base(self.datos, [{"id": "ses_relativa000000", "directory": str(self.carpeta)}])
+        with contextlib.chdir(self.raiz):
+            self.assertEqual([s.id for s in opencode_base.sesiones_de(Path("opencode"), self.carpeta)], ["ses_relativa000000"])
+            self.assertEqual(opencode_base.gasto_desde(Path("opencode"), 0), 0.0)
+
     def test_los_identificadores_de_opencode(self):
         self.assertTrue(sesiones.es_id_de_opencode("ses_d73bbef65ffeq3bCG7sgHzEyMd"))
         for malo in ("-s", "ses_", "ses_a b", ID, None, "ses_d73bbef65ffeq3bCG7sgHzEyMd\n"):
@@ -310,7 +321,8 @@ class ConOpenCode(ConServidor):
         self.datos_opencode = self.configuracion.datos.parent / "opencode"
         crear_base(
             self.datos_opencode,
-            [{"id": SES, "directory": str(self.repo), "title": "Con OpenCode", "cost": 0.42, "time_updated": 1_796_000_000_000}],
+            [{"id": SES, "directory": str(self.repo), "title": "Con OpenCode", "cost": 0.42, "time_updated": 1_796_000_000_000},
+             {"id": "ses_deotracarpeta0000", "directory": str(self.repo.parent / "SinFicha"), "title": "De otra carpeta"}],
             [(SES, respuesta(8298), 1_796_000_000_000)],
         )
         self.panel.otras = {"opencode": OpenCode(MODELO, datos=self.datos_opencode)}
@@ -398,6 +410,26 @@ class ConOpenCode(ConServidor):
         self.assertEqual(ajustes["plugin"], [GANCHO.as_uri()])
         self.assertTrue(avisos.is_file())
         self.assertEqual(len(self.panel.vigia._seguidas), 1)
+
+    def test_continuar_dentro_abre_la_ultima_por_su_id_y_vuelve_a_ella(self):
+        _, datos = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "herramienta": "opencode", "continuar": True})
+        (pedida,) = self.abiertas.pedidas
+        self.assertEqual((pedida["orden"][-2:], pedida["sesion"], pedida["titulo"]), (["-s", SES], SES, "Con OpenCode"))
+        self.assertNotIn("--continue", pedida["orden"])
+        _, otra_vez = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "reanudar": SES})
+        self.assertEqual(otra_vez["terminal"]["id"], datos["terminal"]["id"])
+        self.assertEqual(len(self.abiertas.pedidas), 1)
+
+    def test_continuar_dentro_sin_nada_que_listar_usa_continue(self):
+        def continuar():
+            estado, _ = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "herramienta": "opencode", "continuar": True})
+            self.assertEqual(estado, 200)
+            self.assertEqual(self.abiertas.pedidas[-1]["orden"][-1], "--continue")
+
+        (self.datos_opencode / "opencode.db").unlink()
+        continuar()  # sin base
+        crear_base(self.datos_opencode, esquema="CREATE TABLE session (id text);")
+        continuar()  # con la base ilegible
 
     def test_continuar_y_abrir_fuera(self):
         estado, _ = self.pedir(

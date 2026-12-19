@@ -373,6 +373,15 @@ class Panel:
             )
         if not proyecto.existe:
             raise Fallo(409, f"La carpeta {proyecto.ruta} no existe. Corrige «ruta» en la ficha.")
+        if continuar and otra.capacidades.listar_sesiones:
+            # Dentro, «la última de la carpeta» se abre por su identificador: así la terminal sabe qué
+            # sesión es («Volver») y no se abre dos veces. Sin lista que leer, `--continue`.
+            try:
+                ultima = next(iter(otra.listar_sesiones(proyecto, self.configuracion)), None)
+            except FalloDeHerramienta:
+                ultima = None
+            if ultima is not None:
+                continuar, reanudar, titulo = False, ultima.id, ultima.titulo
         if reanudar is None:
             return self._dentro_con_otra(proyecto, otra, resumen, hoy, f"{proyecto.nombre} · {hoy} · {otra.nombre}", continuar)
         with self._apertura:

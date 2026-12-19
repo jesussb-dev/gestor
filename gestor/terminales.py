@@ -187,7 +187,7 @@ class Terminales:
                 self._colas.remove(cola)
 
     def de_sesion(self, sesion):
-        """La terminal viva de esa sesión de Claude Code, si el panel la tiene abierta."""
+        """La terminal viva de esa sesión (de Claude Code u OpenCode), si el panel la tiene abierta."""
         with self._cerrojo:
             for terminal in self._abiertas.values():
                 if terminal.viva and terminal.sesion == sesion:
@@ -197,7 +197,8 @@ class Terminales:
     def anotar(self, id, vivo, sesion=None):
         """Guarda lo que se sabe de la sesión de esa terminal y lo reparte a quien escucha.
 
-        Con `sesion`, la terminal pasa a ser la de esa sesión de Claude Code (cambia con `/clear`).
+        Con `sesion`, la terminal pasa a ser la de esa sesión (cambia con `/clear` o con la sesión nueva
+        que apunta el plugin de OpenCode).
         """
         with self._cerrojo:
             terminal = self._abiertas.get(id)

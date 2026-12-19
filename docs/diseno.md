@@ -356,7 +356,8 @@ Diseño y plan: `docs/superpowers/specs/2026-12-19-cuota-y-libro-de-coste-design
 `docs/superpowers/plans/2026-12-19-cuota-y-libro-de-coste.md`.
 
 - **Libro de coste** (`gestor/libro.py`): `~/.local/share/gestor/libro.jsonl`, solo se añade; de cada
-  sesión vale el máximo anotado. Se alimenta al listar sesiones de Claude Code, al arrancar
+  sesión vale el máximo anotado. Se alimenta al listar sesiones (de Claude Code y, desde la Fase 3 de
+  OpenCode, también de OpenCode, con su herramienta en `h`), al arrancar
   (`Panel.volcar_todo`) y, para Codex, al pedir `/api/coste` (solo tokens: sin precio). Lo ya borrado
   antes de existir el libro no se recupera. Claude Code borra sus `.jsonl` a los 30 días
   (`cleanupPeriodDays`): el libro guarda el coste aunque eso pase.
@@ -364,6 +365,7 @@ Diseño y plan: `docs/superpowers/specs/2026-12-19-cuota-y-libro-de-coste-design
   en los ajustes de cada sesión del panel (`gestor/linea_de_estado.py`, `vivo.ajustes`), que guarda
   `rate_limits` en `~/.cache/gestor/cuota/claude-code.json` (solo Pro/Max y tras la primera respuesta;
   ventana con `resets_at` pasado = «sin datos»). Codex: de sus `rollout-*.jsonl`
-  (`gestor/herramientas/codex_cuota.py`). OpenCode: solo gasto de 5 h aproximado.
-- Sin comprobar con las herramientas reales: la línea de estado en una sesión interactiva, el formato de
-  los registros de Codex y el `export` de OpenCode (ver sus documentos en `docs/herramientas/`).
+  (`gestor/herramientas/codex_cuota.py`). OpenCode: solo gasto de 5 h, sumado de su base SQLite
+  (`gestor/herramientas/opencode_base.py`; comprobado en su Fase 3, con un modelo gratuito).
+- Sin comprobar con las herramientas reales: la línea de estado en una sesión interactiva y el formato de
+  los registros de Codex (ver sus documentos en `docs/herramientas/`).

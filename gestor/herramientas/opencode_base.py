@@ -16,6 +16,8 @@ from gestor.herramientas.base import FalloDeHerramienta
 from gestor.sesiones import Sesion
 
 BASE = "opencode.db"
+# Lo que puede salir de una base con otro esquema o con valores de otro tipo: nunca debe tumbar el panel.
+_ILEGIBLE = (sqlite3.Error, TypeError, ValueError, OverflowError, OSError)
 
 # Las de primer nivel (las de subagentes tienen madre) y sin archivar.
 _SESIONES = """
@@ -53,7 +55,7 @@ def _fecha(milisegundos):
 @contextlib.contextmanager
 def _abrir(datos):
     """La conexión en solo lectura, o None si no hay base (OpenCode no está o nunca se usó)."""
-    ruta = Path(datos) / BASE
+    ruta = Path(datos).absolute() / BASE  # una URI `file:` no admite rutas relativas
     if not ruta.is_file():
         yield None
         return
@@ -75,21 +77,21 @@ def sesiones_de(datos, carpeta):
             for sesion, total in conexion.execute(_CONTEXTOS, carpetas):
                 if _numero(total) and total > 0:
                     contextos[sesion] = int(total)
-    except sqlite3.Error as error:
+        return [
+            Sesion(
+                id=identificador,
+                titulo=" ".join(str(titulo or "").split()),
+                fecha=_fecha(actualizada),
+                contexto=contextos.get(identificador),
+                coste=_numero(coste),
+                rama="",
+                tamano=0,
+                herramienta="opencode",
+            )
+            for identificador, titulo, coste, actualizada in filas
+        ]
+    except _ILEGIBLE as error:
         raise FalloDeHerramienta(f"No se pudieron leer las sesiones de OpenCode: {error}") from error
-    return [
-        Sesion(
-            id=identificador,
-            titulo=" ".join(str(titulo or "").split()),
-            fecha=_fecha(actualizada),
-            contexto=contextos.get(identificador),
-            coste=_numero(coste),
-            rama="",
-            tamano=0,
-            herramienta="opencode",
-        )
-        for identificador, titulo, coste, actualizada in filas
-    ]
 
 
 # Solo los mensajes del asistente con un coste numérico (`json_extract` daría 1 por un `true`).
@@ -111,6 +113,6 @@ def gasto_desde(datos, desde):
             if conexion is None:
                 return None
             (total,) = conexion.execute(_GASTO, (int(desde * 1000),)).fetchone()
-    except sqlite3.Error:
+            return float(total)
+    except _ILEGIBLE:
         return None
-    return float(total)

@@ -181,7 +181,8 @@ contexto y coste, y reanudar una sesión de OpenCode concreta (hasta ahora, solo
   y la lista trae las de las dos); fuera de git es `global`. Desde una carpeta sin sesiones no imprime
   nada. Cada llamada tarda ~1,1 s (arranca Node). Por eso `gasto_5h`, lanzado desde la carpeta del
   Gestor, solo veía las sesiones de esa carpeta.
-- La base `~/.local/share/opencode/opencode.db` (SQLite en modo WAL) se abre en solo lectura sin estorbar.
+- La base `~/.local/share/opencode/opencode.db` (SQLite en modo WAL) se abre en solo lectura sin estorbar
+  (si faltan, la lectura deja creados `opencode.db-wal` y `opencode.db-shm`, que son de SQLite y no estorban).
   La tabla `session` tiene por sesión `id`, `parent_id`, `directory` (la carpeta exacta), `title`,
   `cost`, `tokens_*`, `time_created`/`time_updated` (ms) y `time_archived`. Los mensajes están en
   `message.data`, con el mismo JSON que `export` (`role`, `cost`, `tokens.total`, `time.created` y
@@ -242,6 +243,11 @@ línea `inicio` con `sesion` del plugin (`opencode_vivo.js`) y la etiqueta y el 
 - `session.created` trae `properties: {sessionID, info}`; la de primer nivel no lleva `parentID`.
 - Vídeo: `~/Videos/pruebas/Gestor/2026-12-19-opencode-fase3.webm` (grabado antes de quitar un «false» que
   salía bajo la cabecera de la lista; arreglado y visto en captura).
+
+**Después de la revisión final:** una base con valores de otro tipo (un `time_updated` de texto) o una
+carpeta de datos relativa ya no tumban el panel: avisan como otro esquema. Y «Continuar la última de esta
+carpeta» dentro del panel abre la primera de la lista por su identificador (`-s`), así que su fila pasa a
+«Volver» y no se abre dos veces; sin lista que leer, sigue con `--continue` (en Konsole, siempre).
 
 **Límites que quedan:** las sesiones creadas con `opencode run` sin `--title` se llaman
 `New session - <fecha ISO>`; el título de la interfaz lo genera OpenCode tras el primer mensaje.
