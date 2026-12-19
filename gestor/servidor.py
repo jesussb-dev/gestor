@@ -9,6 +9,7 @@ Toda la API exige el token de este arranque y se comprueban `Host` y `Origin`.
 import argparse
 import hmac
 import json
+import os
 import queue
 import secrets
 import shutil
@@ -26,7 +27,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from gestor import boveda, config, lanzador, servicios, terminales, vivo
 from gestor.cuota import a_json as cuota_a_json
-from gestor.herramientas import FalloDeHerramienta
+from gestor.herramientas import FalloDeHerramienta, codex_cuota
 from gestor.herramientas.claude_code import ClaudeCode
 from gestor.herramientas.opencode import OpenCode
 from gestor.libro import Libro
@@ -136,16 +137,30 @@ class Panel:
             if herramienta.capacidades.cuota:
                 cuota = herramienta.cuota(self.configuracion, ahora)
                 lista.append({"nombre": herramienta.nombre, "cuota": cuota_a_json(cuota, ahora), "gasto_5h": None})
+        if (self.configuracion.codex / "sessions").is_dir():
+            cuota = codex_cuota.leer_cuota(self.configuracion.codex, ahora)
+            lista.append({"nombre": "codex", "cuota": cuota_a_json(cuota, ahora), "gasto_5h": None})
         return {"herramientas": lista}
 
     def costes(self):
         """El coste acumulado por proyecto, del libro: no depende de que sigan las sesiones."""
+        self._volcar_codex(config.descubrir(self.configuracion))
         return {"proyectos": self.libro.totales()}
 
     def volcar_todo(self):
         """Anota lo que ya hay en disco: al arrancar, antes de que alguien lo borre."""
-        for proyecto in config.descubrir(self.configuracion):
+        proyectos = config.descubrir(self.configuracion)
+        for proyecto in proyectos:
             self._sesiones(proyecto)
+        self._volcar_codex(proyectos)
+
+    def _volcar_codex(self, proyectos):
+        # Codex no tiene precio en sus registros: del libro solo entran los tokens.
+        de_la_ruta = {os.path.realpath(proyecto.ruta): proyecto.nombre for proyecto in proyectos}
+        for uso in codex_cuota.uso_de_sesiones(self.configuracion.codex):
+            nombre = de_la_ruta.get(os.path.realpath(uso.proyecto_ruta))
+            if nombre:
+                self.libro.anotar(nombre, "codex", uso.sesion, None, uso.tokens, uso.instante)
 
     def _tareas(self, proyecto):
         return boveda.leer_tareas(boveda.leer(proyecto.notas / "Tareas.md")) if proyecto.notas else []

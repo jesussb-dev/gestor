@@ -310,7 +310,7 @@ function acumulado(libro, etiqueta, cifra) {
         libro.sin_precio && h('span', {}, 'y tokens sin precio'))));
 }
 
-const NOMBRES_DE_HERRAMIENTA = { 'claude-code': 'Claude Code', opencode: 'OpenCode' };
+const NOMBRES_DE_HERRAMIENTA = { 'claude-code': 'Claude Code', opencode: 'OpenCode', codex: 'Codex' };
 const nombreDeHerramienta = (nombre) => NOMBRES_DE_HERRAMIENTA[nombre] || nombre;
 
 function herramientaElegida(d) {

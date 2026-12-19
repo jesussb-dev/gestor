@@ -97,6 +97,7 @@ class ConServidor(unittest.TestCase):
             sesiones=raiz / "sesiones",
             cache=raiz / "cache",
             datos=raiz / "datos",
+            codex=raiz / "codex",
             servicios=servicios.definir(
                 {
                     "Demo": [

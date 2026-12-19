@@ -55,3 +55,44 @@ class ElCosteAcumuladoEnElPanel(ConServidor):
 
     def test_sin_nada_anotado_va_vacio(self):
         self.assertEqual(self.pedir("GET", "/api/coste"), (200, {"proyectos": {}}))
+
+
+class CodexEnElPanel(ConServidor):
+    def registro(self, eventos, dia="2026/12/18"):
+        ruta = self.configuracion.codex / "sessions" / dia / "rollout-x.jsonl"
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        ruta.write_text("".join(json.dumps(e) + "\n" for e in eventos), encoding="utf-8")
+
+    def test_sin_carpeta_de_codex_no_sale(self):
+        _, datos = self.pedir("GET", "/api/cuota")
+        self.assertEqual([h["nombre"] for h in datos["herramientas"]], ["claude-code"])
+
+    def test_con_registros_de_codex_sale_su_cuota(self):
+        futuro = time.time() + 3600
+        limites = {"primary": {"used_percent": 33.0, "resets_at": futuro}, "secondary": {"used_percent": 4.0, "resets_at": futuro + 9}}
+        self.registro([
+            {"type": "session_meta", "payload": {"id": "c1", "cwd": str(self.repo)}},
+            {"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {"total_tokens": 900}}, "rate_limits": limites}},
+        ])
+        _, datos = self.pedir("GET", "/api/cuota")
+        codex = datos["herramientas"][1]
+        self.assertEqual(codex["nombre"], "codex")
+        self.assertEqual(codex["cuota"]["cinco_horas"]["porcentaje"], 33.0)
+
+    def test_los_tokens_de_codex_van_al_libro_del_proyecto_cuya_ruta_coincide(self):
+        self.registro([
+            {"type": "session_meta", "payload": {"id": "c1", "cwd": str(self.repo)}},
+            {"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {"total_tokens": 900}}, "rate_limits": None}},
+        ])
+        self.registro([{"type": "session_meta", "payload": {"id": "c2", "cwd": "/otro/sitio"}}], dia="2026/12/17")
+        self.panel.volcar_todo()
+        total = self.panel.libro.totales()["Demo"]
+        self.assertEqual((total["tokens"], total["sin_precio"]), (900, True))
+
+    def test_pedir_el_coste_tambien_vuelca_lo_nuevo_de_codex(self):
+        self.registro([
+            {"type": "session_meta", "payload": {"id": "c9", "cwd": str(self.repo)}},
+            {"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {"total_tokens": 70}}, "rate_limits": None}},
+        ])
+        _, datos = self.pedir("GET", "/api/coste")
+        self.assertEqual(datos["proyectos"]["Demo"]["tokens"], 70)

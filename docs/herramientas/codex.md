@@ -112,3 +112,12 @@ Todo lo que necesita una cuenta de Codex: crear una sesión, reanudarla, el form
 ficheros, el uso de tokens, que los ganchos se ejecuten y reciban lo que dice la documentación, y que
 `--profile`/`developer_instructions` lleven el resumen de arranque. Hace falta que el usuario inicie
 sesión o aporte una clave, y probarlo en una carpeta desechable.
+
+### Cuota y tokens por los registros (2026-12-19, sin comprobar con Codex real)
+
+`gestor/herramientas/codex_cuota.py` lee `<CODEX_HOME>/sessions/AAAA/MM/DD/rollout-*.jsonl`: el último
+`token_count` con `rate_limits` (`primary` = 5 h, `secondary` = semana; `used_percent`, `resets_at`) y el
+total acumulado de tokens (`info.total_token_usage.total_tokens`, nunca la suma de `last_token_usage`).
+**El formato sale de artículos de la comunidad, no de la documentación de OpenAI, y las pruebas usan
+ficheros de ejemplo escritos a mano.** Al probar con una cuenta: abrir una sesión, mirar un `rollout`
+real y comprobar que esos nombres y la época de `resets_at` son los del código.
