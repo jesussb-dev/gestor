@@ -125,7 +125,8 @@ class ElPanelPasaPorElAdaptador(ConServidor):
     def setUp(self):
         super().setUp()
         sesion = sesiones.Sesion(
-            id=ID, titulo="De mentira", fecha="2026-12-18", contexto=None, coste=None, rama="main", tamano=0
+            id=ID, titulo="De mentira", fecha="2026-12-18", contexto=None, coste=None, rama="main", tamano=0,
+            herramienta="falsa",
         )
         self.panel.herramienta = Falsa([sesion])
 

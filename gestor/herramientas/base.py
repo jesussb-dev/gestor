@@ -6,7 +6,8 @@ llama a lo que está aquí, y `Capacidades` dice qué de todo esto ofrece de ver
     nombre, capacidades, modelos          datos fijos (`modelos`: los que admite el agente autónomo)
     entorno_de_sesion()                   el entorno de lo que se lanza
     carpeta_de_sesiones(proyecto, conf)   dónde guarda la herramienta las sesiones del proyecto
-    listar_sesiones(proyecto, conf)       las sesiones del proyecto, de la más reciente a la más antigua
+    listar_sesiones(proyecto, conf)       las sesiones del proyecto (`sesiones.Sesion`, con su `herramienta`),
+                                          de la más reciente a la más antigua; solo si `listar_sesiones`
     orden_de_sesion(proyecto, conf, resumen, hoy, reanudar=None, nueva=None, ajustes=None)
     orden_de_ficha(proyecto, conf, ajustes=None)
     preparar_ganchos(conf)                (ajustes, avisos) de «En vivo»; solo si `en_vivo`

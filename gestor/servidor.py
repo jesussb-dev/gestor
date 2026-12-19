@@ -124,17 +124,29 @@ class Panel:
                 return proyecto
         raise Fallo(404, f"No hay ningún proyecto llamado «{nombre}».")
 
-    def _sesiones(self, proyecto):
-        """Las sesiones del proyecto; de paso, su coste pasa al libro, que no se pierde al borrarlas."""
-        las_sesiones = self.herramienta.listar_sesiones(proyecto, self.configuracion)
+    def _todas_las_sesiones(self, proyecto):
+        """Las sesiones del proyecto de todas las herramientas, la más reciente primero, y lo que no se
+        pudo leer. De paso, su coste pasa al libro, que no se pierde al borrarlas."""
+        las_sesiones = list(self.herramienta.listar_sesiones(proyecto, self.configuracion))
+        avisos = []
+        for otra in self.otras.values():
+            if otra.capacidades.listar_sesiones:
+                try:
+                    las_sesiones.extend(otra.listar_sesiones(proyecto, self.configuracion))
+                except FalloDeHerramienta as error:
+                    avisos.append(str(error))
+        las_sesiones.sort(key=lambda sesion: sesion.fecha, reverse=True)
         self.volcar(proyecto, las_sesiones)
-        return las_sesiones
+        return las_sesiones, avisos
+
+    def _sesiones(self, proyecto):
+        return self._todas_las_sesiones(proyecto)[0]
 
     def volcar(self, proyecto, las_sesiones):
         ahora = time.time()
         for sesion in las_sesiones:
             if sesion.coste is not None:
-                self._anotar(proyecto.nombre, self.herramienta.nombre, sesion.id, sesion.coste, None, ahora)
+                self._anotar(proyecto.nombre, sesion.herramienta, sesion.id, sesion.coste, None, ahora)
 
     def _anotar(self, *datos):
         """El libro es un registro auxiliar: si no se puede escribir (disco lleno, sin permiso), se
@@ -224,9 +236,11 @@ class Panel:
 
     def proyecto(self, nombre):
         proyecto = self._buscar(nombre)
+        las_sesiones, avisos = self._todas_las_sesiones(proyecto)
         datos = {
             **self._basico(proyecto),
-            "sesiones": [asdict(sesion) for sesion in self._sesiones(proyecto)],
+            "sesiones": [asdict(sesion) for sesion in las_sesiones],
+            "aviso_sesiones": avisos,
             "tareas": [asdict(tarea) for tarea in self._tareas(proyecto)],
             "ficha": "",
             "bitacora": [],
@@ -346,57 +360,71 @@ class Panel:
         )
         return {"terminal": terminal}
 
-    def _abrir_con_otra(self, proyecto, otra, continuar, fuera):
-        """Sesión de una herramienta que solo sabe abrir y continuar: sin lista, sin «En vivo»."""
+    def _abrir_con_otra(self, proyecto, otra, continuar, fuera, reanudar=None, titulo=None):
+        """Sesión de otra herramienta (OpenCode): nueva, la última de la carpeta (`continuar`) o una
+        concreta (`reanudar`, con su `titulo`). Reanudar una ya abierta lleva a su terminal."""
         if continuar and not otra.capacidades.continuar_ultima:
             raise Fallo(409, f"{otra.nombre} no sabe continuar la última sesión.")
         hoy = self.hoy()
         resumen = lanzador.guardar_resumen(proyecto, self.configuracion)
         if fuera:
-            return self._abrir(proyecto, otra.orden_de_sesion(proyecto, self.configuracion, resumen, hoy, continuar=continuar))
+            return self._abrir(
+                proyecto, otra.orden_de_sesion(proyecto, self.configuracion, resumen, hoy, continuar=continuar, reanudar=reanudar)
+            )
         if not proyecto.existe:
             raise Fallo(409, f"La carpeta {proyecto.ruta} no existe. Corrige «ruta» en la ficha.")
+        if reanudar is None:
+            return self._dentro_con_otra(proyecto, otra, resumen, hoy, f"{proyecto.nombre} · {hoy} · {otra.nombre}", continuar)
+        with self._apertura:
+            abierta = self.abiertas.de_sesion(reanudar)
+            if abierta:
+                return {"terminal": abierta}
+            return self._dentro_con_otra(proyecto, otra, resumen, hoy, titulo or "Sin título", False, reanudar)
+
+    def _dentro_con_otra(self, proyecto, otra, resumen, hoy, titulo, continuar, reanudar=None):
         avisos = None
         try:
             if otra.capacidades.en_vivo:
                 _, avisos = otra.preparar_ganchos(self.configuracion)
             orden = otra.orden_de_sesion(
-                proyecto, self.configuracion, resumen, hoy, continuar=continuar, avisos=avisos
+                proyecto, self.configuracion, resumen, hoy, continuar=continuar, avisos=avisos, reanudar=reanudar
             )
             terminal = self.abiertas.abrir(
-                proyecto.nombre,
-                f"{proyecto.nombre} · {hoy} · {otra.nombre}",
-                proyecto.ruta,
-                orden,
-                entorno=self.herramienta.entorno_de_sesion(),
+                proyecto.nombre, titulo, proyecto.ruta, orden, sesion=reanudar, entorno=self.herramienta.entorno_de_sesion()
             )
         except OSError as error:
             if avisos:
                 avisos.unlink(missing_ok=True)
             raise Fallo(500, f"No se pudo abrir la terminal: {error}") from error
         if avisos:
-            self.vigia.seguir(terminal["id"], avisos, proyecto.ruta, None, aviso=self.configuracion.aviso_contexto)
+            self.vigia.seguir(
+                terminal["id"], avisos, proyecto.ruta, None, sesion=reanudar, aviso=self.configuracion.aviso_contexto
+            )
         return {"terminal": terminal}
 
     def abrir_sesion(self, nombre, reanudar=None, fuera=False, herramienta=None, continuar=False):
         """Sesión nueva o reanudada: dentro del panel o, con `fuera`, en Konsole.
 
         Dentro, la nueva nace con su identificador y reanudar una ya abierta lleva a su terminal.
-        `herramienta` elige con cuál; sin ella, la del proyecto.
+        `herramienta` elige con cuál; sin ella, la del proyecto. Al reanudar, la de la propia sesión.
         """
         proyecto = self._con_ficha(nombre)
+        sesion = None
+        if reanudar is not None:
+            sesion = next((s for s in self._sesiones(proyecto) if s.id == reanudar), None)
+            if sesion is None:
+                raise Fallo(404, "Esa sesión no es de este proyecto.")
+            if herramienta is not None and herramienta != sesion.herramienta:
+                raise Fallo(409, f"Esa sesión es de {sesion.herramienta}.")
+            herramienta = sesion.herramienta
         herramienta = herramienta or self._herramienta_por_defecto(proyecto)
         if herramienta != self.herramienta.nombre:
             if herramienta not in self.otras:
                 raise Fallo(404, f"No hay ninguna herramienta llamada «{herramienta}» en la configuración.")
-            if reanudar is not None:
-                raise Fallo(409, f"{herramienta} no reanuda por identificador; usa «continuar».")
-            return self._abrir_con_otra(proyecto, self.otras[herramienta], continuar, fuera)
+            titulo = sesion.titulo if sesion else None
+            return self._abrir_con_otra(proyecto, self.otras[herramienta], continuar, fuera, reanudar=reanudar, titulo=titulo)
         if continuar:
             raise Fallo(409, f"{herramienta} no sabe continuar la última sesión.")
-        las_sesiones = {sesion.id: sesion for sesion in self._sesiones(proyecto)}
-        if reanudar is not None and reanudar not in las_sesiones:
-            raise Fallo(404, "Esa sesión no es de este proyecto.")
         hoy = self.hoy()
         nueva = str(uuid.uuid4()) if reanudar is None and not fuera else None
         resumen = lanzador.guardar_resumen(proyecto, self.configuracion)
@@ -414,7 +442,7 @@ class Panel:
             abierta = self.abiertas.de_sesion(reanudar)
             if abierta:
                 return {"terminal": abierta}
-            titulo = las_sesiones[reanudar].titulo or "Sin título"
+            titulo = sesion.titulo or "Sin título"
             return self._abrir_dentro(proyecto, titulo, componer, sesion=reanudar)
 
     def crear_ficha(self, nombre, fuera=False):

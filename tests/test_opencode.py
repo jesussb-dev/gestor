@@ -19,6 +19,7 @@ from tests.test_servidor import ID, ConServidor
 
 PROYECTO = SimpleNamespace(nombre="Demo")
 MODELO = "opencode/deepseek-v4.1-flash-free"
+SES = "ses_d73bbef65ffeq3bCG7sgHzEyMd"  # un identificador como los de la 1.19.6
 
 # Las dos tablas que lee el Gestor, tal como las crea OpenCode 1.19.6 (copiadas de una base real).
 ESQUEMA_1_19_6 = """
@@ -142,14 +143,27 @@ class LaBase(unittest.TestCase):
 
 
 class Adaptador(unittest.TestCase):
-    def test_declara_lo_poco_que_ofrece(self):
+    def test_declara_lo_que_ofrece(self):
         self.assertEqual(
             OpenCode(MODELO).capacidades,
             Capacidades(
-                reanudar=False, nombrar=False, listar_sesiones=False, uso=False, en_vivo=True, agente=False,
+                reanudar=True, nombrar=False, listar_sesiones=True, uso=True, en_vivo=True, agente=False,
                 continuar_ultima=True,
             ),
         )
+
+    def test_no_lista_lo_que_no_se_podria_reanudar(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            crear_base(tmp, [{"id": SES, "directory": "/p/demo"}, {"id": "--help", "directory": "/p/demo"}])
+            lista = OpenCode(MODELO, datos=tmp).listar_sesiones(SimpleNamespace(ruta=Path("/p/demo")), None)
+        self.assertEqual([s.id for s in lista], [SES])
+
+    def test_reanudar_pide_esa_sesion_y_rechaza_lo_que_no_es_un_id(self):
+        orden = OpenCode(MODELO).orden_de_sesion(PROYECTO, None, Path("/r.md"), "hoy", reanudar=SES)
+        self.assertEqual(orden[-2:], ["-s", SES])
+        self.assertNotIn("--continue", orden)
+        with self.assertRaises(ValueError):
+            OpenCode(MODELO).orden_de_sesion(PROYECTO, None, Path("/r.md"), "hoy", reanudar="--help")
 
     def test_la_orden_fija_el_modelo_y_pasa_el_resumen_por_la_configuracion_de_la_sesion(self):
         orden = OpenCode(MODELO, ejecutable="/opt/opencode").orden_de_sesion(PROYECTO, None, Path("/c/r ä.md"), "hoy")
@@ -291,7 +305,62 @@ class ConOpenCode(ConServidor):
     def setUp(self):
         super().setUp()
         self.configuracion.herramientas = {"opencode": {"modelo": MODELO}}
-        self.panel.otras = {"opencode": OpenCode(MODELO)}
+        self.datos_opencode = self.configuracion.datos.parent / "opencode"
+        crear_base(
+            self.datos_opencode,
+            [{"id": SES, "directory": str(self.repo), "title": "Con OpenCode", "cost": 0.42, "time_updated": 1_796_000_000_000}],
+            [(SES, respuesta(8298), 1_796_000_000_000)],
+        )
+        self.panel.otras = {"opencode": OpenCode(MODELO, datos=self.datos_opencode)}
+
+    def test_el_detalle_mezcla_las_dos_herramientas_por_fecha(self):
+        _, datos = self.pedir("GET", "/api/proyecto?nombre=Demo")
+        self.assertEqual([(s["id"], s["herramienta"]) for s in datos["sesiones"]], [(SES, "opencode"), (ID, "claude-code")])
+        self.assertEqual((datos["sesiones"][0]["contexto"], datos["sesiones"][0]["coste"]), (8298, 0.42))
+        self.assertEqual(datos["aviso_sesiones"], [])
+
+    def test_la_lista_de_proyectos_cuenta_las_dos(self):
+        _, datos = self.pedir("GET", "/api/proyectos")
+        demo = next(p for p in datos["proyectos"] if p["nombre"] == "Demo")
+        self.assertEqual((demo["sesiones"], demo["ultima_actividad"]), (2, "2026-11-30T00:53:20.000Z"))
+
+    def test_el_coste_de_opencode_va_al_libro(self):
+        self.pedir("GET", "/api/proyecto?nombre=Demo")
+        libro = (self.configuracion.datos / "libro.jsonl").read_text(encoding="utf-8").splitlines()
+        self.assertIn(("Demo", "opencode", SES, 0.42), [(l["p"], l["h"], l["s"], l["c"]) for l in map(json.loads, libro)])
+
+    def test_reanudar_una_de_opencode_dentro_y_fuera(self):
+        estado, datos = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "reanudar": SES})
+        self.assertEqual(estado, 200)
+        (pedida,) = self.abiertas.pedidas
+        self.assertEqual(pedida["orden"][-2:], ["-s", SES])
+        self.assertEqual((pedida["sesion"], pedida["titulo"]), (SES, "Con OpenCode"))
+        self.assertEqual(json.loads(pedida["orden"][1].split("=", 1)[1])["plugin"], [GANCHO.as_uri()])
+        (seguida,) = self.panel.vigia._seguidas.values()
+        self.assertEqual(seguida.sesion, SES)
+        _, otra_vez = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "reanudar": SES})
+        self.assertEqual(otra_vez["terminal"]["id"], datos["terminal"]["id"])
+        self.assertEqual(len(self.abiertas.pedidas), 1)
+        self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "reanudar": SES, "fuera": True})
+        self.assertEqual(self.lanzamientos[0][1][-2:], ["-s", SES])
+
+    def test_reanudar_una_de_claude_en_un_proyecto_de_opencode(self):
+        ficha = self.notas / "Ficha.md"
+        ficha.write_text(ficha.read_text(encoding="utf-8").replace("estado: activo", "estado: activo\nherramienta: opencode"), encoding="utf-8")
+        estado, _ = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "reanudar": ID, "fuera": True})
+        self.assertEqual(estado, 200)
+        orden = self.lanzamientos[0][1]
+        self.assertEqual(orden[-2:], ["--resume", ID])
+        self.assertNotIn("opencode", orden)
+
+    def test_una_base_ilegible_avisa_y_deja_las_de_claude(self):
+        (self.datos_opencode / "opencode.db").unlink()
+        crear_base(self.datos_opencode, esquema="CREATE TABLE session (id text);")
+        _, datos = self.pedir("GET", "/api/proyecto?nombre=Demo")
+        self.assertEqual([s["id"] for s in datos["sesiones"]], [ID])
+        (aviso,) = datos["aviso_sesiones"]
+        self.assertIn("No se pudieron leer las sesiones de OpenCode", aviso)
+        self.assertEqual(self.pedir("GET", "/api/proyectos")[0], 200)
 
     def test_el_detalle_dice_con_que_se_puede_abrir_y_la_de_claude_por_defecto(self):
         _, datos = self.pedir("GET", "/api/proyecto?nombre=Demo")
@@ -375,7 +444,8 @@ class ConOpenCode(ConServidor):
     def test_lo_que_opencode_no_hace_se_rechaza_con_su_motivo(self):
         for cuerpo, estado_esperado, motivo in (
             ({"herramienta": "codex"}, 404, "codex"),
-            ({"herramienta": "opencode", "reanudar": ID}, 409, "continuar"),
+            ({"herramienta": "opencode", "reanudar": ID}, 409, "Esa sesión es de claude-code"),
+            ({"reanudar": "ses_deotracarpeta0000"}, 404, "no es de este proyecto"),
             ({"herramienta": "claude-code", "continuar": True}, 409, "no sabe continuar"),
         ):
             with self.subTest(cuerpo=cuerpo):
