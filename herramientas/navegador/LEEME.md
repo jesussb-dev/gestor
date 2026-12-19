@@ -26,7 +26,8 @@ node $H/real.mjs $T                 # bienvenida, /help, tamaño, recarga, dos s
 ```
 
 Variables de `lanzar.py` para otras pruebas: `OPENCODE=<ejecutable>` (y `OPENCODE_MODELO=proveedor/modelo`)
-añade OpenCode al panel; `RUTA_DEL_PROYECTO=<carpeta>` pone la ficha desechable sobre otra carpeta (para que
+añade OpenCode al panel y `OPENCODE_DATOS=<carpeta>` dice de qué base (`opencode.db`) salen sus sesiones;
+`RUTA_DEL_PROYECTO=<carpeta>` pone la ficha desechable sobre otra carpeta (para que
 un agente que edita no toque este repo); `SESIONES_REALES=1` lee el contexto de `~/.claude/projects` y
 `BOVEDA_REAL=1` usa `~/Boveda` (solo lectura) para que el `claude` real no pregunte por confiar en una carpeta
 nueva de `--add-dir`: ambas, para ver «En vivo» con el `claude` de verdad.

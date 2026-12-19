@@ -34,12 +34,14 @@ notas.mkdir(parents=True, exist_ok=True)
 (raiz / "Projects").mkdir(exist_ok=True)
 
 configuracion = config.Configuracion(
-    boveda=boveda, proyectos=raiz / "Projects", sesiones=raiz / "sesiones", cache=raiz / "cache"
+    boveda=boveda, proyectos=raiz / "Projects", sesiones=raiz / "sesiones", cache=raiz / "cache", datos=raiz / "datos"
 )
 # OPENCODE=ruta: el panel conoce también OpenCode (un ejecutable de mentira, o el de verdad con
 # OPENCODE_MODELO=proveedor/modelo; un modelo que no existe hace que OpenCode use otro en silencio).
 if os.environ.get("OPENCODE"):
     configuracion.herramientas = {"opencode": {"modelo": os.environ.get("OPENCODE_MODELO", "opencode/de-mentira"), "ejecutable": os.environ["OPENCODE"]}}
+if os.environ.get("OPENCODE_DATOS"):  # la carpeta de la base de OpenCode (`opencode.db`) de la que salen sus sesiones
+    configuracion.opencode = Path(os.environ["OPENCODE_DATOS"])
 if os.environ.get("BOVEDA_REAL"):  # solo lectura: la bóveda de siempre ya está confiada para `--add-dir`, la desechable no
     configuracion.boveda = Path.home() / "Boveda"
 if os.environ.get("SESIONES_REALES"):  # para ver «En vivo» con el `claude` de verdad: su contexto sale de ahí
@@ -47,7 +49,7 @@ if os.environ.get("SESIONES_REALES"):  # para ver «En vivo» con el `claude` de
 config.cargar = lambda: configuracion
 
 if modo == "falso":
-    registros = sesiones.carpeta_de_sesiones(REPO, configuracion.sesiones)
+    registros = sesiones.carpeta_de_sesiones(PROYECTO, configuracion.sesiones)
     registros.mkdir(parents=True, exist_ok=True)
     (registros / f"{ID}.jsonl").write_text(
         json.dumps({"type": "ai-title", "aiTitle": "Sesión de mentira"})

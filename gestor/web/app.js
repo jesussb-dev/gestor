@@ -293,7 +293,7 @@ function indicadores(d) {
       h('div', { clase: 'mt-1' }, cifra(abiertas.length)),
       abiertas.length > 0 ? [reparto, claves] : h('p', { clase: 'mt-1.5 text-xs text-tinta-2' }, d.tiene_ficha ? 'Nada pendiente' : 'Sin ficha')),
     d.sesiones.length > 0 && h('div', { clase: `${TARJETA} col-span-2` },
-      etiqueta('Coste según Claude Code'),
+      etiqueta('Coste de estas sesiones'),
       h('div', { clase: 'mt-1 flex items-end justify-between gap-3' }, cifra(enDolares(coste)), barrasDeCoste(d.sesiones))),
     acumulado(estado.costes[d.nombre], etiqueta, cifra));
 }
@@ -444,6 +444,19 @@ function pintarLeyenda() {
 
 const ORDENES = [['recientes', 'Recientes'], ['contexto', 'Contexto'], ['coste', 'Coste']];
 
+// Las sesiones de Claude Code van sin etiqueta; las de otra herramienta llevan su nombre.
+const deOtraHerramienta = (sesion) => sesion.herramienta && sesion.herramienta !== 'claude-code';
+// Lo que mira el buscador de cada sesión: también encuentra «opencode».
+const textoDeSesion = (sesion) => `${sesion.titulo} ${sesion.rama} ${deOtraHerramienta(sesion) ? nombreDeHerramienta(sesion.herramienta) : ''}`;
+
+function etiquetaDeHerramienta(sesion) {
+  if (!deOtraHerramienta(sesion)) return null;
+  return h('span', {
+    clase: 'shrink-0 rounded-full border border-violeta/40 bg-violeta/8 px-1.5 text-[0.7rem] font-semibold text-tinta-2',
+    title: `Sesión de ${nombreDeHerramienta(sesion.herramienta)}: «Reanudar» la abre con ella`,
+  }, nombreDeHerramienta(sesion.herramienta));
+}
+
 // Las sesiones del proyecto que el panel tiene abiertas y vivas, por su identificador.
 function sesionesAbiertas() {
   const abiertas = modoSesion ? modoSesion.abiertas() : [];
@@ -473,7 +486,7 @@ function pintarSesiones() {
   const d = estado.detalle;
   const maximo = maximoDe(d.sesiones);
   const abiertas = sesionesAbiertas();
-  const filtradas = d.sesiones.filter((sesion) => coincide(`${sesion.titulo} ${sesion.rama}`));
+  const filtradas = d.sesiones.filter((sesion) => coincide(textoDeSesion(sesion)));
   if (estado.orden === 'contexto') filtradas.sort((a, b) => (b.contexto || 0) - (a.contexto || 0));
   else if (estado.orden === 'coste') filtradas.sort((a, b) => (b.coste || 0) - (a.coste || 0));
 
@@ -493,6 +506,7 @@ function pintarSesiones() {
         h('span', { clase: 'block truncate font-semibold group-data-[elegida=true]:whitespace-normal' }, sesion.titulo || 'Sin título'),
         h('span', { clase: 'mt-0.5 flex items-center gap-3 text-xs text-tinta-3' },
           h('span', { clase: 'inline-flex shrink-0 items-center gap-1', title: new Date(sesion.fecha).toLocaleString('es-ES') }, icono(RELOJ, 12), cuando(sesion.fecha)),
+          etiquetaDeHerramienta(sesion),
           sesion.rama && h('span', { clase: 'inline-flex min-w-0 items-center gap-1' }, icono(RAMA, 12), h('span', { clase: 'truncate font-mono text-[0.75rem]' }, sesion.rama)))),
       h('span', {
         clase: 'col-span-2 col-start-2 row-start-2 grid grid-cols-[minmax(0,1fr)_2.9rem] items-center gap-2.5 @3xl:col-span-1 @3xl:col-start-auto @3xl:row-start-auto',
@@ -515,7 +529,7 @@ function pintarSesiones() {
   };
 
   let contenido;
-  if (!d.sesiones.length) contenido = h('p', { clase: `${VACIO} p-3` }, 'Aún no hay sesiones de Claude Code en esta carpeta. La primera la abre el botón «Nueva sesión».');
+  if (!d.sesiones.length) contenido = h('p', { clase: `${VACIO} p-3` }, 'Aún no hay sesiones en esta carpeta. La primera la abre el botón «Nueva sesión».');
   else if (!filtradas.length) contenido = h('p', { clase: `${VACIO} p-3` }, `Ninguna sesión contiene «${buscar.value.trim()}».`);
   else contenido = h('ul', { clase: 'grid gap-0.5' }, filtradas.map(fila));
 
@@ -534,6 +548,9 @@ function pintarSesiones() {
       d.sesiones.length > 0 && h('span', { clase: 'rounded-full bg-niebla/12 px-2 text-xs font-semibold tabular-nums text-tinta-2' },
         estado.busqueda ? `${filtradas.length} de ${d.sesiones.length}` : d.sesiones.length),
       d.sesiones.length > 1 && orden),
+    // Lo que no se pudo leer (la base de OpenCode, por ejemplo): la lista sigue con lo demás.
+    ...((d.aviso_sesiones || []).length ? [h('div', { clase: 'flex-none border-b border-niebla/15 px-5 py-2 text-xs text-coral', role: 'status' },
+      d.aviso_sesiones.map((aviso) => h('p', {}, aviso)))] : []),
     h('div', { clase: `${DESPLAZA} px-2.5 pt-1.5 pb-3`, 'data-desplaza': true }, contenido));
   panelSesiones.querySelector('[data-desplaza]').scrollTop = altura;
 
@@ -1078,7 +1095,7 @@ function cambiarPestana(id) {
 
 function sesionesEncontradas(d) {
   const abiertas = sesionesAbiertas();
-  const encontradas = d.sesiones.filter((sesion) => coincide(`${sesion.titulo} ${sesion.rama}`));
+  const encontradas = d.sesiones.filter((sesion) => coincide(textoDeSesion(sesion)));
   return h('section', { clase: 'mt-6 border-t border-niebla/12 pt-4', 'aria-label': 'Sesiones encontradas' },
     h('h3', { clase: 'mb-1.5 flex items-center gap-2 px-2 text-xs font-semibold text-tinta-3' }, 'Sesiones',
       h('span', { clase: 'rounded-full bg-niebla/12 px-1.5 text-[0.7rem] tabular-nums' }, `${encontradas.length} de ${d.sesiones.length}`)),
@@ -1090,6 +1107,7 @@ function sesionesEncontradas(d) {
           h('span', { clase: 'block truncate text-[0.95rem] font-semibold' }, sesion.titulo || 'Sin título'),
           h('span', { clase: 'mt-0.5 flex items-center gap-3 text-xs text-tinta-3' },
             h('span', { clase: 'inline-flex shrink-0 items-center gap-1' }, icono(RELOJ, 12), cuando(sesion.fecha)),
+            etiquetaDeHerramienta(sesion),
             sesion.contexto != null && h('span', { clase: esPesada(sesion) ? 'shrink-0 tabular-nums text-coral' : 'shrink-0 tabular-nums' }, enMiles(sesion.contexto)),
             sesion.rama && h('span', { clase: 'inline-flex min-w-0 items-center gap-1' }, icono(RAMA, 12), h('span', { clase: 'truncate font-mono text-[0.75rem]' }, sesion.rama)))),
         botonesDeReanudar(sesion, abiertas))))
