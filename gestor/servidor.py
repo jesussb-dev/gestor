@@ -14,6 +14,7 @@ import secrets
 import shutil
 import sys
 import threading
+import time
 import traceback
 import uuid
 import webbrowser
@@ -27,6 +28,7 @@ from gestor import boveda, config, lanzador, servicios, terminales, vivo
 from gestor.herramientas import FalloDeHerramienta
 from gestor.herramientas.claude_code import ClaudeCode
 from gestor.herramientas.opencode import OpenCode
+from gestor.libro import Libro
 
 WEB = Path(__file__).parent / "web"
 TIPOS = {
@@ -88,8 +90,10 @@ class Panel:
         abiertas=None,
         herramienta=None,
         vigia=None,
+        libro=None,
     ):
         self.configuracion = configuracion
+        self.libro = libro or Libro(configuracion.datos / "libro.jsonl")
         self.lanzar = lanzar
         self.hoy = hoy or (lambda: date.today().isoformat())
         self.operador = operador or servicios.Operador()
@@ -112,7 +116,21 @@ class Panel:
         raise Fallo(404, f"No hay ningún proyecto llamado «{nombre}».")
 
     def _sesiones(self, proyecto):
-        return self.herramienta.listar_sesiones(proyecto, self.configuracion)
+        """Las sesiones del proyecto; de paso, su coste pasa al libro, que no se pierde al borrarlas."""
+        las_sesiones = self.herramienta.listar_sesiones(proyecto, self.configuracion)
+        self.volcar(proyecto, las_sesiones)
+        return las_sesiones
+
+    def volcar(self, proyecto, las_sesiones):
+        ahora = time.time()
+        for sesion in las_sesiones:
+            if sesion.coste is not None:
+                self.libro.anotar(proyecto.nombre, self.herramienta.nombre, sesion.id, sesion.coste, None, ahora)
+
+    def volcar_todo(self):
+        """Anota lo que ya hay en disco: al arrancar, antes de que alguien lo borre."""
+        for proyecto in config.descubrir(self.configuracion):
+            self._sesiones(proyecto)
 
     def _tareas(self, proyecto):
         return boveda.leer_tareas(boveda.leer(proyecto.notas / "Tareas.md")) if proyecto.notas else []
@@ -702,6 +720,7 @@ def main(argumentos=None):
 
     token = secrets.token_urlsafe(32)
     panel = Panel(configuracion, claude=shutil.which("claude") or "claude")
+    panel.volcar_todo()
     servidor = crear_servidor(panel, token, opciones.puerto)
     direccion = f"http://127.0.0.1:{servidor.server_address[1]}/#t={token}"
     print(f"Gestor en marcha. Ábrelo con este enlace (vale hasta que lo pares con Ctrl+C):\n\n  {direccion}\n", flush=True)
