@@ -2,6 +2,7 @@ import json
 import os
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from gestor.herramientas import codex_cuota
@@ -119,6 +120,17 @@ class ElUsoDeCodex(ConCarpeta):
 
     def test_sin_carpeta_es_lista_vacia(self):
         self.assertEqual(uso_de_sesiones(self.home / "no"), [])
+
+    def test_un_registro_que_no_ha_cambiado_no_se_vuelve_a_leer(self):
+        ruta = self.rollout("a", [meta(), conteo(10, 10, None)])
+        uso_de_sesiones(self.home)
+        with unittest.mock.patch.object(codex_cuota, "_leer_uso", wraps=codex_cuota._leer_uso) as leer:
+            (uso,) = uso_de_sesiones(self.home)
+            self.assertEqual((leer.call_count, uso.tokens), (0, 10))
+            with ruta.open("a", encoding="utf-8") as fichero:
+                fichero.write(json.dumps(conteo(99, 89, None)) + "\n")
+            (uso,) = uso_de_sesiones(self.home)
+            self.assertEqual((leer.call_count, uso.tokens), (1, 99))
 
 
 if __name__ == "__main__":

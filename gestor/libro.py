@@ -29,7 +29,7 @@ class Libro:
     def _lineas(self):
         try:
             texto = self.ruta.read_text(encoding="utf-8", errors="replace")
-        except FileNotFoundError:
+        except OSError:  # no existe o no se puede leer: es como un libro vacío; escribir ya dirá si no se puede
             return
         for crudo in texto.splitlines():
             try:

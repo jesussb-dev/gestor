@@ -1244,12 +1244,12 @@ function pintarCuota() {
     const { cinco_horas: cinco, semanal } = cuota || {};
     let texto;
     if (cinco || semanal) {
-      texto = [cinco && `5 h ${Math.round(cinco.porcentaje)} % · reinicia ${aHora(cinco.reinicia)}`,
-        semanal && `semana ${Math.round(semanal.porcentaje)} %`].filter(Boolean).join(' · ');
+      texto = [cinco && `5 h ${Math.round(cinco.porcentaje)} % usado · reinicia ${aHora(cinco.reinicia)}`,
+        semanal && `semana ${Math.round(semanal.porcentaje)} % usado`].filter(Boolean).join(' · ');
     } else if (gasto != null) texto = `gasto 5 h ≈ ${enDolares(gasto)}`;
     else texto = 'sin datos';
     const alto = Math.max(cinco ? cinco.porcentaje : 0, semanal ? semanal.porcentaje : 0) >= 85;
-    return h('span', { clase: 'whitespace-nowrap', title: (cuota && cuota.nota) || 'Lo que queda de la cuota de la suscripción' },
+    return h('span', { clase: 'whitespace-nowrap', title: (cuota && cuota.nota) || 'Porcentaje ya gastado de la cuota de la suscripción' },
       h('span', { clase: 'text-tinta-3' }, `${nombreDeHerramienta(nombre)} `),
       h('span', { clase: alto ? 'font-bold text-coral' : 'tabular-nums' }, texto));
   }));

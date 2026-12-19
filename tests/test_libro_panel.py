@@ -39,3 +39,12 @@ class ElPanelAlimentaElLibro(ConServidor):
     def test_una_sesion_sin_coste_no_se_anota(self):
         self.panel.proyectos()
         self.assertNotIn("Demo", self.panel.libro.totales())
+
+    def test_si_el_libro_no_se_puede_escribir_el_panel_sigue(self):
+        self.con_coste(2.5)
+        bloqueo = self.configuracion.datos
+        bloqueo.write_text("esto es un fichero, no una carpeta", encoding="utf-8")
+        self.panel.libro = type(self.panel.libro)(bloqueo / "libro.jsonl")
+        self.assertEqual(len(self.panel.proyectos()["proyectos"]), 2)
+        self.panel.volcar_todo()
+        self.assertEqual(self.panel.proyecto("Demo")["nombre"], "Demo")

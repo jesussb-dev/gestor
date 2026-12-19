@@ -99,37 +99,51 @@ def leer_cuota(home, ahora):
     return Cuota(None, None, None, "Los registros de Codex no traen rate_limits (¿otro plan o modo exec?).")
 
 
+_usos = {}  # ruta → ((tamaño, mtime), UsoCodex o None): un registro que no ha cambiado no se relee
+
+
+def _leer_uso(ruta):
+    with ruta.open("rb") as fichero:
+        cabeza = fichero.read(CABEZA).decode("utf-8", errors="replace").splitlines()
+    lineas = _cola(ruta)
+    instante = ruta.stat().st_mtime
+    meta = None
+    for crudo in cabeza[:-1] if len(cabeza) > 1 else cabeza:
+        try:
+            evento = json.loads(crudo)
+        except ValueError:
+            continue
+        if isinstance(evento, dict) and evento.get("type") == "session_meta":
+            meta = evento.get("payload")
+            break
+    if not isinstance(meta, dict) or not isinstance(meta.get("cwd"), str):
+        return None
+    tokens = None
+    for evento in _eventos(lineas):
+        carga = _carga(evento)
+        info = carga.get("info") if carga else None
+        total = info.get("total_token_usage") if isinstance(info, dict) else None
+        tokens = _numero(total.get("total_tokens")) if isinstance(total, dict) else None
+        if tokens is not None:
+            break
+    if tokens is None:
+        return None
+    return UsoCodex(str(meta.get("id") or ruta.stem), meta["cwd"], int(tokens), instante)
+
+
 def uso_de_sesiones(home):
     """Tokens acumulados de cada sesión de Codex y la carpeta donde trabajó."""
     usos = []
     for ruta in _registros(home):
         try:
-            with ruta.open("rb") as fichero:
-                cabeza = fichero.read(CABEZA).decode("utf-8", errors="replace").splitlines()
-            lineas = _cola(ruta)
-            instante = ruta.stat().st_mtime
+            estado = ruta.stat()
+            clave = (estado.st_size, estado.st_mtime_ns)
+            guardado = _usos.get(ruta)
+            if guardado is None or guardado[0] != clave:
+                guardado = (clave, _leer_uso(ruta))
+                _usos[ruta] = guardado
         except OSError:
             continue
-        meta = None
-        for crudo in cabeza[:-1] if len(cabeza) > 1 else cabeza:
-            try:
-                evento = json.loads(crudo)
-            except ValueError:
-                continue
-            if isinstance(evento, dict) and evento.get("type") == "session_meta":
-                meta = evento.get("payload")
-                break
-        if not isinstance(meta, dict) or not isinstance(meta.get("cwd"), str):
-            continue
-        tokens = None
-        for evento in _eventos(lineas):
-            carga = _carga(evento)
-            info = carga.get("info") if carga else None
-            total = info.get("total_token_usage") if isinstance(info, dict) else None
-            tokens = _numero(total.get("total_tokens")) if isinstance(total, dict) else None
-            if tokens is not None:
-                break
-        if tokens is None:
-            continue
-        usos.append(UsoCodex(str(meta.get("id") or ruta.stem), meta["cwd"], int(tokens), instante))
+        if guardado[1] is not None:
+            usos.append(guardado[1])
     return usos

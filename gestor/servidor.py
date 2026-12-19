@@ -132,7 +132,15 @@ class Panel:
         ahora = time.time()
         for sesion in las_sesiones:
             if sesion.coste is not None:
-                self.libro.anotar(proyecto.nombre, self.herramienta.nombre, sesion.id, sesion.coste, None, ahora)
+                self._anotar(proyecto.nombre, self.herramienta.nombre, sesion.id, sesion.coste, None, ahora)
+
+    def _anotar(self, *datos):
+        """El libro es un registro auxiliar: si no se puede escribir (disco lleno, sin permiso), se
+        cuenta en la terminal y el panel sigue."""
+        try:
+            self.libro.anotar(*datos)
+        except OSError as error:
+            print(f"gestor: no se pudo anotar en el libro de coste: {error}", file=sys.stderr)
 
     def cuotas(self, ahora=None):
         """Lo que queda de la cuota de cada herramienta que sabe decirlo."""
@@ -179,7 +187,7 @@ class Panel:
         for uso in codex_cuota.uso_de_sesiones(self.configuracion.codex):
             nombre = de_la_ruta.get(os.path.realpath(uso.proyecto_ruta))
             if nombre:
-                self.libro.anotar(nombre, "codex", uso.sesion, None, uso.tokens, uso.instante)
+                self._anotar(nombre, "codex", uso.sesion, None, uso.tokens, uso.instante)
 
     def _tareas(self, proyecto):
         return boveda.leer_tareas(boveda.leer(proyecto.notas / "Tareas.md")) if proyecto.notas else []
