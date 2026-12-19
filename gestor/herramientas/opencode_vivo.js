@@ -25,7 +25,11 @@ export default {
     return {
       event: async ({ event }) => {
         try {
-          if (event.type === "session.created") apuntar({ s: "inicio", origen: "startup" });
+          if (event.type === "session.created") {
+            // La de un subagente es hija de la que se ve: no es otra conversación.
+            const sesion = event.properties && event.properties.info;
+            if (sesion && !sesion.parentID) apuntar({ s: "inicio", origen: "startup", sesion: sesion.id });
+          }
           else if (event.type === "session.idle") apuntar({ s: "fin" });
           else if (event.type === "message.updated") {
             const mensaje = event.properties && event.properties.info;

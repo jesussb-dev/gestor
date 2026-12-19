@@ -114,7 +114,7 @@ class Seguimiento:
 
     def __init__(self, raiz):
         self.raiz = Path(raiz)
-        self.sesion = None  # la sesión de Claude Code que avisa: cambia con `/clear`
+        self.sesion = None  # la sesión que avisa (Claude Code u OpenCode): cambia con `/clear`
         self.trabajando = False  # hay un turno en marcha
         self._archivos = {}  # ruta → lecturas, ediciones, creado, ultimo, accion, en_vuelo
         self._skills = {}  # nombre → veces, ultimo
@@ -135,7 +135,7 @@ class Seguimiento:
     def apuntar(self, apunte):
         suceso = apunte.get("s")
         momento = apunte.get("t") if isinstance(apunte.get("t"), (int, float)) else 0
-        if sesiones.es_id(apunte.get("sesion")):
+        if sesiones.es_id(apunte.get("sesion")) or sesiones.es_id_de_opencode(apunte.get("sesion")):
             self.sesion = apunte["sesion"]
         if suceso == "inicio":
             if apunte.get("origen") == "clear":  # conversación nueva: aún no ha tocado nada

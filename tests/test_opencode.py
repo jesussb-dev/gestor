@@ -203,7 +203,8 @@ PRUEBA_DEL_PLUGIN = """
 const { default: plugin } = await import(process.argv[1]);
 const ganchos = await plugin.server();
 const ruta = process.argv[2];
-await ganchos.event?.({ event: { type: 'session.created', properties: {} } });
+await ganchos.event?.({ event: { type: 'session.created', properties: { sessionID: 'ses_d73bbef65ffeq3bCG7sgHzEyMd', info: { id: 'ses_d73bbef65ffeq3bCG7sgHzEyMd' } } } });
+await ganchos.event?.({ event: { type: 'session.created', properties: { info: { id: 'ses_hijadesubagente00', parentID: 'ses_d73bbef65ffeq3bCG7sgHzEyMd' } } } });
 await ganchos['chat.message']?.({}, { parts: [] });
 await ganchos['tool.execute.before']?.({ tool: 'read', callID: 'c1' }, { args: { filePath: ruta } });
 await ganchos['tool.execute.after']?.({ tool: 'read', callID: 'c1', args: { filePath: ruta } }, {});
@@ -238,6 +239,7 @@ class ElPluginDeEnVivo(unittest.TestCase):
             [("inicio", None, None), ("peticion", None, None), ("antes", "Read", "c1"), ("despues", "Read", "c1"),
              ("antes", "Write", "c2"), ("uso", None, None), ("fin", None, None)],
         )
+        self.assertEqual(lineas[0]["sesion"], SES)  # la hija (subagente) no apunta nada
         self.assertTrue(lineas[4]["nuevo"])
         self.assertNotIn("nuevo", lineas[2])
         self.assertEqual((lineas[5]["contexto"], lineas[5]["modelo"]), (500, "m"))
@@ -246,7 +248,7 @@ class ElPluginDeEnVivo(unittest.TestCase):
         seguimiento = vivo.Seguimiento("/")
         for linea in lineas:
             seguimiento.apuntar(linea)
-        self.assertEqual((seguimiento.contexto, seguimiento.trabajando), (500, False))
+        self.assertEqual((seguimiento.contexto, seguimiento.trabajando, seguimiento.sesion), (500, False, SES))
         self.assertEqual({a["estado"] for a in seguimiento.archivos(0)}, {"leido"})
 
     def test_sin_fichero_de_avisos_no_hace_nada(self):
@@ -429,6 +431,16 @@ class ConOpenCode(ConServidor):
         self.assertEqual(vivo["archivos"]["leidos"], 1)
         self.assertEqual(vivo["archivos"]["editados"], 1)
         self.assertEqual({a["ruta"]: a["estado"] for a in vivo["archivos"]["lista"]}, {"LEEME.md": "leido", "nuevo.txt": "creado"})
+
+    def test_la_sesion_nueva_toma_su_identificador_y_reanudarla_vuelve_a_su_terminal(self):
+        _, datos = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "herramienta": "opencode"})
+        avisos = Path(self.abiertas.pedidas[-1]["orden"][2].split("=", 1)[1])
+        with open(avisos, "a", encoding="utf-8") as fichero:
+            fichero.write(json.dumps({"s": "inicio", "origen": "startup", "sesion": SES, "t": time.time()}) + "\n")
+        self.panel.vigia.paso()
+        _, otra_vez = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "reanudar": SES})
+        self.assertEqual(otra_vez["terminal"]["id"], datos["terminal"]["id"])
+        self.assertEqual(len(self.abiertas.pedidas), 1)
 
     def test_en_konsole_no_hay_plugin_ni_avisos(self):
         self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "herramienta": "opencode", "fuera": True})
