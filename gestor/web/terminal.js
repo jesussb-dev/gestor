@@ -27,6 +27,20 @@ const OPCIONES = {
   theme: TEMA,
 };
 
+// Para descartar a la GPU como causa de un pintado raro: `?sinwebgl=1` en la dirección lo apaga
+// (y se recuerda en este navegador), `?sinwebgl=0` lo vuelve a encender. Aplica a las terminales
+// que se muestran a partir de ahí.
+function sinWebgl() {
+  try {
+    const pedido = new URLSearchParams(location.search).get('sinwebgl');
+    if (pedido === '1') localStorage.setItem('gestor.sinwebgl', '1');
+    else if (pedido === '0') localStorage.removeItem('gestor.sinwebgl');
+    return localStorage.getItem('gestor.sinwebgl') === '1';
+  } catch {
+    return false;
+  }
+}
+
 // filas, columnas: el tamaño que tiene la sesión en el servidor. Lo ya pintado se repinta con
 //   ese mismo tamaño, o las líneas no caerían donde cayeron.
 // alTeclear(texto): lo que la persona escribe o pega, tal como debe llegar a la sesión.
@@ -38,6 +52,9 @@ export function crearTerminal({ filas, columnas, alTeclear, alCambiarTamano }) {
   const terminal = new Terminal({ ...OPCIONES, rows: filas, cols: columnas });
   const ajuste = new FitAddon();
   terminal.loadAddon(ajuste);
+  // Para diagnosticar un pintado raro desde la consola del navegador (ver `docs/`): `__terminales`
+  // lista las terminales abiertas; no lo usa nada del panel.
+  (window.__terminales ||= []).push(terminal);
 
   let abierta = false;
   let webgl = null;
@@ -72,7 +89,7 @@ export function crearTerminal({ filas, columnas, alTeclear, alCambiarTamano }) {
   // Con WebGL la terminal pinta mucho más deprisa. Si no lo hay, o si el contexto se pierde,
   // xterm sigue con su pintado normal.
   function cargarWebgl() {
-    if (webgl) return;
+    if (webgl || sinWebgl()) return;
     try {
       const pintor = new WebglAddon();
       pintor.onContextLoss(soltarWebgl);
