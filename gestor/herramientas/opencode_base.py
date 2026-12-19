@@ -90,3 +90,27 @@ def sesiones_de(datos, carpeta):
         )
         for identificador, titulo, coste, actualizada in filas
     ]
+
+
+# Solo los mensajes del asistente con un coste numérico (`json_extract` daría 1 por un `true`).
+_GASTO = """
+SELECT COALESCE(SUM(
+  CASE WHEN json_valid(data) THEN
+    CASE WHEN json_extract(data, '$.role') = 'assistant' AND json_type(data, '$.cost') IN ('integer', 'real')
+      THEN json_extract(data, '$.cost') END
+  END), 0)
+FROM message WHERE time_created >= ?
+"""
+
+
+def gasto_desde(datos, desde):
+    """Dólares de los mensajes del asistente creados desde `desde` (segundos), de todas las carpetas.
+    None si no hay base o no se puede leer."""
+    try:
+        with _abrir(datos) as conexion:
+            if conexion is None:
+                return None
+            (total,) = conexion.execute(_GASTO, (int(desde * 1000),)).fetchone()
+    except sqlite3.Error:
+        return None
+    return float(total)

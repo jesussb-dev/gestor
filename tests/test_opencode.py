@@ -277,10 +277,13 @@ class Configuracion(CarpetaTemporal):
 
 class ElPanelLasMontaDeLaConfiguracion(ConServidor):
     def test_las_otras_herramientas_salen_de_la_configuracion(self):
-        configuracion = config.Configuracion(herramientas={"opencode": {"modelo": MODELO, "ejecutable": "/o/oc"}})
+        configuracion = config.Configuracion(
+            herramientas={"opencode": {"modelo": MODELO, "ejecutable": "/o/oc"}}, opencode=Path("/datos/oc")
+        )
         panel = servidor.Panel(configuracion)
         self.addCleanup(panel.vigia.parar)
-        self.assertEqual((panel.otras["opencode"].modelo, panel.otras["opencode"].ejecutable), (MODELO, "/o/oc"))
+        opencode = panel.otras["opencode"]
+        self.assertEqual((opencode.modelo, opencode.ejecutable, opencode.datos), (MODELO, "/o/oc", Path("/datos/oc")))
         self.assertEqual(servidor.Panel(config.Configuracion()).otras, {})
 
 
@@ -386,10 +389,6 @@ class ConOpenCode(ConServidor):
         self.assertEqual(estado, 409)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 AHORA = 1_800_000_000.0
 
 
@@ -397,65 +396,43 @@ def ms(segundos):
     return int(segundos * 1000)
 
 
-class Salidas:
-    """Un `opencode` de mentira: contesta a `session list` y a `export <id>` y apunta lo que le piden."""
-
-    def __init__(self, lista, exportaciones):
-        self.lista, self.exportaciones, self.pedidas = lista, exportaciones, []
-
-    def __call__(self, orden, **_):
-        self.pedidas.append(orden)
-        if orden[1:3] == ["session", "list"]:
-            salida = self.lista
-        else:
-            salida = self.exportaciones[orden[2]]
-        texto = salida if isinstance(salida, str) else json.dumps(salida)
-        return subprocess.CompletedProcess(orden, 0, stdout=texto, stderr="")
-
-
-def mensaje(coste, creado=None, rol="assistant"):
-    info = {"role": rol, "cost": coste}
-    if creado is not None:
-        info["time"] = {"created": ms(creado)}
-    return {"info": info, "parts": []}
-
-
 class ElGastoDeCincoHoras(unittest.TestCase):
-    def test_suma_solo_sesiones_de_las_ultimas_5_horas(self):
-        salidas = Salidas(
-            [{"id": "ses_a", "updated": ms(AHORA - 3600)}, {"id": "ses_b", "updated": ms(AHORA - 6 * 3600)}],
-            {"ses_a": {"info": {}, "messages": [mensaje(0.5), mensaje(0.25), mensaje(9.0, rol="user")]}},
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.datos = Path(tmp.name) / "opencode"
+
+    def gasto(self):
+        return OpenCode(MODELO, datos=self.datos).gasto_5h(AHORA)
+
+    def test_suma_las_ultimas_5_horas_de_todas_las_carpetas(self):
+        crear_base(
+            self.datos,
+            [{"id": "ses_aqui00000000", "directory": "/p/uno"}, {"id": "ses_alli00000000", "directory": "/p/dos"}],
+            [("ses_aqui00000000", respuesta(1, coste=0.5), ms(AHORA - 3600)),
+             ("ses_alli00000000", respuesta(1, coste=0.25), ms(AHORA - 60)),
+             ("ses_aqui00000000", respuesta(1, coste=9.0), ms(AHORA - 6 * 3600))],
         )
-        self.assertEqual(OpenCode(MODELO).gasto_5h(AHORA, ejecutar=salidas), 0.75)
-        self.assertNotIn(["opencode", "export", "ses_b"], salidas.pedidas)
+        self.assertEqual(self.gasto(), 0.75)
 
-    def test_de_una_sesion_vieja_tocada_hoy_solo_cuentan_los_mensajes_de_la_ventana(self):
-        salidas = Salidas(
-            [{"id": "ses_a", "updated": ms(AHORA - 60)}],
-            {"ses_a": {"messages": [mensaje(4.0, creado=AHORA - 86400), mensaje(1.0, creado=AHORA - 120)]}},
+    def test_no_cuenta_lo_que_no_es_del_asistente_ni_costes_raros(self):
+        crear_base(
+            self.datos,
+            [{"id": "ses_aqui00000000", "directory": "/p/uno"}],
+            [("ses_aqui00000000", {"role": "user", "cost": 3.0}, ms(AHORA)),
+             ("ses_aqui00000000", {**respuesta(1), "cost": True}, ms(AHORA)),
+             ("ses_aqui00000000", {**respuesta(1), "cost": "4"}, ms(AHORA)),
+             ("ses_aqui00000000", "no es json", ms(AHORA))],
         )
-        self.assertEqual(OpenCode(MODELO).gasto_5h(AHORA, ejecutar=salidas), 1.0)
+        self.assertEqual(self.gasto(), 0.0)
 
-    def test_usa_el_ejecutable_de_la_configuracion(self):
-        salidas = Salidas([], {})
-        OpenCode(MODELO, ejecutable="/o/oc").gasto_5h(AHORA, ejecutar=salidas)
-        self.assertEqual(salidas.pedidas[0][0], "/o/oc")
+    def test_sin_base_es_none(self):
+        self.assertIsNone(self.gasto())
 
-    def test_sin_sesiones_recientes_es_cero(self):
-        self.assertEqual(OpenCode(MODELO).gasto_5h(AHORA, ejecutar=Salidas([], {})), 0.0)
+    def test_base_ilegible_es_none(self):
+        crear_base(self.datos, esquema="CREATE TABLE message (id text);")
+        self.assertIsNone(self.gasto())
 
-    def test_sin_opencode_es_none(self):
-        def falta(orden, **_):
-            raise FileNotFoundError(orden[0])
 
-        self.assertIsNone(OpenCode(MODELO).gasto_5h(AHORA, ejecutar=falta))
-
-    def test_salida_que_no_es_json_es_none(self):
-        self.assertIsNone(OpenCode(MODELO).gasto_5h(AHORA, ejecutar=Salidas("no es json", {})))
-
-    def test_una_exportacion_rota_no_estropea_las_demas(self):
-        salidas = Salidas(
-            [{"id": "ses_a", "updated": ms(AHORA)}, {"id": "ses_b", "updated": ms(AHORA)}],
-            {"ses_a": "{roto", "ses_b": {"messages": [mensaje(2.0)]}},
-        )
-        self.assertEqual(OpenCode(MODELO).gasto_5h(AHORA, ejecutar=salidas), 2.0)
+if __name__ == "__main__":
+    unittest.main()

@@ -107,7 +107,9 @@ class Panel:
         self.herramienta = herramienta or ClaudeCode(claude=claude, encargado=encargado)
         # Las demás herramientas de la configuración, solo para abrir sesiones (`abrir_sesion`).
         self.otras = {
-            nombre: OpenCode(modelo=datos["modelo"], ejecutable=datos.get("ejecutable", "opencode"))
+            nombre: OpenCode(
+                modelo=datos["modelo"], ejecutable=datos.get("ejecutable", "opencode"), datos=configuracion.opencode
+            )
             for nombre, datos in configuracion.herramientas.items()
         }
         self.abiertas = abiertas or terminales.Terminales()
