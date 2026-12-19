@@ -174,8 +174,8 @@ class Panel:
         return {"herramientas": lista}
 
     def _gasto_5h(self, herramienta, ahora):
-        """El gasto de 5 horas de una herramienta sin cuota propia; se recuerda un minuto, porque
-        calcularlo lanza la herramienta."""
+        """El gasto de 5 horas de una herramienta sin cuota propia; se recuerda un minuto, porque la
+        franja lo pide en cada recarga."""
         with self._cierre_gasto:
             visto = self._gastos.get(herramienta.nombre)
             if visto is None or ahora - visto[0] >= GASTO_VIGENTE:

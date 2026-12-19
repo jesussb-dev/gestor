@@ -15,7 +15,8 @@ Capacidad del panel: Claude Code / Codex / OpenCode
   `--fork`: comprobado, funciona**.
 - Nombrar al lanzar: `-n` / no; `/rename` dentro / **`run --title`: comprobado** (en la interfaz, no).
 - Listar sesiones y medir uso: `.jsonl` legibles / formato y ruta desconocidos; no hay orden para
-  listar / **`session list --format json`, `export <id>` con tokens y coste por mensaje, `stats`: comprobado**.
+  listar / **`session list --format json`, `export <id>` con tokens y coste por mensaje, `stats`: comprobado**
+  (pero `session list` solo da las del proyecto de la carpeta desde la que se lanza; el panel lee su base SQLite).
 - «En vivo»: ganchos por orden con JSON y por sesión (`--settings`) / ganchos parecidos, pero de
   usuario o proyecto y con confianza persistida; no por sesión; sin comprobar / **comprobado: plugin de
   código (formato `server()`), por sesión con `OPENCODE_CONFIG_CONTENT` (clave `plugin`), con sesión,

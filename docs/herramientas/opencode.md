@@ -48,7 +48,7 @@ tenerlo en cuenta. `opencode debug paths` lista un directorio `tmp` en `/tmp/ope
      `path.cwd`. Es el equivalente a leer los `.jsonl` de Claude Code, pero por una orden.
    - `opencode stats` (`--days`, `--models`, `--project`) resume uso y coste.
    - Base de datos en `$XDG_DATA_HOME/opencode/opencode.db` (`opencode db path`); `opencode db "<SQL>"`
-     ejecuta una consulta (es SQLite; la orden usa su `sqlite3`). El esquema no se miró.
+     ejecuta una consulta (es SQLite; la orden usa su `sqlite3`). El esquema, en «Fase 3».
 5. **«En vivo» (ganchos): comprobado, funciona.** Con un plugin de prueba que registraba lo que recibía:
    - **Formato que exige 1.19.6 (el «V1»):** un fichero `.js` con `export default { id, async server(input) {
      return { …ganchos… } } }`. El formato `Plugin.define({ id, setup(ctx) })` de la documentación actual
@@ -116,12 +116,13 @@ tenerlo en cuenta. `opencode debug paths` lista un directorio `tmp` en `/tmp/ope
 
 Los plugins con la interfaz (solo se probaron con `run`), `POST /api/session/{id}/interrupt`, el
 proveedor DeepSeek con clave propia, qué manda si hay `AGENTS.md` y `CLAUDE.md` a la vez, `--auto` en
-la interfaz, el esquema de la base SQLite y qué sucesos emite `run --format json`.
+la interfaz y qué sucesos emite `run --format json`.
 
 ## Fase 2: cómo la usa el Gestor (hecha 2026-12-18)
 
 Abrir una sesión nueva y continuar la última, en la terminal del panel o en Konsole, con «En vivo»
-(ver abajo). Sin lista de sesiones, uso por sesión ni agente (Fases 3 y 4). Código: `gestor/herramientas/opencode.py`.
+(ver abajo). La lista de sesiones, el uso de cada una y reanudar una concreta llegaron con la Fase 3 (abajo); sin
+agente (Fase 4). Código: `gestor/herramientas/opencode.py`.
 
 - **Configuración** (`~/.config/gestor/config.json`): `"herramientas": {"opencode": {"modelo":
   "proveedor/modelo", "ejecutable": "opencode"}}` y, opcional, `"herramienta": "opencode"` como la de
@@ -131,7 +132,7 @@ Abrir una sesión nueva y continuar la última, en la terminal del panel o en Ko
   Con `env` por delante, la misma orden sirve en el panel y en Konsole. El resumen va por `instructions`
   y no se escribe nada en el proyecto.
 - **Continuar** es `--continue`: la última sesión **de esa carpeta** (comprobado en Fase 0). Reanudar una
-  concreta por identificador espera a la Fase 3, que es la que las lista.
+  concreta por identificador (`-s <id>`) llegó con la Fase 3, que es la que las lista.
 - **Panel:** si hay más de una herramienta, la cabina enseña «Abrir con» (por proyecto, en memoria de la
   página) y, con OpenCode, «Continuar la última de esta carpeta». «Crear ficha» y los agentes siguen
   siendo de Claude Code.
@@ -160,13 +161,14 @@ en el mismo formato de líneas que `gancho.py`, así que `vivo.py` lo lee igual.
   herramientas que tocan ficheros (`apply_patch`, `bash`: no se miran) y la rama sale de git.
 - **Prueba:** `tests/test_opencode.py` · `ElPluginDeEnVivo` ejecuta el plugin con `node` de verdad.
 
-### Gasto de las últimas 5 horas (2026-12-19, sin comprobar con el `opencode` real)
+### Gasto de las últimas 5 horas
 
-`OpenCode.gasto_5h` (`gestor/herramientas/opencode.py`) suma el `cost` de los mensajes del asistente de
-las sesiones con `updated` en las últimas 5 h (`session list --format json` + `export <id>`); si el mensaje
-trae `time.created` fuera de la ventana, no cuenta. OpenCode no tiene ventana de cuota propia: el panel
-enseña «gasto 5 h ≈ X $» sin barra. El panel lo recuerda un minuto. **Falta comprobar la forma real de
-los mensajes de `export`** (se asume `{info: {role, cost, time}}` o campos sueltos) al instalar `opencode`.
+`OpenCode.gasto_5h` (`gestor/herramientas/opencode.py`) suma el `cost` de los mensajes del asistente
+creados en las últimas 5 h, de todas las carpetas, leído de su base (`opencode_base.gasto_desde`).
+OpenCode no tiene ventana de cuota propia: el panel enseña «gasto 5 h ≈ X $» sin barra y lo recuerda un
+minuto. La primera versión (2026-12-19) usaba `session list` + `export`; la Fase 3 comprobó que
+`session list` solo da las del proyecto de la carpeta desde la que se lanza, así que solo veía las de la
+carpeta del Gestor. Con un modelo de pago, sin comprobar: todo lo probado costaba 0.
 
 ## Fase 3: lista de sesiones y uso (diseño, 2026-12-19)
 
@@ -218,3 +220,28 @@ contexto y coste, y reanudar una sesión de OpenCode concreta (hasta ahora, solo
 configuración como `opencode` (por defecto `~/.local/share/opencode`), igual que `codex`.
 
 **Fuera:** si `session.cost` incluye a los subagentes (sin comprobar: con `big-pickle` todo cuesta 0) y Codex.
+
+### Fase 3 hecha (2026-12-19)
+
+Código: `gestor/herramientas/opencode_base.py` (la base), `OpenCode.listar_sesiones` y `-s` en
+`orden_de_sesion` (`opencode.py`), `Panel._todas_las_sesiones` y `abrir_sesion` (`servidor.py`), la
+línea `inicio` con `sesion` del plugin (`opencode_vivo.js`) y la etiqueta y el aviso en `gestor/web/app.js`
+(`etiquetaDeHerramienta`, `pintarSesiones`). Pruebas: `tests/test_opencode.py` · `LaBase`,
+`ElGastoDeCincoHoras` y `ConOpenCode`. Plan: `docs/plan-opencode-fase-3.md`.
+
+**Comprobado con el `opencode` 1.19.6 de verdad** (carpeta desechable, `HOME` y `XDG_*` aislados, modelo
+`big-pickle`), con Chrome sin ventana y `herramientas/navegador/opencode-fase3.mjs`:
+- La lista mezcla las cuatro sesiones de OpenCode de la carpeta, con su etiqueta, y la de Claude Code;
+  buscar «opencode» deja 4 de 5.
+- «Reanudar» abre la interfaz de OpenCode con `-s <id>` y la conversación anterior; preguntada por su
+  respuesta de antes, la repitió. En la cabina, su fila pasa a «Volver», que lleva a la misma terminal.
+- Una sesión nueva desde «Nueva sesión» con OpenCode: tras su primer mensaje, la terminal pasa a ser la de
+  esa sesión (el plugin apunta el identificador), y en la lista sale con el título que le puso OpenCode y «Volver».
+- Con una base de otro esquema, la lista dice «No se pudieron leer las sesiones de OpenCode: no such column:
+  title» y sigue con la de Claude Code; el gasto de 5 h de OpenCode deja de salir.
+- `session.created` trae `properties: {sessionID, info}`; la de primer nivel no lleva `parentID`.
+- Vídeo: `~/Videos/pruebas/Gestor/2026-12-19-opencode-fase3.webm` (grabado antes de quitar un «false» que
+  salía bajo la cabecera de la lista; arreglado y visto en captura).
+
+**Límites que quedan:** las sesiones creadas con `opencode run` sin `--title` se llaman
+`New session - <fecha ISO>`; el título de la interfaz lo genera OpenCode tras el primer mensaje.
