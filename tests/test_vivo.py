@@ -81,6 +81,26 @@ class Ajustes(unittest.TestCase):
             self.assertNotEqual((ajustes, avisos), (otros, otros_avisos))
             self.assertEqual(ajustes.parent, Path(tmp) / "cache" / "vivo")
 
+    def test_los_ajustes_llevan_la_linea_de_estado(self):
+        ajustes = vivo.ajustes(
+            Path("/x.jsonl"), python="/usr/bin/python3", linea=Path("/l.py"), cuota=Path("/c/q.json")
+        )
+        self.assertEqual(ajustes["statusLine"]["type"], "command")
+        self.assertEqual(
+            shlex.split(ajustes["statusLine"]["command"]), ["/usr/bin/python3", "-I", "-S", "/l.py", "/c/q.json"]
+        )
+
+    def test_sin_linea_los_ajustes_son_los_de_antes(self):
+        self.assertNotIn("statusLine", vivo.ajustes(Path("/x.jsonl")))
+
+    def test_preparar_lleva_la_linea_de_estado_con_el_fichero_de_cuota_de_claude(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ajustes, _ = vivo.preparar(Path(tmp) / "cache")
+            orden = json.loads(ajustes.read_text(encoding="utf-8"))["statusLine"]["command"]
+            partes = shlex.split(orden)
+            self.assertEqual(partes[-2], str(vivo.LINEA_DE_ESTADO))
+            self.assertEqual(partes[-1], str(Path(tmp) / "cache" / "cuota" / "claude-code.json"))
+
     def test_el_gancho_de_los_ajustes_funciona_de_verdad(self):
         with tempfile.TemporaryDirectory() as tmp:
             ajustes, avisos = vivo.preparar(tmp)

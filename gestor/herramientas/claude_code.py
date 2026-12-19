@@ -4,14 +4,17 @@ Es el código que ya había (`lanzador`, `sesiones`, `vivo`, `agentes`) detrás 
 `herramientas.base`: no cambia nada de cómo se lanza ni de cómo se lee.
 """
 
+import json
+
 from gestor import agentes, lanzador, sesiones, vivo
+from gestor.cuota import Cuota, Ventana
 from gestor.herramientas.base import Capacidades
 
 
 class ClaudeCode:
     nombre = "claude-code"
     capacidades = Capacidades(
-        reanudar=True, nombrar=True, listar_sesiones=True, uso=True, en_vivo=True, agente=True
+        reanudar=True, nombrar=True, listar_sesiones=True, uso=True, en_vivo=True, agente=True, cuota=True
     )
     modelos = tuple(agentes.MODELOS)
 
@@ -56,3 +59,21 @@ class ClaudeCode:
 
     def opciones_de_modelo(self, configuracion):
         return agentes.opciones_de_modelo(configuracion)
+
+    def cuota(self, configuracion, ahora):
+        """Lo último que vio la línea de estado de una sesión abierta desde el panel."""
+        sin_datos = Cuota(
+            None, None, None,
+            "Hace falta una suscripción Pro o Max y una sesión abierta desde el panel que ya haya respondido.",
+        )
+        try:
+            datos = json.loads(vivo.fichero_de_cuota(configuracion.cache).read_text(encoding="utf-8"))
+            return Cuota(_ventana(datos["five_hour"]), _ventana(datos["seven_day"]), float(datos["t"]), None)
+        except (OSError, ValueError, KeyError, TypeError):
+            return sin_datos
+
+
+def _ventana(dato):
+    if dato is None:
+        return None
+    return Ventana(float(dato["used_percentage"]), float(dato["resets_at"]))

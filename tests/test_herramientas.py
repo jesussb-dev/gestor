@@ -1,10 +1,13 @@
 """El adaptador de herramienta: lo que el panel pide a «la herramienta de agentes» pasa por él."""
 
+import json
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
 from gestor import agentes, herramientas, sesiones
+from gestor.cuota import Cuota, Ventana
 from gestor.herramientas import Capacidades, FalloDeHerramienta
 from gestor.herramientas.claude_code import ClaudeCode
 from tests.test_servidor import ID, OTRO_ID, ConServidor
@@ -19,7 +22,9 @@ class AdaptadorDeClaudeCode(unittest.TestCase):
         self.assertEqual(herramienta.nombre, "claude-code")
         self.assertEqual(
             herramienta.capacidades,
-            Capacidades(reanudar=True, nombrar=True, listar_sesiones=True, uso=True, en_vivo=True, agente=True),
+            Capacidades(
+                reanudar=True, nombrar=True, listar_sesiones=True, uso=True, en_vivo=True, agente=True, cuota=True
+            ),
         )
 
     def test_la_orden_de_sesion_lleva_el_ejecutable_que_se_le_dio(self):
@@ -54,6 +59,41 @@ class AdaptadorDeClaudeCode(unittest.TestCase):
 
     def test_los_modelos_del_agente_son_los_de_agentes(self):
         self.assertEqual(set(ClaudeCode().modelos), set(agentes.MODELOS))
+
+
+class CuotaDeClaudeCode(unittest.TestCase):
+    def setUp(self):
+        carpeta = tempfile.TemporaryDirectory()
+        self.addCleanup(carpeta.cleanup)
+        self.cache = Path(carpeta.name)
+        self.configuracion = SimpleNamespace(cache=self.cache)
+        self.fichero = self.cache / "cuota" / "claude-code.json"
+
+    def test_lee_el_fichero_de_la_linea_de_estado(self):
+        self.fichero.parent.mkdir()
+        self.fichero.write_text(
+            json.dumps(
+                {
+                    "t": 50.0,
+                    "five_hour": {"used_percentage": 62.5, "resets_at": 1000},
+                    "seven_day": {"used_percentage": 19, "resets_at": 5000},
+                }
+            ),
+            encoding="utf-8",
+        )
+        cuota = ClaudeCode().cuota(self.configuracion, 100.0)
+        self.assertEqual(cuota, Cuota(Ventana(62.5, 1000), Ventana(19, 5000), 50.0, None))
+
+    def test_sin_fichero_es_sin_datos_y_dice_que_hace_falta_una_sesion_del_panel(self):
+        cuota = ClaudeCode().cuota(self.configuracion, 100.0)
+        self.assertEqual((cuota.cinco_horas, cuota.semanal, cuota.actualizada), (None, None, None))
+        self.assertIn("Pro o Max", cuota.nota)
+        self.assertIn("panel", cuota.nota)
+
+    def test_fichero_roto_es_sin_datos(self):
+        self.fichero.parent.mkdir()
+        self.fichero.write_text("{roto", encoding="utf-8")
+        self.assertIsNone(ClaudeCode().cuota(self.configuracion, 100.0).cinco_horas)
 
 
 class Falsa:

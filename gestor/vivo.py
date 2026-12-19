@@ -23,6 +23,7 @@ from pathlib import Path
 from gestor import sesiones
 
 GANCHO = Path(__file__).with_name("gancho.py")
+LINEA_DE_ESTADO = Path(__file__).with_name("linea_de_estado.py")
 HERRAMIENTAS = "Read|Edit|Write|NotebookEdit|Skill"  # las únicas por las que se lanza el gancho
 ACCIONES = {"Read": "leyendo", "Edit": "editando", "Write": "escribiendo", "NotebookEdit": "editando"}
 MINIMO_AHORA = 1.5  # segundos que un toque sigue «ahora», aunque una lectura dure milisegundos
@@ -32,12 +33,15 @@ PAUSA = 0.4  # segundos entre dos vistazos del vigía
 CABEZA = 1_048_576  # bytes del principio de una transcripción: ahí está la lista de skills
 
 
-def ajustes(avisos, python=sys.executable, gancho=GANCHO):
-    """Ajustes de Claude Code con los ganchos que apuntan en `avisos`."""
+def ajustes(avisos, python=sys.executable, gancho=GANCHO, linea=None, cuota=None):
+    """Ajustes de Claude Code con los ganchos que apuntan en `avisos`.
+
+    Con `linea` y `cuota`, también su línea de estado, que guarda en `cuota` lo que queda de la
+    cuota de la suscripción."""
     orden = shlex.join([str(python), "-I", "-S", str(gancho), str(avisos)])
     siempre = [{"hooks": [{"type": "command", "command": orden}]}]
     por_herramienta = [{"matcher": HERRAMIENTAS, "hooks": [{"type": "command", "command": orden}]}]
-    return {
+    resultado = {
         "hooks": {
             "SessionStart": siempre,
             "UserPromptSubmit": siempre,
@@ -47,6 +51,15 @@ def ajustes(avisos, python=sys.executable, gancho=GANCHO):
             "Stop": siempre,
         }
     }
+    if linea is not None and cuota is not None:
+        comando = shlex.join([str(python), "-I", "-S", str(linea), str(cuota)])
+        resultado["statusLine"] = {"type": "command", "command": comando}
+    return resultado
+
+
+def fichero_de_cuota(cache):
+    """Dónde deja la línea de estado de Claude Code lo último que vio de la cuota."""
+    return Path(cache) / "cuota" / "claude-code.json"
 
 
 def preparar(cache, python=sys.executable):
@@ -57,7 +70,9 @@ def preparar(cache, python=sys.executable):
     avisos = carpeta / f"{clave}.jsonl"
     fichero = carpeta / f"{clave}.json"
     avisos.touch()
-    fichero.write_text(json.dumps(ajustes(avisos, python)), encoding="utf-8")
+    fichero.write_text(
+        json.dumps(ajustes(avisos, python, linea=LINEA_DE_ESTADO, cuota=fichero_de_cuota(cache))), encoding="utf-8"
+    )
     return fichero, avisos
 
 

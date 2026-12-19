@@ -13,6 +13,7 @@ llama a lo que está aquí, y `Capacidades` dice qué de todo esto ofrece de ver
     listar_agentes(proyecto), lanzar_agente(proyecto, conf, tarea, modelo=None),
     parar_agente(proyecto, id), registro_de_agente(conf, sesion), orden_de_adjuntar(id),
     opciones_de_modelo(conf)              solo si `agente`
+    cuota(conf, ahora)                    `gestor.cuota.Cuota`; solo si `cuota`
 
 Todo fallo que haya que contar a quien mira el panel se lanza como `FalloDeHerramienta`, con el
 motivo en palabras.
@@ -36,3 +37,4 @@ class Capacidades:
     en_vivo: bool
     agente: bool
     continuar_ultima: bool = False  # retomar la última sesión de la carpeta, sin elegirla de una lista
+    cuota: bool = False  # sabe decir lo que queda de la ventana de 5 horas y la semanal: `cuota(conf, ahora)`
