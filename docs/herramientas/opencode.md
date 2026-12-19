@@ -167,3 +167,54 @@ las sesiones con `updated` en las últimas 5 h (`session list --format json` + `
 trae `time.created` fuera de la ventana, no cuenta. OpenCode no tiene ventana de cuota propia: el panel
 enseña «gasto 5 h ≈ X $» sin barra. El panel lo recuerda un minuto. **Falta comprobar la forma real de
 los mensajes de `export`** (se asume `{info: {role, cost, time}}` o campos sueltos) al instalar `opencode`.
+
+## Fase 3: lista de sesiones y uso (diseño, 2026-12-19)
+
+Para qué: ver en la lista del proyecto todas sus sesiones, de Claude Code y de OpenCode, con título,
+contexto y coste, y reanudar una sesión de OpenCode concreta (hasta ahora, solo «la última de esta carpeta»).
+
+**Comprobado antes de escribir esto** (1.19.6 en carpeta desechable, cuatro sesiones con `big-pickle`):
+- `session list` solo da las sesiones **del proyecto de la carpeta desde la que se lanza**. Para OpenCode
+  un proyecto es el primer commit de git (dos carpetas con el mismo primer commit son el mismo proyecto,
+  y la lista trae las de las dos); fuera de git es `global`. Desde una carpeta sin sesiones no imprime
+  nada. Cada llamada tarda ~1,1 s (arranca Node). Por eso `gasto_5h`, lanzado desde la carpeta del
+  Gestor, solo veía las sesiones de esa carpeta.
+- La base `~/.local/share/opencode/opencode.db` (SQLite en modo WAL) se abre en solo lectura sin estorbar.
+  La tabla `session` tiene por sesión `id`, `parent_id`, `directory` (la carpeta exacta), `title`,
+  `cost`, `tokens_*`, `time_created`/`time_updated` (ms) y `time_archived`. Los mensajes están en
+  `message.data`, con el mismo JSON que `export` (`role`, `cost`, `tokens.total`, `time.created` y
+  `time.completed`). La base guarda también cuentas y credenciales (`account`, `credential`): el Gestor
+  no las lee.
+- `export` da `{info, messages: [{info, parts}]}`, con `cost` y `time.created` en el `info` de cada
+  mensaje: la forma que suponía `gasto_5h`.
+- La interfaz reanuda con `-s <id>`.
+
+**Caminos:**
+- **A, elegido:** leer la base en solo lectura con el `sqlite3` de la biblioteca estándar. Una consulta de
+  milisegundos para todas las carpetas. En contra: el esquema no es una interfaz pública; si cambia, la
+  consulta falla y las sesiones de OpenCode no salen (con un aviso), sin tumbar el panel.
+- B: `session list` y `export`, con caché. Es la interfaz pública, pero son un proceso de Node por
+  proyecto (~1 s) y otro por sesión cambiada: con diez proyectos, diez segundos cada vez que la base cambia.
+- C: `opencode db "<SQL>"`: depende del mismo esquema que A y además arranca Node.
+
+**Lo que se ve** (aprobado: una sola lista mezclada):
+- La lista «Sesiones» trae las dos herramientas por fecha; las de OpenCode llevan la etiqueta «OpenCode».
+  Orden, buscador, órbita, contador y última actividad del proyecto y libro de coste cuentan las dos.
+- De cada sesión de OpenCode: título; fecha = `time_updated`; contexto = `tokens.total` del último mensaje
+  del asistente acabado (lo mismo que «En vivo» y la barra lateral de OpenCode); coste = `session.cost`; sin rama.
+- Solo las de primer nivel (sin `parent_id`, no las de subagentes), sin archivar y de la carpeta exacta
+  del proyecto.
+- «Reanudar» abre `opencode -m <modelo> -s <id>` en el panel con «En vivo», o en Konsole sin él. La
+  herramienta sale de la propia sesión, no de «Abrir con» (hoy, en un proyecto con `herramienta: opencode`,
+  las sesiones de Claude Code no se pueden reanudar: pedían `reanudar` a OpenCode).
+- «Volver» sirve también para una sesión nueva: el plugin apunta el identificador de `session.created`
+  (solo si no tiene `parentID`), como el gancho de Claude Code.
+- Sin base, nada. Si no se puede leer, la lista dice «No se pudieron leer las sesiones de OpenCode: …» y
+  sigue con las de Claude Code.
+- `gasto_5h` pasa a la base: suma el `cost` de los mensajes del asistente creados en las últimas 5 h, de
+  todas las carpetas.
+
+**Decisiones mías:** el camino A; la etiqueta solo en las filas de OpenCode; la carpeta de datos va en la
+configuración como `opencode` (por defecto `~/.local/share/opencode`), igual que `codex`.
+
+**Fuera:** si `session.cost` incluye a los subagentes (sin comprobar: con `big-pickle` todo cuesta 0) y Codex.
