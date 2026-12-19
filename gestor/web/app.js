@@ -14,6 +14,7 @@ const estado = {
   servicios: null, ocupados: new Set(), registro: null, agentes: null, tope: null, anteriores: false,
   modelos: null, herramientaDe: {}, // la herramienta elegida para «Nueva sesión», por proyecto
   modo: 'cabina', // 'cabina' o 'sesion': las terminales abiertas dentro del panel
+  cuotas: [], costes: {}, // la cuota de cada herramienta y el coste acumulado por proyecto (libro)
 };
 
 const barraProyectos = document.getElementById('proyectos');
@@ -21,6 +22,7 @@ const principal = document.getElementById('principal');
 const aviso = document.getElementById('aviso');
 const buscar = document.getElementById('buscar');
 const botonActualizar = document.getElementById('actualizar');
+const franjaCuota = document.getElementById('cuota');
 const accesoSesiones = document.getElementById('ir-a-sesiones');
 let modoSesion = null; // se crea al arrancar, cuando ya hay llave
 
@@ -291,7 +293,21 @@ function indicadores(d) {
       abiertas.length > 0 ? [reparto, claves] : h('p', { clase: 'mt-1.5 text-xs text-tinta-2' }, d.tiene_ficha ? 'Nada pendiente' : 'Sin ficha')),
     d.sesiones.length > 0 && h('div', { clase: `${TARJETA} col-span-2` },
       etiqueta('Coste según Claude Code'),
-      h('div', { clase: 'mt-1 flex items-end justify-between gap-3' }, cifra(enDolares(coste)), barrasDeCoste(d.sesiones))));
+      h('div', { clase: 'mt-1 flex items-end justify-between gap-3' }, cifra(enDolares(coste)), barrasDeCoste(d.sesiones))),
+    acumulado(estado.costes[d.nombre], etiqueta, cifra));
+}
+
+// El libro de coste: lo gastado en el proyecto aunque ya no estén las sesiones.
+function acumulado(libro, etiqueta, cifra) {
+  if (!libro) return null;
+  const meses = Object.entries(libro.por_mes).sort().slice(-3).reverse()
+    .map(([mes, datos]) => h('span', { clase: 'whitespace-nowrap' }, `${mes} ${enDolares(datos.coste)}`));
+  return h('div', { clase: `${TARJETA} col-span-2`, title: 'Del libro de coste del Gestor: no se pierde al borrar sesiones' },
+    etiqueta('Coste acumulado'),
+    h('div', { clase: 'mt-1 flex items-end justify-between gap-3' },
+      h('div', { clase: 'whitespace-nowrap' }, cifra(enDolares(libro.coste))),
+      h('p', { clase: 'flex flex-col text-right text-xs text-tinta-2' }, meses,
+        libro.sin_precio && h('span', {}, 'y tokens sin precio'))));
 }
 
 const NOMBRES_DE_HERRAMIENTA = { 'claude-code': 'Claude Code', opencode: 'OpenCode' };
@@ -1210,12 +1226,47 @@ async function cargar() {
     }
     estado.detalle = await api(`/api/proyecto?nombre=${encodeURIComponent(estado.elegido)}`);
     if (!estado.detalle.sesiones.some((sesion) => sesion.id === estado.sesion)) estado.sesion = null;
+    estado.costes = (await api('/api/coste').catch((error) => { if (error instanceof SinLlave) throw error; return { proyectos: {} }; })).proyectos;
+    cargarCuota().catch(() => {});
     pintarTodo();
     vigilar();
   } finally {
     botonActualizar.firstElementChild.classList.remove('animate-spin');
   }
 }
+
+// ---------- Cuota ----------
+
+const aHora = (segundos) => new Date(segundos * 1000).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+
+function pintarCuota() {
+  franjaCuota.replaceChildren(...estado.cuotas.map(({ nombre, cuota, gasto_5h: gasto }) => {
+    const { cinco_horas: cinco, semanal } = cuota || {};
+    let texto;
+    if (cinco || semanal) {
+      texto = [cinco && `5 h ${Math.round(cinco.porcentaje)} % · reinicia ${aHora(cinco.reinicia)}`,
+        semanal && `semana ${Math.round(semanal.porcentaje)} %`].filter(Boolean).join(' · ');
+    } else if (gasto != null) texto = `gasto 5 h ≈ ${enDolares(gasto)}`;
+    else texto = 'sin datos';
+    const alto = Math.max(cinco ? cinco.porcentaje : 0, semanal ? semanal.porcentaje : 0) >= 85;
+    return h('span', { clase: 'whitespace-nowrap', title: (cuota && cuota.nota) || 'Lo que queda de la cuota de la suscripción' },
+      h('span', { clase: 'text-tinta-3' }, `${nombreDeHerramienta(nombre)} `),
+      h('span', { clase: alto ? 'font-bold text-coral' : 'tabular-nums' }, texto));
+  }));
+  franjaCuota.hidden = estado.cuotas.length === 0;
+}
+
+async function cargarCuota() {
+  try {
+    estado.cuotas = (await api('/api/cuota')).herramientas;
+  } catch (error) {
+    if (error instanceof SinLlave) throw error;
+    estado.cuotas = [];
+  }
+  pintarCuota();
+}
+
+setInterval(() => { if (estado.llave && !document.hidden) cargarCuota().catch(() => {}); }, 60000);
 
 async function elegir(nombre) {
   if (nombre === estado.elegido) return;

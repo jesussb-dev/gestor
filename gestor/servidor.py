@@ -25,6 +25,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from gestor import boveda, config, lanzador, servicios, terminales, vivo
+from gestor.cuota import a_json as cuota_a_json
 from gestor.herramientas import FalloDeHerramienta
 from gestor.herramientas.claude_code import ClaudeCode
 from gestor.herramientas.opencode import OpenCode
@@ -126,6 +127,20 @@ class Panel:
         for sesion in las_sesiones:
             if sesion.coste is not None:
                 self.libro.anotar(proyecto.nombre, self.herramienta.nombre, sesion.id, sesion.coste, None, ahora)
+
+    def cuotas(self, ahora=None):
+        """Lo que queda de la cuota de cada herramienta que sabe decirlo."""
+        ahora = time.time() if ahora is None else ahora
+        lista = []
+        for herramienta in [self.herramienta, *self.otras.values()]:
+            if herramienta.capacidades.cuota:
+                cuota = herramienta.cuota(self.configuracion, ahora)
+                lista.append({"nombre": herramienta.nombre, "cuota": cuota_a_json(cuota, ahora), "gasto_5h": None})
+        return {"herramientas": lista}
+
+    def costes(self):
+        """El coste acumulado por proyecto, del libro: no depende de que sigan las sesiones."""
+        return {"proyectos": self.libro.totales()}
 
     def volcar_todo(self):
         """Anota lo que ya hay en disco: al arrancar, antes de que alguien lo borre."""
@@ -563,6 +578,10 @@ class Manejador(BaseHTTPRequestHandler):
         if metodo == "GET":
             if partes.path == "/api/proyectos":
                 return panel.proyectos()
+            if partes.path == "/api/cuota":
+                return panel.cuotas()
+            if partes.path == "/api/coste":
+                return panel.costes()
             consulta = {clave: valores[0] for clave, valores in parse_qs(partes.query).items()}
             if partes.path == "/api/proyecto":
                 return panel.proyecto(_campo(consulta, "nombre", str))
