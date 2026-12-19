@@ -27,18 +27,34 @@ const OPCIONES = {
   theme: TEMA,
 };
 
-// Para descartar a la GPU como causa de un pintado raro: `?sinwebgl=1` en la dirección lo apaga
-// (y se recuerda en este navegador), `?sinwebgl=0` lo vuelve a encender. Aplica a las terminales
-// que se muestran a partir de ahí.
+// WebGL en Firefox (159, Intel, Wayland) pinta la terminal con el rojo y el azul cambiados (la
+// mascota de Claude Code sale azul) y parpadea con esos tonos hasta que se mueve la ventana; el
+// pintado normal de xterm sale bien. Por eso en Firefox empieza apagado.
+// `?sinwebgl=1` en la dirección lo apaga, `?sinwebgl=0` lo enciende, y se recuerda en este navegador.
+// Aplica a las terminales que se muestran a partir de ahí.
 function sinWebgl() {
   try {
     const pedido = new URLSearchParams(location.search).get('sinwebgl');
-    if (pedido === '1') localStorage.setItem('gestor.sinwebgl', '1');
-    else if (pedido === '0') localStorage.removeItem('gestor.sinwebgl');
-    return localStorage.getItem('gestor.sinwebgl') === '1';
+    if (pedido === '1' || pedido === '0') localStorage.setItem('gestor.sinwebgl', pedido);
+    const guardado = localStorage.getItem('gestor.sinwebgl');
+    if (guardado) return guardado === '1';
   } catch {
-    return false;
+    // sin almacenamiento: se decide por el navegador
   }
+  return /firefox/i.test(navigator.userAgent);
+}
+
+// Lo último que midió el hueco (`filas,columnas`), también entre recargas: el panel lo manda en sus
+// peticiones para que la sesión que se abra nazca ya con ese tamaño y no se ajuste a mitad de
+// su primera pantalla.
+const CLAVE_TAMANO = 'gestor.tamano';
+
+export function tamanoDelHueco() {
+  try { return localStorage.getItem(CLAVE_TAMANO) || ''; } catch { return ''; }
+}
+
+function recordarTamano(filas, columnas) {
+  try { localStorage.setItem(CLAVE_TAMANO, `${filas},${columnas}`); } catch { /* sin almacenamiento */ }
 }
 
 // filas, columnas: el tamaño que tiene la sesión en el servidor. Lo ya pintado se repinta con
@@ -75,6 +91,7 @@ export function crearTerminal({ filas, columnas, alTeclear, alCambiarTamano }) {
       cuadro = 0;
       if (!nodo.isConnected || nodo.clientWidth === 0 || nodo.clientHeight === 0) return;
       ajuste.fit();
+      recordarTamano(terminal.rows, terminal.cols);
       avisarTamano();
     });
   }

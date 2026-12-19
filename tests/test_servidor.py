@@ -148,7 +148,7 @@ class ConServidor(unittest.TestCase):
         self.addCleanup(self.servidor.server_close)
         self.addCleanup(self.servidor.shutdown)
 
-    def pedir(self, metodo, ruta, cuerpo=None, token=TOKEN, host=None, origen=None, crudo=None):
+    def pedir(self, metodo, ruta, cuerpo=None, token=TOKEN, host=None, origen=None, crudo=None, tamano=None):
         conexion = http.client.HTTPConnection("127.0.0.1", self.puerto, timeout=5)
         self.addCleanup(conexion.close)
         conexion.putrequest(metodo, ruta, skip_host=True)
@@ -157,6 +157,8 @@ class ConServidor(unittest.TestCase):
             conexion.putheader("X-Gestor-Token", token)
         if origen is not None:
             conexion.putheader("Origin", origen)
+        if tamano is not None:
+            conexion.putheader("X-Gestor-Tamano", tamano)
         datos = crudo if crudo is not None else (json.dumps(cuerpo).encode() if cuerpo is not None else None)
         if datos is not None:
             conexion.putheader("Content-Type", "application/json")
@@ -889,6 +891,20 @@ class TerminalesPorHttp(ConServidor):
             with self.subTest(datos=datos):
                 estado, _ = self.terminal(accion="teclas", datos=datos)
                 self.assertEqual(estado, 400)
+
+    def test_el_tamano_del_hueco_que_manda_la_pagina_se_recuerda_para_abrir(self):
+        cuerpo = {"id": "nada", "accion": "teclas", "datos": "x"}
+        self.pedir("POST", "/api/terminal", cuerpo, tamano="41,133")
+        descripcion = terminales.Terminales.abrir(self.abiertas, "Demo", "t", self.repo, ["cat"])
+        self.assertEqual((descripcion["filas"], descripcion["columnas"]), (41, 133))
+
+    def test_un_tamano_del_hueco_roto_se_ignora(self):
+        cuerpo = {"id": "nada", "accion": "teclas", "datos": "x"}
+        for mal in ("x", "1,2,3", "0,0", "30,99999", "30"):
+            with self.subTest(mal=mal):
+                self.pedir("POST", "/api/terminal", cuerpo, tamano=mal)
+                descripcion = terminales.Terminales.abrir(self.abiertas, "Demo", "t", self.repo, ["cat"])
+                self.assertEqual((descripcion["filas"], descripcion["columnas"]), (30, 120))
 
     def test_cambiar_el_tamano(self):
         self.assertEqual(self.terminal(accion="tamano", filas=40, columnas=100), (200, {"hecho": True}))

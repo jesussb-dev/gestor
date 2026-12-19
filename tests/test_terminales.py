@@ -87,6 +87,24 @@ class AbrirYRepartir(Base):
         porDefecto = self.abrir(["cat"])
         self.assertEqual((porDefecto["filas"], porDefecto["columnas"]), (30, 120))
 
+    def test_sin_tamano_pedido_nace_con_el_ultimo_que_se_recordo(self):
+        self.t.recordar_tamano(41, 133)
+        descripcion = self.abrir(["cat"])
+        self.assertEqual((descripcion["filas"], descripcion["columnas"]), (41, 133))
+        # Lo pedido a mano manda sobre lo recordado.
+        otra = self.abrir(["cat"], filas=20, columnas=80)
+        self.assertEqual((otra["filas"], otra["columnas"]), (20, 80))
+
+    def test_cambiar_el_tamano_de_una_terminal_se_recuerda_para_la_siguiente(self):
+        primera = self.abrir(["cat"])
+        self.t.redimensionar(primera["id"], 44, 150)
+        siguiente = self.abrir(["cat"])
+        self.assertEqual((siguiente["filas"], siguiente["columnas"]), (44, 150))
+
+    def test_un_tamano_recordado_absurdo_se_ignora(self):
+        self.t.recordar_tamano(1, 5000)
+        self.assertEqual(self.abrir(["cat"])["filas"], 30)
+
     def test_cada_terminal_tiene_su_identificador(self):
         self.assertNotEqual(self.abrir(["cat"])["id"], self.abrir(["cat"])["id"])
 

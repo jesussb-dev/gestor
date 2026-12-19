@@ -7,6 +7,7 @@
 import { h, svg, icono, enLinea, markdown, elementosDeLista } from './md.js';
 import { crearEscena, colorDeProyecto } from './escena.js';
 import { crearModoSesion } from './sesion.js';
+import { tamanoDelHueco } from './terminal.js';
 
 const estado = {
   llave: null, proyectos: [], aviso: 150000, elegido: null, detalle: null,
@@ -121,14 +122,14 @@ function leerLlave() {
   const traida = location.hash.match(/^#t=([\w-]+)$/);
   if (!traida) return guardado('gestor-llave');
   guardado('gestor-llave', traida[1]);
-  history.replaceState(null, '', location.pathname);
+  history.replaceState(null, '', location.pathname + location.search); // el `?sinwebgl=` se queda hasta que `terminal.js` lo lea
   return traida[1];
 }
 
 class SinLlave extends Error {}
 
 async function api(ruta, cuerpo) {
-  const opciones = { headers: { 'X-Gestor-Token': estado.llave || '' } };
+  const opciones = { headers: { 'X-Gestor-Token': estado.llave || '', 'X-Gestor-Tamano': tamanoDelHueco() } };
   if (cuerpo) {
     opciones.method = 'POST';
     opciones.headers['Content-Type'] = 'application/json';

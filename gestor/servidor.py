@@ -58,8 +58,8 @@ ENTRADAS_DE_BITACORA = 5
 CARACTERES_POR_TOKEN = 3.6
 LATIDO = 15  # segundos sin sucesos tras los que el flujo de las terminales manda un latido
 ESPERA_DE_ENVIO = 30  # segundos que el flujo espera a una página que no lee antes de retirarla
-FILAS = (2, 500)
-COLUMNAS = (2, 1000)
+FILAS = terminales.FILAS
+COLUMNAS = terminales.COLUMNAS
 # Los estilos en línea se admiten por xterm.js, que inserta sus propias hojas de estilo.
 POLITICA = (
     "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; "
@@ -602,6 +602,7 @@ class Manejador(BaseHTTPRequestHandler):
         recibido = self.headers.get("X-Gestor-Token", "").encode("latin-1", "replace")
         if not hmac.compare_digest(recibido, self.server.token.encode()):
             return self._json(403, {"error": "Falta el token de este arranque."})
+        self._recordar_tamano_del_hueco()
         if metodo == "GET" and partes.path == "/api/terminales/flujo":
             return self._flujo()
         # Solo se recoge lo que falla al preparar la respuesta; si al enviarla la página ya no
@@ -614,6 +615,17 @@ class Manejador(BaseHTTPRequestHandler):
             traceback.print_exc()
             estado, datos = 500, {"error": "Error interno del gestor. El detalle está en su terminal."}
         self._json(estado, datos)
+
+    def _recordar_tamano_del_hueco(self):
+        """La página dice cuánto mide el hueco de su terminal (`filas,columnas`) en cada petición.
+
+        Así la sesión que se abra nace con ese tamaño. Un valor roto se ignora: no es un fallo.
+        """
+        try:
+            filas, columnas = (int(parte) for parte in self.headers.get("X-Gestor-Tamano", "").split(","))
+        except ValueError:
+            return
+        self.server.panel.abiertas.recordar_tamano(filas, columnas)
 
     def _api(self, metodo, partes):
         panel = self.server.panel

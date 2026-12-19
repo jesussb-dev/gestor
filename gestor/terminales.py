@@ -18,6 +18,9 @@ import termios
 import threading
 import time
 
+FILAS = (2, 500)  # los tamaños que se aceptan
+COLUMNAS = (2, 1000)
+TAMANO_INICIAL = (30, 120)  # mientras la página no ha dicho cuánto mide su hueco
 MEMORIA = 512 * 1024  # bytes de salida reciente que se guardan por terminal
 ESPERA_AL_CERRAR = 3.0  # segundos entre SIGHUP y SIGKILL
 LECTURA = 65536  # bytes por lectura de la pseudoterminal
@@ -105,14 +108,27 @@ class Terminales:
         self._cerrojo = threading.Lock()
         self._abiertas = {}
         self._colas = []
+        # El último tamaño que se sabe que tiene el hueco de la página: con él nacen las nuevas, para
+        # que la orden no pinte su primera pantalla a un tamaño y la página la ajuste al instante.
+        self._tamano = TAMANO_INICIAL
+
+    def recordar_tamano(self, filas, columnas):
+        """Apunta cuánto mide el hueco de la página; lo absurdo se ignora."""
+        if FILAS[0] <= filas <= FILAS[1] and COLUMNAS[0] <= columnas <= COLUMNAS[1]:
+            self._tamano = (filas, columnas)
 
     @property
     def escuchan(self):
         with self._cerrojo:
             return len(self._colas)
 
-    def abrir(self, proyecto, titulo, directorio, orden, sesion=None, filas=30, columnas=120, entorno=None):
-        """Abre la orden en una pseudoterminal. Sin `entorno`, hereda el del gestor."""
+    def abrir(self, proyecto, titulo, directorio, orden, sesion=None, filas=None, columnas=None, entorno=None):
+        """Abre la orden en una pseudoterminal. Sin `entorno`, hereda el del gestor.
+
+        Sin `filas` ni `columnas`, nace con el último tamaño recordado del hueco de la página.
+        """
+        filas = self._tamano[0] if filas is None else filas
+        columnas = self._tamano[1] if columnas is None else columnas
         entorno = os.environ if entorno is None else entorno
         maestro, esclavo = pty.openpty()
         try:
@@ -214,6 +230,7 @@ class Terminales:
                 termios.tcsetwinsize(terminal.maestro, (filas, columnas))
                 with self._cerrojo:
                     terminal.filas, terminal.columnas = filas, columnas
+                self.recordar_tamano(filas, columnas)
 
     def cerrar(self, id):
         """La quita, avisa de la baja y mata lo que quede, sin esperar a que muera."""
