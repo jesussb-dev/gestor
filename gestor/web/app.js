@@ -1239,19 +1239,40 @@ async function cargar() {
 
 const aHora = (segundos) => new Date(segundos * 1000).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
 
+// Una ventana de la cuota: su nombre, una barra que se llena con lo gastado y la hora del reinicio.
+// Cada ventana tiene su color (5 h dorado, semana violeta) y pasa a coral cuando va por el 85 %.
+const VENTANAS = {
+  cinco: { nombre: '5 h', texto: 'text-oro', barra: 'bg-oro', borde: 'border-oro/40 bg-oro/8' },
+  semana: { nombre: 'semana', texto: 'text-violeta', barra: 'bg-violeta', borde: 'border-violeta/40 bg-violeta/8' },
+};
+
+function ventanaDeCuota(clave, datos) {
+  const estilo = VENTANAS[clave];
+  const alta = datos.porcentaje >= 85;
+  const lleno = h('span', { clase: `absolute inset-y-0 left-0 rounded-full ${alta ? 'bg-coral' : estilo.barra}` });
+  lleno.style.width = `${Math.max(2, Math.min(100, datos.porcentaje))}%`;
+  return h('span', {
+    clase: `inline-flex items-center gap-2 rounded-full border px-3 py-1 ${alta ? 'border-coral/50 bg-coral/10' : estilo.borde}`,
+    title: `${estilo.nombre}: ${Math.round(datos.porcentaje)} % usado · reinicia ${aHora(datos.reinicia)}`,
+  },
+  h('span', { clase: `font-semibold ${alta ? 'text-coral' : estilo.texto}` }, estilo.nombre),
+  h('span', { clase: 'relative block h-1.5 w-14 overflow-hidden rounded-full bg-niebla/15' }, lleno),
+  h('span', { clase: `font-semibold tabular-nums ${alta ? 'text-coral' : 'text-tinta'}` }, `${Math.round(datos.porcentaje)} %`),
+  h('span', { clase: 'text-tinta-3 tabular-nums' }, aHora(datos.reinicia)));
+}
+
 function pintarCuota() {
   franjaCuota.replaceChildren(...estado.cuotas.map(({ nombre, cuota, gasto_5h: gasto }) => {
     const { cinco_horas: cinco, semanal } = cuota || {};
-    let texto;
+    let ventanas;
     if (cinco || semanal) {
-      texto = [cinco && `5 h ${Math.round(cinco.porcentaje)} % usado · reinicia ${aHora(cinco.reinicia)}`,
-        semanal && `semana ${Math.round(semanal.porcentaje)} % usado`].filter(Boolean).join(' · ');
-    } else if (gasto != null) texto = `gasto 5 h ≈ ${enDolares(gasto)}`;
-    else texto = 'sin datos';
-    const alto = Math.max(cinco ? cinco.porcentaje : 0, semanal ? semanal.porcentaje : 0) >= 85;
-    return h('span', { clase: 'whitespace-nowrap', title: (cuota && cuota.nota) || 'Porcentaje ya gastado de la cuota de la suscripción' },
-      h('span', { clase: 'text-tinta-3' }, `${nombreDeHerramienta(nombre)} `),
-      h('span', { clase: alto ? 'font-bold text-coral' : 'tabular-nums' }, texto));
+      ventanas = [cinco && ventanaDeCuota('cinco', cinco), semanal && ventanaDeCuota('semana', semanal)];
+    } else {
+      const texto = gasto != null ? `gasto 5 h ≈ ${enDolares(gasto)}` : 'sin datos';
+      ventanas = h('span', { clase: 'text-tinta-2', title: (cuota && cuota.nota) || 'Sin dato de la cuota' }, texto);
+    }
+    return h('span', { clase: 'inline-flex items-center gap-3 whitespace-nowrap' },
+      h('span', { clase: 'text-tinta-3' }, nombreDeHerramienta(nombre)), ventanas);
   }));
   franjaCuota.hidden = estado.cuotas.length === 0;
 }
