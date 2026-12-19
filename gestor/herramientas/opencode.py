@@ -5,6 +5,7 @@ sesiones, sin uso, sin «En vivo» y sin agente autónomo: eso son fases posteri
 """
 
 import json
+import subprocess
 from pathlib import Path
 
 from gestor import vivo
@@ -42,3 +43,36 @@ class OpenCode:
         contenido = json.dumps(ajustes, ensure_ascii=False)
         orden = ["env", f"OPENCODE_CONFIG_CONTENT={contenido}", *entorno, self.ejecutable, "-m", self.modelo]
         return [*orden, "--continue"] if continuar else orden
+
+    def gasto_5h(self, ahora, ejecutar=subprocess.run):
+        """Dólares de las últimas 5 horas, o None si no se puede saber.
+
+        OpenCode no tiene ventana de cuota propia: se suman los mensajes del asistente de las sesiones
+        tocadas en esas 5 horas (`session list` y `export`). Es aproximado: de un mensaje sin hora
+        se cuenta todo lo que trae. Formato de `export` sin comprobar con el `opencode` real."""
+        desde = ahora - 5 * 3600
+        try:
+            sesiones = json.loads(self._pedir(ejecutar, "session", "list", "--format", "json"))
+            recientes = [s["id"] for s in sesiones if s["updated"] / 1000 >= desde]
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+            return None
+        total = 0.0
+        for identificador in recientes:
+            try:
+                mensajes = json.loads(self._pedir(ejecutar, "export", identificador))["messages"]
+            except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+                continue
+            for mensaje in mensajes:
+                info = mensaje.get("info", mensaje) if isinstance(mensaje, dict) else {}
+                coste = info.get("cost")
+                if info.get("role") != "assistant" or isinstance(coste, bool) or not isinstance(coste, (int, float)):
+                    continue
+                creado = (info.get("time") or {}).get("created")
+                if isinstance(creado, (int, float)) and creado / 1000 < desde:
+                    continue
+                total += coste
+        return total
+
+    def _pedir(self, ejecutar, *argumentos):
+        orden = [self.ejecutable, *argumentos]
+        return ejecutar(orden, capture_output=True, text=True, timeout=30, check=True).stdout

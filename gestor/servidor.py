@@ -67,6 +67,9 @@ POLITICA = (
 )
 
 
+GASTO_VIGENTE = 60  # segundos que se recuerda el gasto de 5 horas de una herramienta
+
+
 class Fallo(Exception):
     def __init__(self, estado, mensaje):
         super().__init__(mensaje)
@@ -109,6 +112,8 @@ class Panel:
         }
         self.abiertas = abiertas or terminales.Terminales()
         self.vigia = vigia or vivo.Vigia(self._publicar_vivo)
+        self._gastos = {}  # herramienta → (cuándo se calculó, gasto de 5 horas)
+        self._cierre_gasto = threading.Lock()
         self._apertura = threading.Lock()  # mirar si una sesión ya está abierta y abrirla, de una vez
 
     def _buscar(self, nombre):
@@ -137,10 +142,24 @@ class Panel:
             if herramienta.capacidades.cuota:
                 cuota = herramienta.cuota(self.configuracion, ahora)
                 lista.append({"nombre": herramienta.nombre, "cuota": cuota_a_json(cuota, ahora), "gasto_5h": None})
+        for herramienta in self.otras.values():
+            gasto = self._gasto_5h(herramienta, ahora) if hasattr(herramienta, "gasto_5h") else None
+            if gasto is not None:
+                lista.append({"nombre": herramienta.nombre, "cuota": None, "gasto_5h": gasto})
         if (self.configuracion.codex / "sessions").is_dir():
             cuota = codex_cuota.leer_cuota(self.configuracion.codex, ahora)
             lista.append({"nombre": "codex", "cuota": cuota_a_json(cuota, ahora), "gasto_5h": None})
         return {"herramientas": lista}
+
+    def _gasto_5h(self, herramienta, ahora):
+        """El gasto de 5 horas de una herramienta sin cuota propia; se recuerda un minuto, porque
+        calcularlo lanza la herramienta."""
+        with self._cierre_gasto:
+            visto = self._gastos.get(herramienta.nombre)
+            if visto is None or ahora - visto[0] >= GASTO_VIGENTE:
+                visto = (ahora, herramienta.gasto_5h(ahora))
+                self._gastos[herramienta.nombre] = visto
+            return visto[1]
 
     def costes(self):
         """El coste acumulado por proyecto, del libro: no depende de que sigan las sesiones."""

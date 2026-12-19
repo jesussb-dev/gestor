@@ -159,3 +159,11 @@ en el mismo formato de líneas que `gancho.py`, así que `vivo.py` lo lee igual.
 - **No se ve:** skills (`skills: null`; la columna dice «Esta herramienta no avisa de sus skills»), otras
   herramientas que tocan ficheros (`apply_patch`, `bash`: no se miran) y la rama sale de git.
 - **Prueba:** `tests/test_opencode.py` · `ElPluginDeEnVivo` ejecuta el plugin con `node` de verdad.
+
+### Gasto de las últimas 5 horas (2026-12-19, sin comprobar con el `opencode` real)
+
+`OpenCode.gasto_5h` (`gestor/herramientas/opencode.py`) suma el `cost` de los mensajes del asistente de
+las sesiones con `updated` en las últimas 5 h (`session list --format json` + `export <id>`); si el mensaje
+trae `time.created` fuera de la ventana, no cuenta. OpenCode no tiene ventana de cuota propia: el panel
+enseña «gasto 5 h ≈ X $» sin barra. El panel lo recuerda un minuto. **Falta comprobar la forma real de
+los mensajes de `export`** (se asume `{info: {role, cost, time}}` o campos sueltos) al instalar `opencode`.

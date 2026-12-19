@@ -262,3 +262,74 @@ class ConOpenCode(ConServidor):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+AHORA = 1_800_000_000.0
+
+
+def ms(segundos):
+    return int(segundos * 1000)
+
+
+class Salidas:
+    """Un `opencode` de mentira: contesta a `session list` y a `export <id>` y apunta lo que le piden."""
+
+    def __init__(self, lista, exportaciones):
+        self.lista, self.exportaciones, self.pedidas = lista, exportaciones, []
+
+    def __call__(self, orden, **_):
+        self.pedidas.append(orden)
+        if orden[1:3] == ["session", "list"]:
+            salida = self.lista
+        else:
+            salida = self.exportaciones[orden[2]]
+        texto = salida if isinstance(salida, str) else json.dumps(salida)
+        return subprocess.CompletedProcess(orden, 0, stdout=texto, stderr="")
+
+
+def mensaje(coste, creado=None, rol="assistant"):
+    info = {"role": rol, "cost": coste}
+    if creado is not None:
+        info["time"] = {"created": ms(creado)}
+    return {"info": info, "parts": []}
+
+
+class ElGastoDeCincoHoras(unittest.TestCase):
+    def test_suma_solo_sesiones_de_las_ultimas_5_horas(self):
+        salidas = Salidas(
+            [{"id": "ses_a", "updated": ms(AHORA - 3600)}, {"id": "ses_b", "updated": ms(AHORA - 6 * 3600)}],
+            {"ses_a": {"info": {}, "messages": [mensaje(0.5), mensaje(0.25), mensaje(9.0, rol="user")]}},
+        )
+        self.assertEqual(OpenCode(MODELO).gasto_5h(AHORA, ejecutar=salidas), 0.75)
+        self.assertNotIn(["opencode", "export", "ses_b"], salidas.pedidas)
+
+    def test_de_una_sesion_vieja_tocada_hoy_solo_cuentan_los_mensajes_de_la_ventana(self):
+        salidas = Salidas(
+            [{"id": "ses_a", "updated": ms(AHORA - 60)}],
+            {"ses_a": {"messages": [mensaje(4.0, creado=AHORA - 86400), mensaje(1.0, creado=AHORA - 120)]}},
+        )
+        self.assertEqual(OpenCode(MODELO).gasto_5h(AHORA, ejecutar=salidas), 1.0)
+
+    def test_usa_el_ejecutable_de_la_configuracion(self):
+        salidas = Salidas([], {})
+        OpenCode(MODELO, ejecutable="/o/oc").gasto_5h(AHORA, ejecutar=salidas)
+        self.assertEqual(salidas.pedidas[0][0], "/o/oc")
+
+    def test_sin_sesiones_recientes_es_cero(self):
+        self.assertEqual(OpenCode(MODELO).gasto_5h(AHORA, ejecutar=Salidas([], {})), 0.0)
+
+    def test_sin_opencode_es_none(self):
+        def falta(orden, **_):
+            raise FileNotFoundError(orden[0])
+
+        self.assertIsNone(OpenCode(MODELO).gasto_5h(AHORA, ejecutar=falta))
+
+    def test_salida_que_no_es_json_es_none(self):
+        self.assertIsNone(OpenCode(MODELO).gasto_5h(AHORA, ejecutar=Salidas("no es json", {})))
+
+    def test_una_exportacion_rota_no_estropea_las_demas(self):
+        salidas = Salidas(
+            [{"id": "ses_a", "updated": ms(AHORA)}, {"id": "ses_b", "updated": ms(AHORA)}],
+            {"ses_a": "{roto", "ses_b": {"messages": [mensaje(2.0)]}},
+        )
+        self.assertEqual(OpenCode(MODELO).gasto_5h(AHORA, ejecutar=salidas), 2.0)
