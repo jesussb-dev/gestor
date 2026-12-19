@@ -802,7 +802,25 @@ const enDolares = (coste) => `${coste.toLocaleString('es-ES', { minimumFractionD
 
 // ---------- La escena ----------
 
+// En algunos equipos WebGL animado a pantalla completa deja bandas de basura en toda la ventana
+// (visto en Firefox y Epiphany con Intel UHD y Mesa 26.2; una página de prueba con un solo shader
+// también falla, así que no es de la escena). `?escena=no` no la crea (queda el medidor plano),
+// `?escena=plana` la pinta sin el posproceso y `?escena=si` la devuelve a lo normal. Se recuerda
+// en este navegador y aplica a la escena que se cree a partir de ahí.
+function pruebaDeEscena() {
+  try {
+    const pedido = new URLSearchParams(location.search).get('escena');
+    if (pedido === 'no' || pedido === 'plana') localStorage.setItem('gestor.escena', pedido);
+    else if (pedido === 'si') localStorage.removeItem('gestor.escena');
+    return localStorage.getItem('gestor.escena');
+  } catch {
+    return null;
+  }
+}
+
 export function crearEscena({ lienzo, visor, capa, reducido = false }) {
+  const prueba = pruebaDeEscena();
+  if (prueba === 'no') return null;
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas: lienzo, antialias: false, alpha: false, powerPreference: 'high-performance' });
@@ -821,6 +839,7 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
   let compositor = null;
   let brilloPosterior = null;
   try {
+    if (prueba === 'plana') throw new Error('escena sin posproceso');
     const destino = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 2 });
     compositor = new EffectComposer(renderer, destino);
     compositor.setPixelRatio(escalaPixel);
