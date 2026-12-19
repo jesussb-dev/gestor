@@ -8,7 +8,7 @@ from gestor import servicios
 from gestor.boveda import TOPE_RESUMEN, leer, leer_cabecera
 
 RUTA = Path.home() / ".config" / "gestor" / "config.json"
-_RUTAS = ("boveda", "proyectos", "sesiones", "cache", "datos", "codex")
+_RUTAS = ("boveda", "proyectos", "sesiones", "cache", "datos", "codex", "opencode")
 
 
 class ConfiguracionInvalida(Exception):
@@ -22,6 +22,7 @@ class Configuracion:
     sesiones: Path = Path.home() / ".claude" / "projects"
     cache: Path = Path.home() / ".cache" / "gestor"
     codex: Path = Path.home() / ".codex"  # CODEX_HOME: de sus registros salen la cuota y los tokens de Codex
+    opencode: Path = Path.home() / ".local" / "share" / "opencode"  # la carpeta de su base (`opencode.db`)
     datos: Path = Path.home() / ".local" / "share" / "gestor"  # lo que se guarda para siempre (libro de coste)
     # Orden que abre la terminal; detrás se añade la orden de `claude`. `{dir}` es el proyecto.
     terminal: list = field(default_factory=lambda: ["konsole", "--separate", "--workdir", "{dir}", "-e"])

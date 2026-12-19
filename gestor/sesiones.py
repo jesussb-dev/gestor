@@ -14,6 +14,7 @@ VENTANA = 262_144
 VENTANA_MAXIMA = 16 * VENTANA
 
 _ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+_ID_DE_OPENCODE = re.compile(r"ses_[0-9A-Za-z]{10,64}")
 _cache = {}
 
 
@@ -26,10 +27,16 @@ class Sesion:
     coste: float | None
     rama: str
     tamano: int
+    herramienta: str = "claude-code"  # la que la guardó: con ella se reanuda
 
 
 def es_id(texto):
     return isinstance(texto, str) and bool(_ID.match(texto))
+
+
+def es_id_de_opencode(texto):
+    """Identificador de sesión de OpenCode (`ses_…`): seguro de pasar como argumento de `-s`."""
+    return isinstance(texto, str) and bool(_ID_DE_OPENCODE.fullmatch(texto))
 
 
 def carpeta_de_sesiones(ruta_proyecto, base=None):

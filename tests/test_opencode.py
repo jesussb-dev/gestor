@@ -1,7 +1,9 @@
 """OpenCode como segunda herramienta: su orden, su configuración y su paso por el panel."""
 
+import contextlib
 import json
 import shutil
+import sqlite3
 import subprocess
 import tempfile
 import time
@@ -9,14 +11,134 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from gestor import config, servidor, vivo
-from gestor.herramientas import Capacidades
+from gestor import config, servidor, sesiones, vivo
+from gestor.herramientas import Capacidades, FalloDeHerramienta, opencode_base
 from gestor.herramientas.opencode import GANCHO, OpenCode
 from tests.test_config import CarpetaTemporal
 from tests.test_servidor import ID, ConServidor
 
 PROYECTO = SimpleNamespace(nombre="Demo")
 MODELO = "opencode/deepseek-v4.1-flash-free"
+
+# Las dos tablas que lee el Gestor, tal como las crea OpenCode 1.19.6 (copiadas de una base real).
+ESQUEMA_1_19_6 = """
+CREATE TABLE `session` (
+  `id` text PRIMARY KEY, `project_id` text NOT NULL, `workspace_id` text, `parent_id` text,
+  `slug` text NOT NULL, `directory` text NOT NULL, `path` text, `title` text NOT NULL,
+  `version` text NOT NULL, `share_url` text, `summary_additions` integer, `summary_deletions` integer,
+  `summary_files` integer, `summary_diffs` text, `metadata` text, `cost` real DEFAULT 0 NOT NULL,
+  `tokens_input` integer DEFAULT 0 NOT NULL, `tokens_output` integer DEFAULT 0 NOT NULL,
+  `tokens_reasoning` integer DEFAULT 0 NOT NULL, `tokens_cache_read` integer DEFAULT 0 NOT NULL,
+  `tokens_cache_write` integer DEFAULT 0 NOT NULL, `revert` text, `permission` text, `agent` text,
+  `model` text, `time_created` integer NOT NULL, `time_updated` integer NOT NULL, `time_compacting` integer,
+  `time_archived` integer,
+  CONSTRAINT `fk_session_project_id_project_id_fk` FOREIGN KEY (`project_id`) REFERENCES `project`(`id`) ON DELETE CASCADE
+);
+CREATE TABLE `message` (
+  `id` text PRIMARY KEY, `session_id` text NOT NULL, `time_created` integer NOT NULL,
+  `time_updated` integer NOT NULL, `data` text NOT NULL,
+  CONSTRAINT `fk_message_session_id_session_id_fk` FOREIGN KEY (`session_id`) REFERENCES `session`(`id`) ON DELETE CASCADE
+);
+"""
+
+
+def crear_base(datos, sesiones=(), mensajes=(), esquema=ESQUEMA_1_19_6):
+    """Una `opencode.db` en `datos` con esas sesiones (diccionarios con las columnas que cambian) y
+    esos mensajes (`(sesion, data, creado_ms)`; `data` es un diccionario o el texto crudo)."""
+    datos = Path(datos)
+    datos.mkdir(parents=True, exist_ok=True)
+    with contextlib.closing(sqlite3.connect(datos / "opencode.db")) as base, base:
+        base.executescript(esquema)
+        for sesion in sesiones:
+            fila = {"project_id": "p", "slug": "s", "title": "", "version": "1.19.6", "time_created": 1, **sesion}
+            fila.setdefault("time_updated", fila["time_created"])
+            base.execute(
+                f"INSERT INTO session ({', '.join(fila)}) VALUES ({', '.join('?' * len(fila))})", list(fila.values())
+            )
+        for numero, (sesion, data, creado) in enumerate(mensajes):
+            crudo = data if isinstance(data, str) else json.dumps(data)
+            base.execute(
+                "INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES (?, ?, ?, ?, ?)",
+                (f"msg_{numero}", sesion, creado, creado, crudo),
+            )
+
+
+def respuesta(total, acabada=True, coste=0.0, creado=1):
+    """El `data` de un mensaje del asistente, con la forma de la 1.19.6."""
+    tiempo = {"created": creado, **({"completed": creado + 1} if acabada else {})}
+    return {"role": "assistant", "cost": coste, "tokens": {"total": total}, "time": tiempo}
+
+
+class LaBase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.raiz = Path(tmp.name)
+        self.datos = self.raiz / "opencode"
+        self.carpeta = self.raiz / "Projects" / "Demo"
+        self.carpeta.mkdir(parents=True)
+
+    def test_da_las_de_la_carpeta_con_titulo_fecha_contexto_y_coste(self):
+        otra = self.raiz / "Projects" / "Otra"
+        crear_base(self.datos, [
+            {"id": "ses_vieja00000000", "directory": str(self.carpeta), "title": "La vieja", "cost": 0.5, "time_updated": 1_700_000_000_000},
+            {"id": "ses_nueva00000000", "directory": str(self.carpeta), "title": "La nueva", "cost": 1.25, "time_updated": 1_800_000_000_000},
+            {"id": "ses_ajena00000000", "directory": str(otra), "title": "Ajena", "time_updated": 1_900_000_000_000},
+        ])
+        lista = opencode_base.sesiones_de(self.datos, self.carpeta)
+        self.assertEqual([s.id for s in lista], ["ses_nueva00000000", "ses_vieja00000000"])
+        nueva = lista[0]
+        self.assertEqual((nueva.titulo, nueva.coste, nueva.herramienta), ("La nueva", 1.25, "opencode"))
+        self.assertEqual((nueva.fecha, nueva.rama), ("2027-01-15T08:00:00.000Z", ""))
+
+    def test_el_contexto_es_el_del_ultimo_mensaje_acabado(self):
+        crear_base(
+            self.datos,
+            [{"id": "ses_con000000000", "directory": str(self.carpeta), "time_updated": 2},
+             {"id": "ses_sin000000000", "directory": str(self.carpeta), "time_updated": 1}],
+            [("ses_con000000000", respuesta(100), 10), ("ses_con000000000", {"role": "user", "time": {"created": 15}}, 15),
+             ("ses_con000000000", respuesta(300), 20), ("ses_con000000000", respuesta(900, acabada=False), 30)],
+        )
+        con, sin = opencode_base.sesiones_de(self.datos, self.carpeta)
+        self.assertEqual((con.contexto, sin.contexto), (300, None))
+
+    def test_sin_subagentes_ni_archivadas(self):
+        crear_base(self.datos, [
+            {"id": "ses_madre0000000", "directory": str(self.carpeta)},
+            {"id": "ses_hija00000000", "directory": str(self.carpeta), "parent_id": "ses_madre0000000"},
+            {"id": "ses_archivada000", "directory": str(self.carpeta), "time_archived": 5},
+        ])
+        self.assertEqual([s.id for s in opencode_base.sesiones_de(self.datos, self.carpeta)], ["ses_madre0000000"])
+
+    def test_un_mensaje_roto_no_estropea_la_lista(self):
+        crear_base(
+            self.datos,
+            [{"id": "ses_rota00000000", "directory": str(self.carpeta)}],
+            [("ses_rota00000000", respuesta(400), 10), ("ses_rota00000000", "no es json", 20)],
+        )
+        (sesion,) = opencode_base.sesiones_de(self.datos, self.carpeta)
+        self.assertEqual(sesion.contexto, 400)
+
+    def test_la_carpeta_por_enlace_simbolico(self):
+        enlace = self.raiz / "enlace"
+        enlace.symlink_to(self.carpeta)
+        crear_base(self.datos, [{"id": "ses_real00000000", "directory": str(self.carpeta)}])
+        self.assertEqual([s.id for s in opencode_base.sesiones_de(self.datos, enlace)], ["ses_real00000000"])
+
+    def test_sin_base_es_lista_vacia(self):
+        self.assertEqual(opencode_base.sesiones_de(self.datos, self.carpeta), [])
+        self.assertFalse((self.datos / "opencode.db").exists())  # leer no la crea
+
+    def test_otro_esquema_avisa(self):
+        crear_base(self.datos, esquema="CREATE TABLE session (id text, directory text, title text);")
+        with self.assertRaisesRegex(FalloDeHerramienta, "No se pudieron leer las sesiones de OpenCode"):
+            opencode_base.sesiones_de(self.datos, self.carpeta)
+
+    def test_los_identificadores_de_opencode(self):
+        self.assertTrue(sesiones.es_id_de_opencode("ses_d73bbef65ffeq3bCG7sgHzEyMd"))
+        for malo in ("-s", "ses_", "ses_a b", ID, None, "ses_d73bbef65ffeq3bCG7sgHzEyMd\n"):
+            with self.subTest(malo=malo):
+                self.assertFalse(sesiones.es_id_de_opencode(malo))
 
 
 class Adaptador(unittest.TestCase):
@@ -131,6 +253,10 @@ class Configuracion(CarpetaTemporal):
         c = self.cargar({"herramientas": {"opencode": {"modelo": MODELO}}, "herramienta": "opencode"})
         self.assertEqual(c.herramientas, {"opencode": {"modelo": MODELO}})
         self.assertEqual(c.herramienta, "opencode")
+
+    def test_la_carpeta_de_datos_de_opencode(self):
+        self.assertEqual(config.cargar(self.raiz / "no-existe.json").opencode, Path.home() / ".local" / "share" / "opencode")
+        self.assertEqual(self.cargar({"opencode": "~/oc"}).opencode, Path.home() / "oc")
 
     def test_sin_modelo_se_rechaza_y_dice_por_que(self):
         with self.assertRaisesRegex(config.ConfiguracionInvalida, "gratuito"):
