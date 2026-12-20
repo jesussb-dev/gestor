@@ -14,6 +14,7 @@ const estado = {
   pestana: 'tareas', busqueda: '', sesion: null, orden: 'recientes',
   servicios: null, ocupados: new Set(), registro: null, agentes: null, tope: null, anteriores: false,
   modelos: null, herramientaDe: {}, // la herramienta elegida para «Nueva sesión», por proyecto
+  motivoDe: {}, // la herramienta que no se puede usar cuyo motivo se está enseñando, por proyecto
   modo: 'cabina', // 'cabina' o 'sesion': las terminales abiertas dentro del panel
   cuotas: [], costes: {}, // la cuota de cada herramienta y el coste acumulado por proyecto (libro)
 };
@@ -316,7 +317,8 @@ const nombreDeHerramienta = (nombre) => NOMBRES_DE_HERRAMIENTA[nombre] || nombre
 
 function herramientaElegida(d) {
   const elegida = estado.herramientaDe[d.nombre];
-  return d.herramientas.find((herramienta) => herramienta.nombre === elegida) || d.herramientas.find((herramienta) => herramienta.nombre === d.herramienta);
+  const disponibles = d.herramientas.filter((herramienta) => herramienta.disponible);
+  return disponibles.find((herramienta) => herramienta.nombre === elegida) || disponibles.find((herramienta) => herramienta.nombre === d.herramienta);
 }
 
 function pintarIdentidad() {
@@ -336,17 +338,35 @@ function pintarIdentidad() {
     ? lanzar(fuera, '/api/sesion', { fuera: true, ...extra }, 'Sesión nueva abierta en Konsole.')
     : lanzar(fuera, '/api/ficha', { fuera: true }, 'Sesión abierta en Konsole para redactar la ficha.')));
 
-  // Con qué se abre: solo se pregunta si el gestor conoce más de una herramienta.
-  const elegirHerramienta = herramienta && d.herramientas.length > 1 && h('div', {
-    clase: 'mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-tinta-3',
-  },
-    h('span', {}, 'Abrir con'),
-    h('div', { clase: 'inline-flex rounded-lg border border-niebla/15 bg-niebla/5 p-0.5', role: 'group', 'aria-label': 'Herramienta de la sesión nueva' },
-      d.herramientas.map((otra) => h('button', {
-        clase: 'rounded-md px-2.5 py-1 font-medium text-tinta-3 transition-colors hover:text-tinta aria-pressed:bg-niebla/18 aria-pressed:text-tinta',
-        type: 'button', 'aria-pressed': otra.nombre === herramienta.nombre ? 'true' : 'false',
-        on: { click: () => { estado.herramientaDe[d.nombre] = otra.nombre; pintarIdentidad(); } },
-      }, nombreDeHerramienta(otra.nombre)))));
+  // Con qué se abre: solo se pregunta si el gestor ha encontrado más de una herramienta en el equipo.
+  // Las que hay pero no se pueden usar (sin modelo) salen atenuadas y, al pulsarlas, dicen por qué.
+  const conMotivo = herramienta && d.herramientas.find((otra) => !otra.disponible && otra.nombre === estado.motivoDe[d.nombre]);
+  const elegirHerramienta = herramienta && d.herramientas.length > 1 && h('div', { clase: 'mt-3' },
+    h('div', { clase: 'flex flex-wrap items-center justify-between gap-2 text-xs text-tinta-3' },
+      h('span', {}, 'Abrir con'),
+      h('div', { clase: 'inline-flex rounded-lg border border-niebla/15 bg-niebla/5 p-0.5', role: 'group', 'aria-label': 'Herramienta de la sesión nueva' },
+        d.herramientas.map((otra) => h('button', {
+          clase: otra.disponible
+            ? 'rounded-md px-2.5 py-1 font-medium text-tinta-3 transition-colors hover:text-tinta aria-pressed:bg-niebla/18 aria-pressed:text-tinta'
+            : 'rounded-md px-2.5 py-1 font-medium text-tinta-3/55 line-through decoration-tinta-3/40 transition-colors hover:text-tinta-3',
+          type: 'button',
+          'aria-pressed': otra.disponible ? (otra.nombre === herramienta.nombre ? 'true' : 'false') : null,
+          'aria-disabled': otra.disponible ? null : 'true',
+          title: otra.motivo,
+          on: {
+            click: () => {
+              if (otra.disponible) {
+                estado.herramientaDe[d.nombre] = otra.nombre;
+                delete estado.motivoDe[d.nombre];
+              } else {
+                estado.motivoDe[d.nombre] = estado.motivoDe[d.nombre] === otra.nombre ? null : otra.nombre;
+              }
+              pintarIdentidad();
+            },
+          },
+        }, nombreDeHerramienta(otra.nombre))))),
+    conMotivo && h('p', { clase: 'mt-2 text-xs leading-snug text-coral', role: 'status' },
+      `${nombreDeHerramienta(conMotivo.nombre)} no se puede usar. ${conMotivo.motivo}`));
   let continuar = null;
   if (herramienta && herramienta.continuar_ultima) {
     continuar = h('button', {

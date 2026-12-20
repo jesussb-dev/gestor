@@ -299,3 +299,13 @@ aislados):
   `opencode.jsonc` (con comentarios y coma final) o `config.json` de `~/.config/opencode`, lo trae.
 - Con un plugin en la configuración y `--pure`, tardó 1,3 s y no instaló nada; `--version` tarda 0,8 s.
 - `opencode models` sin cuenta lista solo los gratuitos de `opencode/` (12), en 2,6 s. No se usa.
+- **En el navegador** (`herramientas/navegador/detectar.mjs`, Chrome sin ventana, `lanzar.py falso` con el
+  `bin` desechable en el `PATH` y `HOME` y `XDG_*` a su carpeta): sin OpenCode en el `PATH`, «Abrir con»
+  no sale; sin `model`, OpenCode sale tachado, Claude Code sigue elegido y al pulsarlo se lee el motivo;
+  con `model: opencode/deepseek-v4.1-flash-free` en su `opencode.json`, se elige y «Nueva sesión» abre en el
+  panel `opencode -m opencode/deepseek-v4.1-flash-free` (visto en `ps`), con «DeepSeek V4.1 Flash 1214
+  Free» en su pie. Vídeos `~/Videos/pruebas/Gestor/2026-12-20-detectar-{sin-opencode,sin-modelo,con-modelo}.webm`.
+- **Un modelo que `opencode models` lista y la interfaz rechaza:** con `opencode/glm-5.3-flash-free` el
+  gestor lo pasó con `-m`, pero OpenCode avisó «Model opencode/glm-5.3-flash-free is not valid» y usó Big
+  Pickle (vídeo `2026-12-20-detectar-modelo-que-opencode-rechaza.webm`). Comprobar el modelo con
+  `opencode models` no bastaría.

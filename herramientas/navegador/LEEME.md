@@ -19,6 +19,8 @@ node $H/falso-1-abrir.mjs $T        # abrir, teclas, pegado largo, tamaño, reca
 node $H/falso-2-pestanas.mjs $T     # cabina ↔ sesiones, reanudar, «Volver», pestañas, fin, cierre, Konsole
 node $H/falso-3-vivo.mjs $T         # «En vivo» y la órbita: vacía, trabajando, fin de turno, ancha, recarga, cabina
 node $H/falso-4-tareas.mjs $T       # «Tareas» en la columna, marcar desde el modo sesión, buscador en los dos modos
+node $H/detectar.mjs $T sin-opencode # «Abrir con» según lo detectado; sin-modelo y con-modelo, con un OpenCode
+                                     # desechable en el PATH (ver «Variables de lanzar.py», abajo)
 
 # Con el `claude` de verdad (no envía ningún mensaje: solo /help y /exit)
 python3 $H/lanzar.py real 8790 $T/datos-real > $T/gestor-real.log 2>&1 &
