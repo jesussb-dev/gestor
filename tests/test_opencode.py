@@ -496,6 +496,7 @@ class ConOpenCode(ConServidor):
     def test_lo_que_apunta_el_plugin_llega_por_el_flujo_con_el_contexto(self):
         _, datos = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "herramienta": "opencode"})
         terminal = datos["terminal"]
+        self.assertEqual(terminal["herramienta"], "opencode")  # la franja de cuota la sigue
         avisos = Path(self.abiertas.pedidas[-1]["orden"][2].split("=", 1)[1])
         respuesta = self.flujo()
         ahora = time.time()

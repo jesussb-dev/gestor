@@ -48,11 +48,12 @@ class Terminada(Exception):
 
 
 class _Terminal:
-    def __init__(self, proyecto, titulo, sesion, proceso, maestro, filas, columnas):
+    def __init__(self, proyecto, titulo, sesion, proceso, maestro, filas, columnas, herramienta=None):
         self.id = secrets.token_urlsafe(12)
         self.proyecto = proyecto
         self.titulo = titulo
         self.sesion = sesion
+        self.herramienta = herramienta  # de qué herramienta es la sesión: la franja de cuota la sigue
         self.proceso = proceso
         self.maestro = maestro  # None cuando ya se ha cerrado
         self.uso = threading.Lock()  # quien escribe en el maestro, lo redimensiona o lo cierra
@@ -69,6 +70,7 @@ class _Terminal:
             "proyecto": self.proyecto,
             "sesion": self.sesion,
             "titulo": self.titulo,
+            "herramienta": self.herramienta,
             "viva": self.viva,
             "codigo": self.codigo,
             "filas": self.filas,
@@ -122,7 +124,7 @@ class Terminales:
         with self._cerrojo:
             return len(self._colas)
 
-    def abrir(self, proyecto, titulo, directorio, orden, sesion=None, filas=None, columnas=None, entorno=None):
+    def abrir(self, proyecto, titulo, directorio, orden, sesion=None, filas=None, columnas=None, entorno=None, herramienta=None):
         """Abre la orden en una pseudoterminal. Sin `entorno`, hereda el del gestor.
 
         Sin `filas` ni `columnas`, nace con el último tamaño recordado del hueco de la página.
@@ -147,7 +149,7 @@ class Terminales:
             raise
         finally:
             os.close(esclavo)
-        terminal = _Terminal(proyecto, titulo, sesion, proceso, maestro, filas, columnas)
+        terminal = _Terminal(proyecto, titulo, sesion, proceso, maestro, filas, columnas, herramienta)
         with self._cerrojo:
             self._abiertas[terminal.id] = terminal
             descripcion = terminal.descripcion()

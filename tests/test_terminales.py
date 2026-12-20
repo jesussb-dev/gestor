@@ -13,7 +13,7 @@ from gestor import terminales
 
 PY = sys.executable
 ID = "11111111-1111-4111-8111-111111111111"
-CLAVES = {"id", "proyecto", "sesion", "titulo", "viva", "codigo", "filas", "columnas"}
+CLAVES = {"id", "proyecto", "sesion", "titulo", "herramienta", "viva", "codigo", "filas", "columnas"}
 
 
 class Base(unittest.TestCase):
@@ -71,8 +71,9 @@ class Base(unittest.TestCase):
 
 class AbrirYRepartir(Base):
     def test_abrir_devuelve_la_descripcion(self):
-        descripcion = self.abrir(["cat"], sesion=ID)
+        descripcion = self.abrir(["cat"], sesion=ID, herramienta="opencode")
         self.assertEqual(set(descripcion), CLAVES)
+        self.assertEqual(descripcion["herramienta"], "opencode")
         self.assertIsInstance(descripcion["id"], str)
         self.assertEqual(descripcion["proyecto"], "Demo")
         self.assertEqual(descripcion["titulo"], "prueba")

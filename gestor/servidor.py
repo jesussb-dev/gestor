@@ -364,6 +364,7 @@ class Panel:
                 componer(ajustes),
                 sesion=sesion,
                 entorno=self.herramienta.entorno_de_sesion(),
+                herramienta=self.herramienta.nombre,
             )
         except OSError as error:
             for fichero in (ajustes, avisos):
@@ -426,7 +427,13 @@ class Panel:
                 proyecto, self.configuracion, resumen, hoy, continuar=continuar, avisos=avisos, reanudar=reanudar
             )
             terminal = self.abiertas.abrir(
-                proyecto.nombre, titulo, proyecto.ruta, orden, sesion=reanudar, entorno=self.herramienta.entorno_de_sesion()
+                proyecto.nombre,
+                titulo,
+                proyecto.ruta,
+                orden,
+                sesion=reanudar,
+                entorno=self.herramienta.entorno_de_sesion(),
+                herramienta=otra.nombre,
             )
         except OSError as error:
             if avisos:

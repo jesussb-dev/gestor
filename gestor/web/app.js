@@ -16,6 +16,7 @@ const estado = {
   modelos: null, herramientaDe: {}, // la herramienta elegida para «Nueva sesión», por proyecto
   motivoDe: {}, // la herramienta que no se puede usar cuyo motivo se está enseñando, por proyecto
   modo: 'cabina', // 'cabina' o 'sesion': las terminales abiertas dentro del panel
+  sesionVista: null, // los datos de la terminal que se ve en el modo sesión: la franja de cuota sigue a su herramienta
   cuotas: [], costes: {}, // la cuota de cada herramienta y el coste acumulado por proyecto (libro)
 };
 
@@ -443,6 +444,7 @@ function pintarIdentidad() {
       clase: 'mt-4 inline-flex items-center gap-1.5 text-sm text-enlace underline decoration-enlace/40 underline-offset-4 hover:decoration-enlace',
       href: `obsidian://open?path=${encodeURIComponent(`${d.notas}/Ficha.md`)}`,
     }, icono(FUERA, 14), 'Abrir en Obsidian')));
+  pintarCuota(); // en la cabina, la franja sigue a lo elegido en «Abrir con»
 }
 
 // ---------- Centro: sesiones ----------
@@ -1217,6 +1219,7 @@ function aplicarModo() {
   barraProyectos.hidden = enSesion;
   modoSesion.pestanas.hidden = !enSesion;
   pintarAcceso();
+  pintarCuota();
 }
 
 function cambiarModo(modo) {
@@ -1381,8 +1384,20 @@ function ventanaDeUso(uso) {
     : h('span', { clase: 'text-tinta-3' }, 'sin uso'));
 }
 
+// La herramienta que se está usando: la de la sesión que se ve o, en la cabina (o sin sesión a la
+// vista), la elegida en «Abrir con» para el proyecto. Null si no se sabe: entonces salen todas.
+function herramientaEnUso() {
+  if (estado.modo === 'sesion' && estado.sesionVista?.herramienta) return estado.sesionVista.herramienta;
+  const d = estado.detalle;
+  return d && d.tiene_ficha ? herramientaElegida(d)?.nombre || null : null;
+}
+
+// La franja enseña solo la cuota de la herramienta en uso: la de otra no dice nada de lo que se hace
+// (con OpenCode, «Claude Code sin datos») y cambia al pasar de una sesión a otra de otra herramienta.
 function pintarCuota() {
-  franjaCuota.replaceChildren(...estado.cuotas.map(({ nombre, cuota, uso_5h: uso }) => {
+  const enUso = herramientaEnUso();
+  const vistas = enUso ? estado.cuotas.filter(({ nombre }) => nombre === enUso) : estado.cuotas;
+  franjaCuota.replaceChildren(...vistas.map(({ nombre, cuota, uso_5h: uso }) => {
     const { cinco_horas: cinco, semanal } = cuota || {};
     let ventanas;
     if (cinco || semanal) {
@@ -1395,7 +1410,7 @@ function pintarCuota() {
     return h('span', { clase: 'inline-flex items-center gap-3 whitespace-nowrap' },
       h('span', { clase: 'text-tinta-3' }, nombreDeHerramienta(nombre)), ventanas);
   }));
-  franjaCuota.hidden = estado.cuotas.length === 0;
+  franjaCuota.hidden = vistas.length === 0;
 }
 
 async function cargarCuota() {
@@ -1531,7 +1546,12 @@ else {
     alVerTareas: () => cargar().catch(fallo),
     alDejarDeBuscar: limpiarBusqueda,
     // El proyecto elegido sigue a la sesión que se ve: sus tareas, su «+» y, al volver, su cabina.
-    alCambiarDeSesion: (datos) => { if (datos && datos.proyecto !== estado.elegido) elegir(datos.proyecto); },
+    // La franja de cuota, a la herramienta de esa sesión.
+    alCambiarDeSesion: (datos) => {
+      estado.sesionVista = datos;
+      pintarCuota();
+      if (datos && datos.proyecto !== estado.elegido) elegir(datos.proyecto);
+    },
   });
   accesoSesiones.addEventListener('click', () => cambiarModo('sesion'));
 

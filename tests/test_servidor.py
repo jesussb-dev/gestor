@@ -487,6 +487,7 @@ class SesionesDentro(ConServidor):
         self.assertEqual(pedida["titulo"], "Demo · 2026-11-12")
         self.assertEqual(pedida["sesion"], nueva)
         self.assertEqual(datos["terminal"]["titulo"], "Demo · 2026-11-12")
+        self.assertEqual(datos["terminal"]["herramienta"], "claude-code")  # la franja de cuota la sigue
         self.assertIs(datos["terminal"]["viva"], True)
         self.assertEqual(self.lanzamientos, [])
 
