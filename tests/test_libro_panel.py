@@ -3,7 +3,7 @@
 import json
 
 from gestor import sesiones
-from tests.test_servidor import ID, ConServidor
+from tests.test_servidor import ID, OTRO_ID, ConServidor
 
 
 class ElPanelAlimentaElLibro(ConServidor):
@@ -48,3 +48,36 @@ class ElPanelAlimentaElLibro(ConServidor):
         self.assertEqual(len(self.panel.proyectos()["proyectos"]), 2)
         self.panel.volcar_todo()
         self.assertEqual(self.panel.proyecto("Demo")["nombre"], "Demo")
+
+
+class ElCosteDeLosAgentesCuenta(ConServidor):
+    """Un agente autónomo trabaja en `<repo>/.claude/worktrees/<nombre>`: Claude Code guarda su sesión
+    en otra carpeta, pero lo que gasta es del proyecto."""
+
+    def sesion_en(self, ruta, identificador, dolares):
+        carpeta = sesiones.carpeta_de_sesiones(ruta, self.configuracion.sesiones)
+        carpeta.mkdir(parents=True, exist_ok=True)
+        (carpeta / f"{identificador}.jsonl").write_text(
+            json.dumps({"type": "cost-state", "totalCostUSD": dolares}) + "\n", encoding="utf-8"
+        )
+
+    def test_el_coste_de_su_worktree_se_suma_al_proyecto(self):
+        self.sesion_en(self.repo, ID, 2.5)
+        self.sesion_en(self.repo / ".claude" / "worktrees" / "auto-x", OTRO_ID, 3.0)
+        self.panel.proyectos()
+        self.assertEqual(self.panel.libro.totales()["Demo"]["coste"], 5.5)
+
+    def test_volcar_todo_tambien_lo_importa(self):
+        self.sesion_en(self.repo / ".claude" / "worktrees" / "auto-x", OTRO_ID, 3.0)
+        self.panel.volcar_todo()
+        self.assertEqual(self.panel.libro.totales()["Demo"]["coste"], 3.0)
+
+    def test_no_sale_en_la_lista_de_sesiones(self):
+        self.sesion_en(self.repo / ".claude" / "worktrees" / "auto-x", OTRO_ID, 3.0)
+        ids = [sesion["id"] for sesion in self.panel.proyecto("Demo")["sesiones"]]
+        self.assertEqual(ids, [ID])
+
+    def test_el_de_otro_proyecto_que_empieza_igual_no_cuenta(self):
+        self.sesion_en(self.repo.parent / "Demo-viejo" / ".claude" / "worktrees" / "auto-x", OTRO_ID, 3.0)
+        self.panel.proyectos()
+        self.assertNotIn("Demo", self.panel.libro.totales())

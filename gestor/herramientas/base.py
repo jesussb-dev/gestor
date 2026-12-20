@@ -14,6 +14,8 @@ llama a lo que está aquí, y `Capacidades` dice qué de todo esto ofrece de ver
     listar_agentes(proyecto), lanzar_agente(proyecto, conf, tarea, modelo=None),
     parar_agente(proyecto, id), registro_de_agente(conf, sesion), orden_de_adjuntar(id),
     opciones_de_modelo(conf)              solo si `agente`
+    sesiones_de_agentes(proyecto, conf)   las de sus agentes autónomos, solo para el libro de coste (no se
+                                          listan); si no la tiene, no se anotan
     cuota(conf, ahora)                    `gestor.cuota.Cuota`; solo si `cuota`
 
 Todo fallo que haya que contar a quien mira el panel se lanza como `FalloDeHerramienta`, con el

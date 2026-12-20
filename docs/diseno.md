@@ -361,6 +361,11 @@ Diseño y plan: `docs/superpowers/specs/2026-12-19-cuota-y-libro-de-coste-design
   (`Panel.volcar_todo`) y, para Codex, al pedir `/api/coste` (solo tokens: sin precio). Lo ya borrado
   antes de existir el libro no se recupera. Claude Code borra sus `.jsonl` a los 30 días
   (`cleanupPeriodDays`): el libro guarda el coste aunque eso pase.
+- **El coste de los agentes autónomos cuenta** (decidido el 2026-12-20): sus sesiones están en las
+  carpetas `<carpeta del proyecto>--claude-worktrees-*` de `~/.claude/projects` (su worktree es
+  `<repo>/.claude/worktrees/<nombre>`) y van al libro del proyecto, también las de un `claude -w` a
+  mano. No salen en la lista de sesiones: los agentes tienen la suya. → `sesiones.carpetas_de_worktrees`,
+  `ClaudeCode.sesiones_de_agentes`, `Panel._todas_las_sesiones`.
 - **Cuota** (`gestor/cuota.py`, `/api/cuota`): ventana de 5 h y semanal. Claude Code: línea de estado propia
   en los ajustes de cada sesión del panel (`gestor/linea_de_estado.py`, `vivo.ajustes`), que guarda
   `rate_limits` en `~/.cache/gestor/cuota/claude-code.json` (solo Pro/Max y tras la primera respuesta;

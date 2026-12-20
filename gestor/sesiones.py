@@ -45,6 +45,13 @@ def carpeta_de_sesiones(ruta_proyecto, base=None):
     return base / re.sub(r"[^A-Za-z0-9]", "-", str(ruta_proyecto))
 
 
+def carpetas_de_worktrees(ruta_proyecto, base=None):
+    """Carpetas de las sesiones abiertas en los worktrees del proyecto (`<ruta>/.claude/worktrees/…`,
+    donde trabajan los agentes autónomos): la del proyecto seguida de `--claude-worktrees-`."""
+    principal = carpeta_de_sesiones(ruta_proyecto, base)
+    return sorted(ruta for ruta in principal.parent.glob(f"{principal.name}--claude-worktrees-*") if ruta.is_dir())
+
+
 def _cola(ruta, tamano, cuanto):
     """Entradas completas de los últimos `cuanto` bytes del registro."""
     inicio = max(0, tamano - cuanto)

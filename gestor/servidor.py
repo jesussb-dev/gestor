@@ -126,7 +126,8 @@ class Panel:
 
     def _todas_las_sesiones(self, proyecto):
         """Las sesiones del proyecto de todas las herramientas, la más reciente primero, y lo que no se
-        pudo leer. De paso, su coste pasa al libro, que no se pierde al borrarlas."""
+        pudo leer. De paso, su coste y el de los agentes autónomos pasan al libro, que no se pierde al
+        borrarlas."""
         las_sesiones = list(self.herramienta.listar_sesiones(proyecto, self.configuracion))
         avisos = []
         for otra in self.otras.values():
@@ -137,6 +138,9 @@ class Panel:
                     avisos.append(str(error))
         las_sesiones.sort(key=lambda sesion: sesion.fecha, reverse=True)
         self.volcar(proyecto, las_sesiones)
+        de_agentes = getattr(self.herramienta, "sesiones_de_agentes", None)
+        if de_agentes:  # los agentes autónomos no se reanudan desde la lista, pero su coste es del proyecto
+            self.volcar(proyecto, de_agentes(proyecto, self.configuracion))
         return las_sesiones, avisos
 
     def _sesiones(self, proyecto):

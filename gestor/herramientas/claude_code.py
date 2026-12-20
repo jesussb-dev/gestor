@@ -31,6 +31,14 @@ class ClaudeCode:
     def listar_sesiones(self, proyecto, configuracion):
         return sesiones.listar(self.carpeta_de_sesiones(proyecto, configuracion))
 
+    def sesiones_de_agentes(self, proyecto, configuracion):
+        """Las de sus worktrees: no se listan para reanudar, pero lo que gastan es del proyecto."""
+        return [
+            sesion
+            for carpeta in sesiones.carpetas_de_worktrees(proyecto.ruta, configuracion.sesiones)
+            for sesion in sesiones.listar(carpeta)
+        ]
+
     def orden_de_sesion(self, proyecto, configuracion, resumen, hoy, reanudar=None, nueva=None, ajustes=None):
         return lanzador.orden_de_sesion(
             proyecto, configuracion, resumen, hoy, reanudar=reanudar, claude=self.claude, nueva=nueva, ajustes=ajustes
