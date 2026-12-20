@@ -28,7 +28,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from gestor import boveda, config, lanzador, servicios, terminales, vivo
 from gestor.cuota import a_json as cuota_a_json
-from gestor.herramientas import FalloDeHerramienta, codex_cuota
+from gestor.herramientas import FalloDeHerramienta, codex_cuota, detectar
 from gestor.herramientas.claude_code import ClaudeCode
 from gestor.herramientas.opencode import OpenCode
 from gestor.libro import Libro
@@ -98,6 +98,7 @@ class Panel:
         herramienta=None,
         vigia=None,
         libro=None,
+        detectadas=(),
     ):
         self.configuracion = configuracion
         self.libro = libro or Libro(configuracion.datos / "libro.jsonl")
@@ -107,13 +108,14 @@ class Panel:
         # La herramienta de agentes: todo lo que depende de ella pasa por aquí. `claude` y `encargado`
         # solo sirven para montar la de Claude Code cuando no se da otra.
         self.herramienta = herramienta or ClaudeCode(claude=claude, encargado=encargado)
-        # Las demás herramientas de la configuración, solo para abrir sesiones (`abrir_sesion`).
+        # Las demás herramientas que hay en el equipo (`detectar.detectar`, al arrancar), solo para
+        # abrir sesiones (`abrir_sesion`). Las que no se pueden usar se enseñan con su motivo.
         self.otras = {
-            nombre: OpenCode(
-                modelo=datos["modelo"], ejecutable=datos.get("ejecutable", "opencode"), datos=configuracion.opencode
-            )
-            for nombre, datos in configuracion.herramientas.items()
+            d.nombre: OpenCode(modelo=d.modelo, ejecutable=d.ejecutable, datos=configuracion.opencode)
+            for d in detectadas
+            if d.disponible
         }
+        self.no_disponibles = {d.nombre: d.motivo for d in detectadas if not d.disponible}
         self.abiertas = abiertas or terminales.Terminales()
         self.vigia = vigia or vivo.Vigia(self._publicar_vivo)
         self._gastos = {}  # herramienta → (cuándo se calculó, gasto de 5 horas)
@@ -292,9 +294,13 @@ class Panel:
         return datos
 
     def _herramientas_de_sesion(self):
-        """Con qué se puede abrir una sesión nueva: Claude Code y las de la configuración."""
+        """Con qué se puede abrir una sesión nueva: Claude Code, las que hay en el equipo y, para que
+        se vea por qué, las que hay pero no se pueden usar."""
         todas = [self.herramienta, *self.otras.values()]
-        return [{"nombre": h.nombre, "continuar_ultima": h.capacidades.continuar_ultima} for h in todas]
+        return [
+            *({"nombre": h.nombre, "continuar_ultima": h.capacidades.continuar_ultima, "disponible": True, "motivo": None} for h in todas),
+            *({"nombre": nombre, "continuar_ultima": False, "disponible": False, "motivo": motivo} for nombre, motivo in self.no_disponibles.items()),
+        ]
 
     def _herramienta_por_defecto(self, proyecto):
         """La de la ficha del proyecto; si no está o ya no existe, la de la configuración."""
@@ -449,8 +455,10 @@ class Panel:
             herramienta = sesion.herramienta
         herramienta = herramienta or self._herramienta_por_defecto(proyecto)
         if herramienta != self.herramienta.nombre:
+            if herramienta in self.no_disponibles:
+                raise Fallo(409, f"{herramienta} no se puede usar: {self.no_disponibles[herramienta]}")
             if herramienta not in self.otras:
-                raise Fallo(404, f"No hay ninguna herramienta llamada «{herramienta}» en la configuración.")
+                raise Fallo(404, f"No hay ninguna herramienta llamada «{herramienta}» en este equipo.")
             titulo = sesion.titulo if sesion else None
             return self._abrir_con_otra(proyecto, self.otras[herramienta], continuar, fuera, reanudar=reanudar, titulo=titulo)
         if continuar:
@@ -852,7 +860,10 @@ def main(argumentos=None):
         sys.exit(f"gestor: {error}")
 
     token = secrets.token_urlsafe(32)
-    panel = Panel(configuracion, claude=shutil.which("claude") or "claude")
+    detectadas, avisos = detectar.detectar(configuracion)
+    for aviso in avisos:
+        print(f"gestor: {aviso}", file=sys.stderr)
+    panel = Panel(configuracion, claude=shutil.which("claude") or "claude", detectadas=detectadas)
     panel.volcar_todo()
     panel.precalentar()
     servidor = crear_servidor(panel, token, opciones.puerto)

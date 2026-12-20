@@ -13,6 +13,7 @@ from types import SimpleNamespace
 
 from gestor import config, servidor, sesiones, vivo
 from gestor.herramientas import Capacidades, FalloDeHerramienta, opencode_base
+from gestor.herramientas.detectar import SIN_MODELO, Detectada
 from gestor.herramientas.opencode import GANCHO, OpenCode
 from tests.test_config import CarpetaTemporal
 from tests.test_precalentar import Lenta
@@ -295,9 +296,12 @@ class Configuracion(CarpetaTemporal):
         self.assertEqual(config.cargar(self.raiz / "no-existe.json").opencode, Path.home() / ".local" / "share" / "opencode")
         self.assertEqual(self.cargar({"opencode": "~/oc"}).opencode, Path.home() / "oc")
 
-    def test_sin_modelo_se_rechaza_y_dice_por_que(self):
-        with self.assertRaisesRegex(config.ConfiguracionInvalida, "gratuito"):
-            self.cargar({"herramientas": {"opencode": {}}})
+    def test_sin_modelo_se_admite_porque_lo_busca_la_deteccion(self):
+        self.assertEqual(self.cargar({"herramientas": {"opencode": {"ejecutable": "/o/oc"}}}).herramientas, {"opencode": {"ejecutable": "/o/oc"}})
+        self.assertEqual(self.cargar({"herramientas": {"opencode": {}}}).herramientas, {"opencode": {}})
+
+    def test_la_de_siempre_puede_ser_una_que_solo_se_detecta(self):
+        self.assertEqual(self.cargar({"herramienta": "opencode"}).herramienta, "opencode")
 
     def test_se_rechaza_lo_que_no_se_conoce(self):
         for malo, motivo in (
@@ -305,23 +309,32 @@ class Configuracion(CarpetaTemporal):
             ({"herramientas": {"opencode": {"modelo": "x", "otra": 1}}}, "solo admite"),
             ({"herramientas": {"opencode": {"modelo": ""}}}, "opencode.modelo"),
             ({"herramientas": []}, "debe ser un objeto"),
-            ({"herramienta": "opencode"}, "no está en «herramientas»"),
+            ({"herramienta": "codex"}, "«herramienta» es «codex», que no se conoce. Valen: claude-code, opencode"),
             ({"herramienta": 3}, "nombre de una herramienta"),
         ):
             with self.subTest(malo=malo), self.assertRaisesRegex(config.ConfiguracionInvalida, motivo):
                 self.cargar(malo)
 
 
-class ElPanelLasMontaDeLaConfiguracion(ConServidor):
-    def test_las_otras_herramientas_salen_de_la_configuracion(self):
-        configuracion = config.Configuracion(
-            herramientas={"opencode": {"modelo": MODELO, "ejecutable": "/o/oc"}}, opencode=Path("/datos/oc")
-        )
-        panel = servidor.Panel(configuracion)
+class ElPanelLasMontaDeLoDetectado(ConServidor):
+    def test_las_otras_herramientas_salen_de_lo_detectado(self):
+        panel = servidor.Panel(config.Configuracion(opencode=Path("/datos/oc")), detectadas=[Detectada("opencode", "/o/oc", MODELO)])
         self.addCleanup(panel.vigia.parar)
         opencode = panel.otras["opencode"]
         self.assertEqual((opencode.modelo, opencode.ejecutable, opencode.datos), (MODELO, "/o/oc", Path("/datos/oc")))
-        self.assertEqual(servidor.Panel(config.Configuracion()).otras, {})
+        self.assertEqual(panel.no_disponibles, {})
+        # Lo configurado no basta: tiene que estar en el equipo.
+        solo_configurada = servidor.Panel(config.Configuracion(herramientas={"opencode": {"modelo": MODELO}}))
+        self.addCleanup(solo_configurada.vigia.parar)
+        self.assertEqual(solo_configurada.otras, {})
+
+    def test_una_que_no_se_puede_usar_no_se_monta_ni_se_precalienta(self):
+        panel = servidor.Panel(config.Configuracion(), detectadas=[Detectada("opencode", "/o/oc", None, SIN_MODELO)])
+        self.addCleanup(panel.vigia.parar)
+        self.assertEqual(panel.otras, {})
+        self.assertEqual(panel.no_disponibles, {"opencode": SIN_MODELO})
+        panel.precalentar(ejecutar=lambda *_, **__: self.fail("no se precalienta"))
+        self.assertEqual(panel.precalentados, {})
 
 
 class ConOpenCode(ConServidor):
@@ -390,9 +403,40 @@ class ConOpenCode(ConServidor):
         _, datos = self.pedir("GET", "/api/proyecto?nombre=Demo")
         self.assertEqual(
             datos["herramientas"],
-            [{"nombre": "claude-code", "continuar_ultima": False}, {"nombre": "opencode", "continuar_ultima": True}],
+            [
+                {"nombre": "claude-code", "continuar_ultima": False, "disponible": True, "motivo": None},
+                {"nombre": "opencode", "continuar_ultima": True, "disponible": True, "motivo": None},
+            ],
         )
         self.assertEqual(datos["herramienta"], "claude-code")
+
+    def sin_modelo(self):
+        self.panel.otras = {}
+        self.panel.no_disponibles = {"opencode": SIN_MODELO}
+
+    def test_una_detectada_sin_modelo_se_ve_con_su_motivo_pero_no_abre(self):
+        self.sin_modelo()
+        _, datos = self.pedir("GET", "/api/proyecto?nombre=Demo")
+        self.assertEqual(
+            datos["herramientas"][1], {"nombre": "opencode", "continuar_ultima": False, "disponible": False, "motivo": SIN_MODELO}
+        )
+        for cuerpo in ({}, {"fuera": True}, {"continuar": True}):
+            with self.subTest(cuerpo=cuerpo):
+                estado, datos = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "herramienta": "opencode", **cuerpo})
+                self.assertEqual(estado, 409)
+                self.assertEqual(datos["error"], f"opencode no se puede usar: {SIN_MODELO}")
+        self.assertEqual((self.abiertas.pedidas, self.lanzamientos), ([], []))
+
+    def test_si_la_de_la_ficha_no_se_puede_usar_se_abre_con_claude_code(self):
+        self.sin_modelo()
+        ficha = self.notas / "Ficha.md"
+        ficha.write_text(ficha.read_text(encoding="utf-8").replace("estado: activo", "estado: activo\nherramienta: opencode"), encoding="utf-8")
+        self.assertEqual(self.pedir("GET", "/api/proyecto?nombre=Demo")[1]["herramienta"], "claude-code")
+
+    def test_una_que_no_esta_en_el_equipo_lo_dice(self):
+        estado, datos = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "herramienta": "codex"})
+        self.assertEqual(estado, 404)
+        self.assertEqual(datos["error"], "No hay ninguna herramienta llamada «codex» en este equipo.")
 
     def test_la_ficha_del_proyecto_elige_su_herramienta(self):
         ficha = self.notas / "Ficha.md"

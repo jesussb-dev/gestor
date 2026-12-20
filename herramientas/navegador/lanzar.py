@@ -36,7 +36,8 @@ notas.mkdir(parents=True, exist_ok=True)
 configuracion = config.Configuracion(
     boveda=boveda, proyectos=raiz / "Projects", sesiones=raiz / "sesiones", cache=raiz / "cache", datos=raiz / "datos"
 )
-# OPENCODE=ruta: el panel conoce también OpenCode (un ejecutable de mentira, o el de verdad con
+# OpenCode se detecta como en el gestor de verdad: si está en el PATH, con el `model` de su configuración.
+# OPENCODE=ruta lo fija en la configuración (un ejecutable de mentira, o el de verdad con
 # OPENCODE_MODELO=proveedor/modelo; un modelo que no existe hace que OpenCode use otro en silencio).
 if os.environ.get("OPENCODE"):
     configuracion.herramientas = {"opencode": {"modelo": os.environ.get("OPENCODE_MODELO", "opencode/de-mentira"), "ejecutable": os.environ["OPENCODE"]}}
@@ -75,8 +76,8 @@ if modo == "falso":
         with fuera.open("a", encoding="utf-8") as registro:
             registro.write(json.dumps({"directorio": str(directorio), "orden": orden}) + "\n")
 
-    servidor.Panel = lambda configuracion, claude: PanelDeVerdad(
-        configuracion, claude=str(Path(__file__).with_name("falso-claude.py")), lanzar=apuntar
+    servidor.Panel = lambda configuracion, claude, detectadas: PanelDeVerdad(
+        configuracion, claude=str(Path(__file__).with_name("falso-claude.py")), lanzar=apuntar, detectadas=detectadas
     )
 
 servidor.main(["--no-abrir", "--puerto", puerto])

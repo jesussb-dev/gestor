@@ -953,6 +953,7 @@ class Parada(unittest.TestCase):
 
         with (
             mock.patch.object(servidor.config, "cargar", return_value=config.Configuracion()),
+            mock.patch.object(servidor.detectar, "detectar", return_value=([], [])),
             mock.patch.object(servidor, "Panel", return_value=panel),
             mock.patch.object(servidor.ThreadingHTTPServer, "serve_forever", side_effect=KeyboardInterrupt),
             mock.patch.object(servidor.ThreadingHTTPServer, "server_close", cerrar_el_servidor),
@@ -961,6 +962,22 @@ class Parada(unittest.TestCase):
             servidor.main(["--no-abrir"])
 
         self.assertEqual(pasos, ["terminales", "servidor"])
+
+    def test_al_arrancar_se_detectan_las_herramientas_y_se_avisa_de_las_que_faltan(self):
+        configuracion = config.Configuracion()
+        detectadas = [mock.sentinel.opencode]
+        with (
+            mock.patch.object(servidor.config, "cargar", return_value=configuracion),
+            mock.patch.object(servidor.detectar, "detectar", return_value=(detectadas, ["no se encuentra «/o/oc»"])) as detectar,
+            mock.patch.object(servidor, "Panel", return_value=mock.Mock()) as panel,
+            mock.patch.object(servidor.ThreadingHTTPServer, "serve_forever", side_effect=KeyboardInterrupt),
+            mock.patch("builtins.print") as imprimir,
+        ):
+            servidor.main(["--no-abrir"])
+
+        detectar.assert_called_once_with(configuracion)
+        self.assertIs(panel.call_args.kwargs["detectadas"], detectadas)
+        imprimir.assert_any_call("gestor: no se encuentra «/o/oc»", file=sys.stderr)
 
 
 class Servicios(ConServidor):

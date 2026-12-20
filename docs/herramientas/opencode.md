@@ -124,10 +124,11 @@ Abrir una sesión nueva y continuar la última, en la terminal del panel o en Ko
 (ver abajo). La lista de sesiones, el uso de cada una y reanudar una concreta llegaron con la Fase 3 (abajo); sin
 agente (Fase 4). Código: `gestor/herramientas/opencode.py`.
 
-- **Configuración** (`~/.config/gestor/config.json`): `"herramientas": {"opencode": {"modelo":
-  "proveedor/modelo", "ejecutable": "opencode"}}` y, opcional, `"herramienta": "opencode"` como la de
-  siempre. `modelo` es obligatorio: sin él OpenCode usaría uno gratuito que recibe el código. Un proyecto
-  puede elegir la suya con `herramienta: opencode` en la cabecera de su `Ficha.md`.
+- **Configuración** (`~/.config/gestor/config.json`): desde el 2026-12-20 OpenCode **se detecta solo**
+  (ver «Detección», abajo); `"herramientas": {"opencode": {"modelo": "proveedor/modelo", "ejecutable":
+  "opencode"}}` solo hace falta para fijar otro modelo u otro ejecutable. Opcional, `"herramienta": "opencode"`
+  como la de siempre. Un proyecto puede elegir la suya con `herramienta: opencode` en la cabecera de su
+  `Ficha.md`; si no se puede usar, se abre con Claude Code.
 - **Orden:** `env OPENCODE_CONFIG_CONTENT={"instructions":["<resumen>"]} opencode -m <modelo> [--continue]`.
   Con `env` por delante, la misma orden sirve en el panel y en Konsole. El resumen va por `instructions`
   y no se escribe nada en el proyecto.
@@ -274,3 +275,27 @@ carpeta» dentro del panel abre la primera de la lista por su identificador (`-s
 
 **Límites que quedan:** las sesiones creadas con `opencode run` sin `--title` se llaman
 `New session - <fecha ISO>`; el título de la interfaz lo genera OpenCode tras el primer mensaje.
+
+## Detección (2026-12-20)
+
+El gestor busca OpenCode al arrancar y lo ofrece en «Abrir con» sin tocar `config.json`
+(`gestor/herramientas/detectar.py` · `detectar`; el panel, en `Panel.__init__`, `_herramientas_de_sesion`
+y `abrir_sesion`; pruebas `tests/test_detectar.py` y `tests/test_opencode.py` · `ElPanelLasMontaDeLoDetectado`).
+
+- **Ejecutable:** el `ejecutable` de `herramientas.opencode` si está; si no, `opencode` en el `PATH`. Si el
+  configurado no aparece, no se busca en el `PATH`: no se ofrece y se avisa por stderr al arrancar.
+- **Modelo:** el `modelo` de `herramientas.opencode` si está; si no, el `model` que resuelve OpenCode con
+  `opencode debug config --pure`, ejecutado en `/`. Si no hay ninguno, sale en «Abrir con» sin poder
+  elegirse y con el motivo (`detectar.SIN_MODELO`); si no se puede leer, el motivo lleva el detalle.
+- **Se mira una sola vez**, al arrancar: si se instala o se configura después, hay que reiniciar el gestor.
+- Si se detecta con modelo, el gestor **precalienta** su plugin al arrancar (ver arriba), así que la primera
+  vez instala `@opencode-ai/plugin` en `~/.config/opencode/node_modules`. Sin modelo no se precalienta.
+
+**Comprobado con el 1.19.6 de verdad** (instalado con `npm` en una carpeta desechable, `HOME` y `XDG_*`
+aislados):
+- Sin `-m` y sin configuración, `opencode run` usó `opencode/big-pickle`, uno gratuito, sin avisar (en sus
+  registros, `providerID=opencode modelID=big-pickle`). Por eso nunca se abre sin un modelo elegido.
+- `opencode debug config` sin configuración no trae `model`; con `model` en `opencode.json`,
+  `opencode.jsonc` (con comentarios y coma final) o `config.json` de `~/.config/opencode`, lo trae.
+- Con un plugin en la configuración y `--pure`, tardó 1,3 s y no instaló nada; `--version` tarda 0,8 s.
+- `opencode models` sin cuenta lista solo los gratuitos de `opencode/` (12), en 2,6 s. No se usa.
