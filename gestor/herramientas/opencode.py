@@ -63,9 +63,10 @@ class OpenCode:
         contenido = json.dumps({"plugin": PLUGINS}, ensure_ascii=False)
         return ["env", f"OPENCODE_CONFIG_CONTENT={contenido}", self.ejecutable, "debug", "config"]
 
-    def gasto_5h(self, ahora):
-        """Dólares de las últimas 5 horas, de todas las carpetas, o None si no se puede saber.
+    def uso_5h(self, ahora):
+        """Lo usado en las últimas 5 horas, de todas las carpetas, o None si no se puede saber: los
+        tokens en diez tramos de media hora, su suma y los dólares.
 
-        OpenCode no tiene ventana de cuota propia: se suma lo que costó cada respuesta del asistente
-        de esas 5 horas, leído de su base."""
-        return opencode_base.gasto_desde(self.datos, ahora - 5 * 3600)
+        OpenCode no tiene ventana de cuota propia: no hay un límite que llenar, así que el panel
+        enseña cuándo se usó y cuánto, leído de su base."""
+        return opencode_base.uso_desde(self.datos, ahora - 5 * 3600, ahora, 10)

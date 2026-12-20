@@ -1353,15 +1353,44 @@ function ventanaDeCuota(clave, datos) {
   h('span', { clase: 'text-tinta-3 tabular-nums' }, aHora(datos.reinicia)));
 }
 
+// Lo usado en 5 h por una herramienta sin cuota (OpenCode): no hay límite que llenar, así que en vez
+// de la barra lleva una columna por cada media hora, con la suma y los dólares. La altura va con la raíz
+// de sus tokens frente a la mayor: con una escala lineal, un pico deja las demás como puntos. La cifra
+// exacta de cada una, en su título. La forma y el dorado son los de la ventana de 5 h de una cuota.
+function ventanaDeUso(uso) {
+  const estilo = VENTANAS.cinco;
+  const mayor = Math.max(...uso.tramos);
+  const columnas = uso.tramos.map((tokens, i) => {
+    const desde = uso.desde + i * uso.tramo;
+    const barra = h('span', { clase: `block w-full rounded-t-[2px] ${tokens ? estilo.barra : 'bg-niebla/20'}` });
+    barra.style.height = tokens ? `${Math.max(20, Math.sqrt(tokens / mayor) * 100)}%` : '2px';
+    return h('span', { clase: 'flex h-full w-1 items-end', title: `${aHora(desde)}–${aHora(desde + uso.tramo)}: ${tokens ? `${enMiles(tokens)} tokens` : 'sin uso'}` }, barra);
+  });
+  const resumen = uso.tokens
+    ? `${uso.tokens.toLocaleString('es-ES')} tokens y ${enDolares(uso.coste)} en las últimas 5 horas`
+    : 'Sin uso en las últimas 5 horas';
+  return h('span', {
+    clase: `inline-flex items-center gap-2 rounded-full border px-3 py-1 ${estilo.borde}`,
+    title: `${resumen}, de todas las carpetas. No tiene cuota: cada columna es media hora.`,
+  },
+  h('span', { clase: `font-semibold ${estilo.texto}` }, estilo.nombre),
+  h('span', { clase: 'flex h-4 items-end gap-0.5' }, columnas),
+  uso.tokens
+    ? [h('span', { clase: 'font-semibold tabular-nums text-tinta' }, enMiles(uso.tokens)),
+      h('span', { clase: 'text-tinta-3 tabular-nums' }, enDolares(uso.coste))]
+    : h('span', { clase: 'text-tinta-3' }, 'sin uso'));
+}
+
 function pintarCuota() {
-  franjaCuota.replaceChildren(...estado.cuotas.map(({ nombre, cuota, gasto_5h: gasto }) => {
+  franjaCuota.replaceChildren(...estado.cuotas.map(({ nombre, cuota, uso_5h: uso }) => {
     const { cinco_horas: cinco, semanal } = cuota || {};
     let ventanas;
     if (cinco || semanal) {
       ventanas = [cinco && ventanaDeCuota('cinco', cinco), semanal && ventanaDeCuota('semana', semanal)];
+    } else if (uso) {
+      ventanas = ventanaDeUso(uso);
     } else {
-      const texto = gasto != null ? `gasto 5 h ≈ ${enDolares(gasto)}` : 'sin datos';
-      ventanas = h('span', { clase: 'text-tinta-2', title: (cuota && cuota.nota) || 'Sin dato de la cuota' }, texto);
+      ventanas = h('span', { clase: 'text-tinta-2', title: (cuota && cuota.nota) || 'Sin dato de la cuota' }, 'sin datos');
     }
     return h('span', { clase: 'inline-flex items-center gap-3 whitespace-nowrap' },
       h('span', { clase: 'text-tinta-3' }, nombreDeHerramienta(nombre)), ventanas);

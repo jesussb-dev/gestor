@@ -69,7 +69,7 @@ POLITICA = (
 )
 
 
-GASTO_VIGENTE = 60  # segundos que se recuerda el gasto de 5 horas de una herramienta
+USO_VIGENTE = 60  # segundos que se recuerda lo usado en 5 horas por una herramienta sin cuota
 
 
 class Fallo(Exception):
@@ -118,8 +118,8 @@ class Panel:
         self.no_disponibles = {d.nombre: d.motivo for d in detectadas if not d.disponible}
         self.abiertas = abiertas or terminales.Terminales()
         self.vigia = vigia or vivo.Vigia(self._publicar_vivo)
-        self._gastos = {}  # herramienta → (cuándo se calculó, gasto de 5 horas)
-        self._cierre_gasto = threading.Lock()
+        self._usos = {}  # herramienta → (cuándo se calculó, uso de 5 horas)
+        self._cierre_uso = threading.Lock()
         self._apertura = threading.Lock()  # mirar si una sesión ya está abierta y abrirla, de una vez
         self.precalentados = {}  # herramienta → Precalentado (`precalentar`)
 
@@ -180,24 +180,24 @@ class Panel:
         for herramienta in [self.herramienta, *self.otras.values()]:
             if herramienta.capacidades.cuota:
                 cuota = herramienta.cuota(self.configuracion, ahora)
-                lista.append({"nombre": herramienta.nombre, "cuota": cuota_a_json(cuota, ahora), "gasto_5h": None})
+                lista.append({"nombre": herramienta.nombre, "cuota": cuota_a_json(cuota, ahora), "uso_5h": None})
         for herramienta in self.otras.values():
-            gasto = self._gasto_5h(herramienta, ahora) if hasattr(herramienta, "gasto_5h") else None
-            if gasto is not None:
-                lista.append({"nombre": herramienta.nombre, "cuota": None, "gasto_5h": gasto})
+            uso = self._uso_5h(herramienta, ahora) if hasattr(herramienta, "uso_5h") else None
+            if uso is not None:
+                lista.append({"nombre": herramienta.nombre, "cuota": None, "uso_5h": uso})
         if (self.configuracion.codex / "sessions").is_dir():
             cuota = codex_cuota.leer_cuota(self.configuracion.codex, ahora)
-            lista.append({"nombre": "codex", "cuota": cuota_a_json(cuota, ahora), "gasto_5h": None})
+            lista.append({"nombre": "codex", "cuota": cuota_a_json(cuota, ahora), "uso_5h": None})
         return {"herramientas": lista}
 
-    def _gasto_5h(self, herramienta, ahora):
-        """El gasto de 5 horas de una herramienta sin cuota propia; se recuerda un minuto, porque la
+    def _uso_5h(self, herramienta, ahora):
+        """Lo usado en 5 horas por una herramienta sin cuota propia; se recuerda un minuto, porque la
         franja lo pide en cada recarga."""
-        with self._cierre_gasto:
-            visto = self._gastos.get(herramienta.nombre)
-            if visto is None or ahora - visto[0] >= GASTO_VIGENTE:
-                visto = (ahora, herramienta.gasto_5h(ahora))
-                self._gastos[herramienta.nombre] = visto
+        with self._cierre_uso:
+            visto = self._usos.get(herramienta.nombre)
+            if visto is None or ahora - visto[0] >= USO_VIGENTE:
+                visto = (ahora, herramienta.uso_5h(ahora))
+                self._usos[herramienta.nombre] = visto
             return visto[1]
 
     def costes(self):

@@ -94,25 +94,40 @@ def sesiones_de(datos, carpeta):
         raise FalloDeHerramienta(f"No se pudieron leer las sesiones de OpenCode: {error}") from error
 
 
-# Solo los mensajes del asistente con un coste numérico (`json_extract` daría 1 por un `true`).
-_GASTO = """
-SELECT COALESCE(SUM(
+# Los tokens y el coste de cada mensaje del asistente, solo si son números (`json_extract` daría 1 por
+# un `true`). Los CASE anidados evitan leer un `data` que no es JSON, como en `_CONTEXTOS`.
+_USO = """
+SELECT time_created,
+  CASE WHEN json_valid(data) THEN
+    CASE WHEN json_extract(data, '$.role') = 'assistant' AND json_type(data, '$.tokens.total') IN ('integer', 'real')
+      THEN json_extract(data, '$.tokens.total') END
+  END,
   CASE WHEN json_valid(data) THEN
     CASE WHEN json_extract(data, '$.role') = 'assistant' AND json_type(data, '$.cost') IN ('integer', 'real')
       THEN json_extract(data, '$.cost') END
-  END), 0)
+  END
 FROM message WHERE time_created >= ?
 """
 
 
-def gasto_desde(datos, desde):
-    """Dólares de los mensajes del asistente creados desde `desde` (segundos), de todas las carpetas.
-    None si no hay base o no se puede leer."""
+def uso_desde(datos, desde, hasta, tramos):
+    """Lo usado entre `desde` y `hasta` (segundos), de todas las carpetas: los tokens repartidos en
+    `tramos` partes iguales (lo posterior a `hasta`, de un reloj adelantado, va al último), su suma y
+    los dólares. None si no hay base o no se puede leer."""
     try:
         with _abrir(datos) as conexion:
             if conexion is None:
                 return None
-            (total,) = conexion.execute(_GASTO, (int(desde * 1000),)).fetchone()
-            return float(total)
+            filas = conexion.execute(_USO, (int(desde * 1000),)).fetchall()
     except _ILEGIBLE:
         return None
+    ancho = (hasta - desde) / tramos
+    reparto, coste = [0] * tramos, 0.0
+    for creado, tokens, dolares in filas:
+        if _numero(creado) is None:
+            continue
+        if tokens is not None:
+            reparto[min(tramos - 1, int((creado / 1000 - desde) // ancho))] += round(tokens)
+        if dolares is not None:
+            coste += dolares
+    return {"desde": desde, "tramo": ancho, "tramos": reparto, "tokens": sum(reparto), "coste": coste}

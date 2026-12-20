@@ -162,14 +162,20 @@ en el mismo formato de líneas que `gancho.py`, así que `vivo.py` lo lee igual.
   herramientas que tocan ficheros (`apply_patch`, `bash`: no se miran) y la rama sale de git.
 - **Prueba:** `tests/test_opencode.py` · `ElPluginDeEnVivo` ejecuta el plugin con `node` de verdad.
 
-### Gasto de las últimas 5 horas
+### Uso de las últimas 5 horas
 
-`OpenCode.gasto_5h` (`gestor/herramientas/opencode.py`) suma el `cost` de los mensajes del asistente
-creados en las últimas 5 h, de todas las carpetas, leído de su base (`opencode_base.gasto_desde`).
-OpenCode no tiene ventana de cuota propia: el panel enseña «gasto 5 h ≈ X $» sin barra y lo recuerda un
-minuto. La primera versión (2026-12-19) usaba `session list` + `export`; la Fase 3 comprobó que
+`OpenCode.uso_5h` (`gestor/herramientas/opencode.py`) lee de su base (`opencode_base.uso_desde`) los mensajes
+del asistente creados en las últimas 5 h, de todas las carpetas: reparte su `tokens.total` en diez tramos
+de media hora y suma los tokens y el `cost`. OpenCode no tiene ventana de cuota propia, así que no hay
+límite que llenar: en la franja de arriba sale una píldora «5 h» con el dorado de la ventana de 5 h de
+Claude Code, una columna por tramo (altura con la raíz de sus tokens frente a la mayor; la cifra, en su
+título), la suma de tokens y los dólares, o «sin uso». El panel lo recuerda un minuto.
+
+Historia: la primera versión (2026-12-19) usaba `session list` + `export`; la Fase 3 comprobó que
 `session list` solo da las del proyecto de la carpeta desde la que se lanza, así que solo veía las de la
-carpeta del Gestor. Con un modelo de pago, sin comprobar: todo lo probado costaba 0.
+carpeta del Gestor, y pasó a sumar el `cost` en la base («gasto 5 h ≈ X $», un texto sin barra). Con
+modelos gratuitos siempre daba 0,00 $; desde el 2026-12-20 se dibujan los tokens (rama
+`medidores-opencode`). Con un modelo de pago, sin comprobar: todo lo probado costaba 0.
 
 ## Fase 3: lista de sesiones y uso (diseño, 2026-12-19)
 

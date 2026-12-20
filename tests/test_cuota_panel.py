@@ -99,33 +99,35 @@ class CodexEnElPanel(ConServidor):
 
 
 class OpenCodeEnElPanel(ConServidor):
-    def con_gasto(self, valores):
+    def con_uso(self, valores):
         from gestor.herramientas.opencode import OpenCode
 
         llamadas = []
 
         class Falso(OpenCode):
-            def gasto_5h(self, ahora, ejecutar=None):
+            def uso_5h(self, ahora):
                 llamadas.append(ahora)
                 return valores[min(len(llamadas), len(valores)) - 1]
 
         self.panel.otras = {"opencode": Falso("m/x")}
         return llamadas
 
-    def test_enseña_el_gasto_de_5_horas_sin_cuota(self):
-        self.con_gasto([1.2])
+    def test_enseña_el_uso_de_5_horas_sin_cuota(self):
+        uso = {"desde": 0, "tramo": 1800, "tramos": [0, 3], "tokens": 3, "coste": 1.2}
+        self.con_uso([uso])
         _, datos = self.pedir("GET", "/api/cuota")
         opencode = datos["herramientas"][1]
-        self.assertEqual((opencode["nombre"], opencode["cuota"], opencode["gasto_5h"]), ("opencode", None, 1.2))
+        self.assertEqual((opencode["nombre"], opencode["cuota"], opencode["uso_5h"]), ("opencode", None, uso))
+        self.assertIsNone(datos["herramientas"][0]["uso_5h"])
 
     def test_si_no_se_puede_saber_no_sale(self):
-        self.con_gasto([None])
+        self.con_uso([None])
         _, datos = self.pedir("GET", "/api/cuota")
         self.assertEqual([h["nombre"] for h in datos["herramientas"]], ["claude-code"])
 
-    def test_no_lanza_opencode_en_cada_peticion(self):
-        llamadas = self.con_gasto([1.0, 2.0])
+    def test_no_lee_la_base_en_cada_peticion(self):
+        llamadas = self.con_uso([{"tokens": 1}, {"tokens": 2}])
         self.pedir("GET", "/api/cuota")
         _, datos = self.pedir("GET", "/api/cuota")
         self.assertEqual(len(llamadas), 1)
-        self.assertEqual(datos["herramientas"][1]["gasto_5h"], 1.0)
+        self.assertEqual(datos["herramientas"][1]["uso_5h"], {"tokens": 1})

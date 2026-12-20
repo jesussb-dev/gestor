@@ -146,7 +146,7 @@ class LaBase(unittest.TestCase):
         crear_base(self.datos, [{"id": "ses_relativa000000", "directory": str(self.carpeta)}])
         with contextlib.chdir(self.raiz):
             self.assertEqual([s.id for s in opencode_base.sesiones_de(Path("opencode"), self.carpeta)], ["ses_relativa000000"])
-            self.assertEqual(opencode_base.gasto_desde(Path("opencode"), 0), 0.0)
+            self.assertEqual(opencode_base.uso_desde(Path("opencode"), 0, 3600, 2)["tramos"], [0, 0])
 
     def test_los_identificadores_de_opencode(self):
         self.assertTrue(sesiones.es_id_de_opencode("ses_d73bbef65ffeq3bCG7sgHzEyMd"))
@@ -598,42 +598,49 @@ def ms(segundos):
     return int(segundos * 1000)
 
 
-class ElGastoDeCincoHoras(unittest.TestCase):
+class ElUsoDeCincoHoras(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.datos = Path(tmp.name) / "opencode"
 
-    def gasto(self):
-        return OpenCode(MODELO, datos=self.datos).gasto_5h(AHORA)
+    def uso(self):
+        return OpenCode(MODELO, datos=self.datos).uso_5h(AHORA)
 
-    def test_suma_las_ultimas_5_horas_de_todas_las_carpetas(self):
+    def test_reparte_los_tokens_en_tramos_de_media_hora_y_suma_el_coste(self):
         crear_base(
             self.datos,
             [{"id": "ses_aqui00000000", "directory": "/p/uno"}, {"id": "ses_alli00000000", "directory": "/p/dos"}],
-            [("ses_aqui00000000", respuesta(1, coste=0.5), ms(AHORA - 3600)),
-             ("ses_alli00000000", respuesta(1, coste=0.25), ms(AHORA - 60)),
-             ("ses_aqui00000000", respuesta(1, coste=9.0), ms(AHORA - 6 * 3600))],
+            [("ses_aqui00000000", respuesta(100, coste=0.5), ms(AHORA - 5 * 3600)),  # el borde: primer tramo
+             ("ses_aqui00000000", respuesta(40, coste=0.25), ms(AHORA - 3600)),  # hace 1 h: el noveno
+             ("ses_alli00000000", respuesta(2, coste=0.25), ms(AHORA - 60)),  # de otra carpeta: el último
+             ("ses_alli00000000", respuesta(3), ms(AHORA + 30)),  # un reloj adelantado: también el último
+             ("ses_aqui00000000", respuesta(9000, coste=9.0), ms(AHORA - 5 * 3600 - 1))],  # fuera
         )
-        self.assertEqual(self.gasto(), 0.75)
+        self.assertEqual(self.uso(), {
+            "desde": AHORA - 5 * 3600, "tramo": 1800,
+            "tramos": [100, 0, 0, 0, 0, 0, 0, 0, 40, 5], "tokens": 145, "coste": 1.0,
+        })
 
-    def test_no_cuenta_lo_que_no_es_del_asistente_ni_costes_raros(self):
+    def test_no_cuenta_lo_que_no_es_del_asistente_ni_valores_raros(self):
         crear_base(
             self.datos,
             [{"id": "ses_aqui00000000", "directory": "/p/uno"}],
-            [("ses_aqui00000000", {"role": "user", "cost": 3.0}, ms(AHORA)),
-             ("ses_aqui00000000", {**respuesta(1), "cost": True}, ms(AHORA)),
-             ("ses_aqui00000000", {**respuesta(1), "cost": "4"}, ms(AHORA)),
-             ("ses_aqui00000000", "no es json", ms(AHORA))],
+            [("ses_aqui00000000", {"role": "user", "cost": 3.0, "tokens": {"total": 50}}, ms(AHORA)),
+             ("ses_aqui00000000", {**respuesta(True), "cost": True}, ms(AHORA)),
+             ("ses_aqui00000000", {**respuesta("4"), "cost": "4"}, ms(AHORA)),
+             ("ses_aqui00000000", "no es json", ms(AHORA)),
+             ("ses_aqui00000000", respuesta(7, coste=0.5), "ayer")],  # una fecha que no es un número
         )
-        self.assertEqual(self.gasto(), 0.0)
+        uso = self.uso()
+        self.assertEqual((uso["tramos"], uso["tokens"], uso["coste"]), ([0] * 10, 0, 0.0))
 
     def test_sin_base_es_none(self):
-        self.assertIsNone(self.gasto())
+        self.assertIsNone(self.uso())
 
     def test_base_ilegible_es_none(self):
         crear_base(self.datos, esquema="CREATE TABLE message (id text);")
-        self.assertIsNone(self.gasto())
+        self.assertIsNone(self.uso())
 
 
 if __name__ == "__main__":
