@@ -15,6 +15,7 @@ from gestor import config, servidor, sesiones, vivo
 from gestor.herramientas import Capacidades, FalloDeHerramienta, opencode_base
 from gestor.herramientas.opencode import GANCHO, OpenCode
 from tests.test_config import CarpetaTemporal
+from tests.test_precalentar import Lenta
 from tests.test_servidor import ID, ConServidor
 
 PROYECTO = SimpleNamespace(nombre="Demo")
@@ -196,6 +197,15 @@ class Adaptador(unittest.TestCase):
         sin = OpenCode(MODELO).orden_de_sesion(PROYECTO, None, Path("/r.md"), "hoy")
         self.assertNotIn("plugin", json.loads(sin[1].split("=", 1)[1]))
         self.assertFalse(any(parte.startswith("GESTOR_AVISOS") for parte in sin))
+
+    def test_precalentar_carga_el_mismo_plugin_sin_abrir_la_interfaz(self):
+        herramienta = OpenCode(MODELO, ejecutable="/opt/opencode")
+        orden = herramienta.orden_de_precalentar()
+        self.assertEqual(orden[0], "env")
+        self.assertEqual(json.loads(orden[1].split("=", 1)[1]), {"plugin": [GANCHO.as_uri()]})
+        self.assertEqual(orden[2:], ["/opt/opencode", "debug", "config"])
+        sesion = herramienta.orden_de_sesion(PROYECTO, None, Path("/r.md"), "hoy", avisos=Path("/c/avisos.jsonl"))
+        self.assertEqual(json.loads(sesion[1].split("=", 1)[1])["plugin"], [GANCHO.as_uri()])
 
     def test_preparar_deja_un_fichero_de_avisos_y_ningun_ajuste(self):
         with tempfile.TemporaryDirectory() as carpeta:
@@ -473,6 +483,41 @@ class ConOpenCode(ConServidor):
         _, otra_vez = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "reanudar": SES})
         self.assertEqual(otra_vez["terminal"]["id"], datos["terminal"]["id"])
         self.assertEqual(len(self.abiertas.pedidas), 1)
+
+    def precalentando(self):
+        lenta = Lenta()
+        self.addCleanup(lenta.soltar.set)
+        self.panel.precalentar(ejecutar=lenta)
+        return lenta
+
+    def test_mientras_se_precalienta_el_plugin_no_se_abre_y_dice_cuanto_lleva(self):
+        lenta = self.precalentando()
+        estado, datos = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "herramienta": "opencode"})
+        self.assertEqual(estado, 200)
+        self.assertEqual(datos["cargando"]["herramienta"], "opencode")
+        self.assertIsInstance(datos["cargando"]["segundos"], int)
+        self.assertEqual(self.abiertas.pedidas, [])
+        ((orden, _),) = lenta.ordenes
+        self.assertEqual(orden, self.panel.otras["opencode"].orden_de_precalentar())
+        lenta.soltar.set()
+        self.assertTrue(self.panel.precalentados["opencode"].esperar(5))
+        estado, datos = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "herramienta": "opencode"})
+        self.assertIn("terminal", datos)
+        self.assertEqual(len(self.abiertas.pedidas), 1)
+
+    def test_reanudar_y_continuar_tambien_esperan(self):
+        self.precalentando()
+        for cuerpo in ({"reanudar": SES}, {"herramienta": "opencode", "continuar": True}):
+            _, datos = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", **cuerpo})
+            self.assertEqual(datos["cargando"]["herramienta"], "opencode")
+        self.assertEqual(self.abiertas.pedidas, [])
+
+    def test_en_konsole_y_con_claude_code_no_se_espera(self):
+        self.precalentando()
+        self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "herramienta": "opencode", "fuera": True})
+        self.assertEqual(len(self.lanzamientos), 1)
+        _, datos = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "herramienta": "claude-code"})
+        self.assertIn("terminal", datos)
 
     def test_en_konsole_no_hay_plugin_ni_avisos(self):
         self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "herramienta": "opencode", "fuera": True})

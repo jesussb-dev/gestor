@@ -17,6 +17,8 @@ llama a lo que está aquí, y `Capacidades` dice qué de todo esto ofrece de ver
     sesiones_de_agentes(proyecto, conf)   las de sus agentes autónomos, solo para el libro de coste (no se
                                           listan); si no la tiene, no se anotan
     cuota(conf, ahora)                    `gestor.cuota.Cuota`; solo si `cuota`
+    orden_de_precalentar()                si la tiene y `en_vivo`: orden que el gestor corre al arrancar para que
+                                          la primera sesión no espere a instalar lo de sus plugins
 
 Todo fallo que haya que contar a quien mira el panel se lanza como `FalloDeHerramienta`, con el
 motivo en palabras.

@@ -256,6 +256,16 @@ carpeta de configuración nueva instala `@opencode-ai/plugin` en `~/.config/open
 unos 3 minutos con la terminal del panel en blanco (medido con `opencode debug config`: 164 s en frío con el
 plugin, 1 s después, 2 s en frío sin plugin). No es del Gestor, pero quien abra OpenCode por primera vez
 desde el panel lo verá colgado.
+- **Resuelto el 2026-12-20:** el gestor lo precalienta al arrancar, en segundo plano, con
+  `opencode debug config` y el mismo plugin (`OpenCode.orden_de_precalentar`, `gestor/precalentar.py`,
+  `Panel.precalentar`; tope de 10 min). Mientras sigue, abrir una sesión de OpenCode dentro del panel no la
+  abre: responde `{"cargando": {"herramienta", "segundos"}}` y la página enseña una barra de carga
+  (`app.js` · `abrirDentro`, `pintarCarga`) que vuelve a pedirla cada 1,5 s y la abre al acabar; «Cancelar»
+  deja de esperar. En Konsole no se espera (allí no hay plugin). Comprobado con el `opencode` real en un
+  `HOME` nuevo: el precalentado tardó entre 80 y 144 s y, después, la interfaz con el plugin arrancó en
+  0,2 s; en el navegador, `herramientas/navegador/opencode-precalentar.mjs` (vídeo
+  `~/Videos/pruebas/Gestor/2026-12-20-opencode-precalentar.webm`). Si el gestor arranca ya caliente,
+  tarda 1 s y no se ve barra.
 
 **Después de la revisión final:** una base con valores de otro tipo (un `time_updated` de texto) o una
 carpeta de datos relativa ya no tumban el panel: avisan como otro esquema. Y «Continuar la última de esta

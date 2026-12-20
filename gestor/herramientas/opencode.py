@@ -14,6 +14,7 @@ from gestor.herramientas import opencode_base
 from gestor.herramientas.base import Capacidades
 
 GANCHO = Path(__file__).with_name("opencode_vivo.js")  # el plugin de «En vivo»
+PLUGINS = [GANCHO.as_uri()]  # lo que carga cada sesión del panel, y lo que se precalienta
 
 
 class OpenCode:
@@ -47,13 +48,20 @@ class OpenCode:
         ajustes = {"instructions": [str(resumen)]}
         entorno = []
         if avisos is not None:
-            ajustes["plugin"] = [GANCHO.as_uri()]
+            ajustes["plugin"] = list(PLUGINS)
             entorno.append(f"GESTOR_AVISOS={avisos}")
         contenido = json.dumps(ajustes, ensure_ascii=False)
         orden = ["env", f"OPENCODE_CONFIG_CONTENT={contenido}", *entorno, self.ejecutable, "-m", self.modelo]
         if reanudar is not None:
             return [*orden, "-s", reanudar]
         return [*orden, "--continue"] if continuar else orden
+
+    def orden_de_precalentar(self):
+        """Deja instalado lo que necesitan los plugins de las sesiones del panel, sin abrir la interfaz
+        ni hablar con ningún modelo: la primera carga de un plugin instala `@opencode-ai/plugin` en la
+        carpeta de configuración de OpenCode y tarda unos 3 minutos (`gestor/precalentar.py`)."""
+        contenido = json.dumps({"plugin": PLUGINS}, ensure_ascii=False)
+        return ["env", f"OPENCODE_CONFIG_CONTENT={contenido}", self.ejecutable, "debug", "config"]
 
     def gasto_5h(self, ahora):
         """Dólares de las últimas 5 horas, de todas las carpetas, o None si no se puede saber.

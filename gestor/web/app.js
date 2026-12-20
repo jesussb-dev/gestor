@@ -1214,16 +1214,69 @@ function cambiarModo(modo) {
 }
 
 // Abre la sesión dentro del panel y pasa al modo sesión con su pestaña.
+// Mientras la herramienta instala lo que piden sus plugins (al arrancar el gestor, `precalentar.py`), el
+// gestor no abre la sesión: dice cuánto lleva y aquí se enseña una barra hasta que la abre. La barra se
+// llena contra lo que suele tardar la primera vez y no pasa del 95 % hasta que acaba.
+const PRECALENTAR_SUELE = 180;
+let esperaDeCarga = 0; // cada espera nueva (o «Cancelar») deja sin efecto la anterior
+let despertarCarga = null; // corta la pausa entre dos peticiones: «Cancelar» no espera a la siguiente
+function cancelarCarga() {
+  esperaDeCarga += 1;
+  carga.hidden = true;
+  if (despertarCarga) despertarCarga();
+}
+function pausaDeCarga(milisegundos) {
+  return new Promise((listo) => {
+    const despertar = () => { if (despertarCarga === despertar) despertarCarga = null; listo(); };
+    despertarCarga = despertar;
+    setTimeout(despertar, milisegundos);
+  });
+}
+const carga = h('div', {
+  clase: 'fixed bottom-6 left-1/2 z-30 w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 rounded-xl border border-niebla/25 bg-noche/95 px-4 py-3 shadow-2xl backdrop-blur',
+  role: 'status', 'aria-live': 'polite', hidden: true,
+});
+document.body.append(carga);
+
+function pintarCarga(cargando) {
+  const lleno = h('span', { clase: 'block h-full rounded-full bg-linear-to-r from-verde/50 to-verde transition-[width] duration-1000 ease-linear' });
+  lleno.style.width = `${Math.min(95, (cargando.segundos / PRECALENTAR_SUELE) * 100)}%`;
+  carga.replaceChildren(
+    h('div', { clase: 'flex items-baseline justify-between gap-3' },
+      h('span', { clase: 'font-semibold text-tinta' }, `Cargando los plugins de ${nombreDeHerramienta(cargando.herramienta)}…`),
+      h('span', { clase: 'text-xs tabular-nums text-tinta-3' }, `${cargando.segundos} s`)),
+    h('div', { clase: 'mt-2 h-1.5 overflow-hidden rounded-full bg-niebla/15' }, lleno),
+    h('div', { clase: 'mt-2 flex items-baseline justify-between gap-3 text-xs text-tinta-3' },
+      h('span', {}, 'La primera vez tarda unos minutos; la sesión se abre sola al acabar.'),
+      h('button', {
+        clase: 'shrink-0 underline decoration-tinta-3/40 underline-offset-4 transition-colors hover:text-tinta', type: 'button',
+        on: { click: cancelarCarga },
+      }, 'Cancelar')));
+  carga.hidden = false;
+}
+
 async function abrirDentro(boton, ruta, extra = {}) {
   boton.disabled = true;
+  const espera = ++esperaDeCarga;
+  const cuerpo = { proyecto: estado.elegido, ...extra }; // el proyecto del clic, aunque se elija otro mientras carga
   try {
-    const datos = await api(ruta, { proyecto: estado.elegido, ...extra });
+    let datos = await api(ruta, cuerpo);
+    while (datos.cargando && espera === esperaDeCarga) {
+      pintarCarga(datos.cargando);
+      await pausaDeCarga(1500);
+      if (espera !== esperaDeCarga) return;
+      datos = await api(ruta, cuerpo);
+    }
+    if (espera !== esperaDeCarga) return;
+    carga.hidden = true;
     modoSesion.mostrar(datos.terminal.id);
     cambiarModo('sesion');
   } catch (error) {
+    if (espera === esperaDeCarga) carga.hidden = true;
     fallo(error);
   } finally {
-    setTimeout(() => { boton.disabled = false; }, 1500);
+    // Tras abrirla, una pausa contra el doble clic; si se canceló la espera, se puede volver a pedir ya.
+    setTimeout(() => { boton.disabled = false; }, espera === esperaDeCarga ? 1500 : 0);
   }
 }
 

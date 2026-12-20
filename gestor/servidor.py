@@ -13,6 +13,7 @@ import os
 import queue
 import secrets
 import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -31,6 +32,7 @@ from gestor.herramientas import FalloDeHerramienta, codex_cuota
 from gestor.herramientas.claude_code import ClaudeCode
 from gestor.herramientas.opencode import OpenCode
 from gestor.libro import Libro
+from gestor.precalentar import Precalentado
 
 WEB = Path(__file__).parent / "web"
 TIPOS = {
@@ -117,6 +119,15 @@ class Panel:
         self._gastos = {}  # herramienta → (cuándo se calculó, gasto de 5 horas)
         self._cierre_gasto = threading.Lock()
         self._apertura = threading.Lock()  # mirar si una sesión ya está abierta y abrirla, de una vez
+        self.precalentados = {}  # herramienta → Precalentado (`precalentar`)
+
+    def precalentar(self, ejecutar=subprocess.run):
+        """Al arrancar, en segundo plano: lo que las herramientas tienen que instalar para sus plugins."""
+        for nombre, otra in self.otras.items():
+            orden = getattr(otra, "orden_de_precalentar", None)
+            if orden and otra.capacidades.en_vivo:
+                self.precalentados[nombre] = Precalentado(orden(), ejecutar=ejecutar)
+                self.precalentados[nombre].empezar()
 
     def _buscar(self, nombre):
         for proyecto in config.descubrir(self.configuracion):
@@ -369,6 +380,12 @@ class Panel:
         concreta (`reanudar`, con su `titulo`). Reanudar una ya abierta lleva a su terminal."""
         if continuar and not otra.capacidades.continuar_ultima:
             raise Fallo(409, f"{otra.nombre} no sabe continuar la última sesión.")
+        precalentado = self.precalentados.get(otra.nombre)
+        segundos = precalentado.cargando() if precalentado and not fuera else None
+        if segundos is not None:
+            # Dentro, la sesión carga sus plugins y se quedaría en blanco mientras se instalan: la
+            # página enseña una barra de carga y vuelve a pedirla. En Konsole no hay plugin.
+            return {"cargando": {"herramienta": otra.nombre, "segundos": round(segundos)}}
         hoy = self.hoy()
         resumen = lanzador.guardar_resumen(proyecto, self.configuracion)
         if fuera:
@@ -837,6 +854,7 @@ def main(argumentos=None):
     token = secrets.token_urlsafe(32)
     panel = Panel(configuracion, claude=shutil.which("claude") or "claude")
     panel.volcar_todo()
+    panel.precalentar()
     servidor = crear_servidor(panel, token, opciones.puerto)
     direccion = f"http://127.0.0.1:{servidor.server_address[1]}/#t={token}"
     print(f"Gestor en marcha. Ábrelo con este enlace (vale hasta que lo pares con Ctrl+C):\n\n  {direccion}\n", flush=True)
