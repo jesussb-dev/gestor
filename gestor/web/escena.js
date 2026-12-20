@@ -1571,7 +1571,11 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
     const hondura = (punto) => (punto.x - camara.position.x) * frenteDeCamara.x + (punto.y - camara.position.y) * frenteDeCamara.y + (punto.z - camara.position.z) * frenteDeCamara.z;
     const honduraDelPlaneta = hondura(orbital.position);
     const letra = Math.max(9.5, Math.min(12, ancho * 0.023)); // la de los rótulos: la misma cuenta que en la hoja de estilos
-    const poner = (nodo, x, y) => { nodo.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`; };
+    // A píxeles enteros, pero quitando antes el ruido de las cuentas: en un hueco de lado impar el
+    // centro del planeta cae justo en medio píxel y, con la cámara meciéndose, salía unas veces
+    // 196,49999… y otras 196,50000…1, y sus rótulos temblaban un píxel de un cuadro a otro.
+    const entero = (n) => Math.round(Math.round(n * 1000) / 1000);
+    const poner = (nodo, x, y) => { nodo.style.transform = `translate(${entero(x)}px, ${entero(y)}px)`; };
     // Mientras la cámara llega, los rótulos de los satélites esperan: de lejos se pisarían.
     orbita.capa.classList.toggle('llegando', entrada > 1.12);
     rotulos.contexto.hidden = false;
