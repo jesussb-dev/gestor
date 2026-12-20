@@ -340,7 +340,6 @@ class ElPanelLasMontaDeLoDetectado(ConServidor):
 class ConOpenCode(ConServidor):
     def setUp(self):
         super().setUp()
-        self.configuracion.herramientas = {"opencode": {"modelo": MODELO}}
         self.datos_opencode = self.configuracion.datos.parent / "opencode"
         crear_base(
             self.datos_opencode,
