@@ -242,14 +242,14 @@ línea `inicio` con `sesion` del plugin (`opencode_vivo.js`) y la etiqueta y el 
 - Con una base de otro esquema, la lista dice «No se pudieron leer las sesiones de OpenCode: no such column:
   title» y sigue con la de Claude Code; el gasto de 5 h de OpenCode deja de salir.
 - `session.created` trae `properties: {sessionID, info}`; la de primer nivel no lleva `parentID`.
-- Vídeo: `~/Videos/pruebas/Gestor/2026-12-19-opencode-fase3.webm` (grabado antes de quitar un «false» que
+- Vídeo: `~/Videos/pruebas/Gestor/opencode-fase3/2026-12-19-opencode-fase3.webm` (grabado antes de quitar un «false» que
   salía bajo la cabecera de la lista; arreglado y visto en captura).
 
 **Repetido el 2026-12-20 tras la revisión final** (mismo montaje, una sola sesión previa «prueba uno»):
 pasan la lista mezclada con su etiqueta, el buscador, «Reanudar» con la conversación cargada (respondió
 «VALE»), «Volver» y la sesión nueva que pasa a ser la suya; ya no sale el «false» bajo la cabecera. Con una
 base de otro esquema, el aviso en rojo bajo «Sesiones» y sin gasto de 5 h de OpenCode en la franja. Vídeo
-`~/Videos/pruebas/Gestor/2026-12-20-opencode-fase3.webm` y captura `2026-12-20-opencode-aviso-base-rota.png`.
+`~/Videos/pruebas/Gestor/opencode-fase3/2026-12-20-opencode-fase3.webm` y captura `2026-12-20-opencode-aviso-base-rota.png`.
 Sin repetir: los archivos de «En vivo» (vídeo del 2026-12-19).
 
 **Primer arranque lento con el plugin de «En vivo»:** la primera vez que OpenCode carga un plugin en una
@@ -265,7 +265,7 @@ desde el panel lo verá colgado.
   deja de esperar. En Konsole no se espera (allí no hay plugin). Comprobado con el `opencode` real en un
   `HOME` nuevo: el precalentado tardó entre 80 y 144 s y, después, la interfaz con el plugin arrancó en
   0,2 s; en el navegador, `herramientas/navegador/opencode-precalentar.mjs` (vídeo
-  `~/Videos/pruebas/Gestor/2026-12-20-opencode-precalentar.webm`). Si el gestor arranca ya caliente,
+  `~/Videos/pruebas/Gestor/opencode-precalentar/2026-12-20-opencode-precalentar.webm`). Si el gestor arranca ya caliente,
   tarda 1 s y no se ve barra.
 
 **Después de la revisión final:** una base con valores de otro tipo (un `time_updated` de texto) o una
@@ -304,7 +304,7 @@ aislados):
   no sale; sin `model`, OpenCode sale tachado, Claude Code sigue elegido y al pulsarlo se lee el motivo;
   con `model: opencode/deepseek-v4.1-flash-free` en su `opencode.json`, se elige y «Nueva sesión» abre en el
   panel `opencode -m opencode/deepseek-v4.1-flash-free` (visto en `ps`), con «DeepSeek V4.1 Flash 1214
-  Free» en su pie. Vídeos `~/Videos/pruebas/Gestor/2026-12-20-detectar-{sin-opencode,sin-modelo,con-modelo}.webm`.
+  Free» en su pie. Vídeos `~/Videos/pruebas/Gestor/detectar-herramientas/2026-12-20-detectar-{sin-opencode,sin-modelo,con-modelo}.webm`.
 - **Un modelo que `opencode models` lista y la interfaz rechaza:** con `opencode/glm-5.3-flash-free` el
   gestor lo pasó con `-m`, pero OpenCode avisó «Model opencode/glm-5.3-flash-free is not valid» y usó Big
   Pickle (vídeo `2026-12-20-detectar-modelo-que-opencode-rechaza.webm`). Comprobar el modelo con

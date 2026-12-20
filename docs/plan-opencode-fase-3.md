@@ -189,7 +189,7 @@ pruebas en `tests/test_opencode.py` · `ElPluginDeEnVivo`.
   = su binario), y Chrome sin ventana (`herramientas/navegador/LEEME.md`). Se ven la etiqueta, el
   contexto, el orden mezclado y el aviso con una base rota. Con la skill `grabar-prueba`, vídeo de
   «Reanudar» de una sesión de OpenCode, de su interfaz recordando la conversación y de «Volver», en
-  `~/Videos/pruebas/Gestor/2026-12-19-opencode-fase3.webm`. Mirarlo antes de afirmar nada.
+  `~/Videos/pruebas/Gestor/opencode-fase3/2026-12-19-opencode-fase3.webm`. Mirarlo antes de afirmar nada.
 - [ ] **Paso 3: commit.**
 
 ### Tarea 6: comprobación real y documentación
