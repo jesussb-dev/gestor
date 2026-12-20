@@ -69,7 +69,7 @@ POLITICA = (
 )
 
 
-USO_VIGENTE = 60  # segundos que se recuerda lo usado en 5 horas por una herramienta sin cuota
+USO_VIGENTE = 10  # segundos que se recuerda lo usado en 5 horas por una herramienta sin cuota (la página lo pide al acabar cada turno)
 
 
 class Fallo(Exception):
@@ -191,8 +191,8 @@ class Panel:
         return {"herramientas": lista}
 
     def _uso_5h(self, herramienta, ahora):
-        """Lo usado en 5 horas por una herramienta sin cuota propia; se recuerda un minuto, porque la
-        franja lo pide en cada recarga."""
+        """Lo usado en 5 horas por una herramienta sin cuota propia; se recuerda unos segundos, porque la
+        franja lo pide en cada recarga, al cambiar de sesión y al acabar cada turno."""
         with self._cierre_uso:
             visto = self._usos.get(herramienta.nombre)
             if visto is None or ahora - visto[0] >= USO_VIGENTE:

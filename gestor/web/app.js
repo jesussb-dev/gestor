@@ -444,7 +444,6 @@ function pintarIdentidad() {
       clase: 'mt-4 inline-flex items-center gap-1.5 text-sm text-enlace underline decoration-enlace/40 underline-offset-4 hover:decoration-enlace',
       href: `obsidian://open?path=${encodeURIComponent(`${d.notas}/Ficha.md`)}`,
     }, icono(FUERA, 14), 'Abrir en Obsidian')));
-  pintarCuota(); // en la cabina, la franja sigue a lo elegido en «Abrir con»
 }
 
 // ---------- Centro: sesiones ----------
@@ -1384,19 +1383,15 @@ function ventanaDeUso(uso) {
     : h('span', { clase: 'text-tinta-3' }, 'sin uso'));
 }
 
-// La herramienta que se está usando: la de la sesión que se ve o, en la cabina (o sin sesión a la
-// vista), la elegida en «Abrir con» para el proyecto. Null si no se sabe: entonces salen todas.
-function herramientaEnUso() {
-  if (estado.modo === 'sesion' && estado.sesionVista?.herramienta) return estado.sesionVista.herramienta;
-  const d = estado.detalle;
-  return d && d.tiene_ficha ? herramientaElegida(d)?.nombre || null : null;
-}
+// La herramienta en uso: la de la sesión que se ve en el modo sesión. En la cabina no hay ninguna.
+const herramientaEnUso = () => (estado.modo === 'sesion' && estado.sesionVista?.herramienta) || null;
 
 // La franja enseña solo la cuota de la herramienta en uso: la de otra no dice nada de lo que se hace
 // (con OpenCode, «Claude Code sin datos») y cambia al pasar de una sesión a otra de otra herramienta.
+// En la cabina, o sin saber de qué herramienta es la sesión, no sale.
 function pintarCuota() {
   const enUso = herramientaEnUso();
-  const vistas = enUso ? estado.cuotas.filter(({ nombre }) => nombre === enUso) : estado.cuotas;
+  const vistas = estado.cuotas.filter(({ nombre }) => nombre === enUso);
   franjaCuota.replaceChildren(...vistas.map(({ nombre, cuota, uso_5h: uso }) => {
     const { cinco_horas: cinco, semanal } = cuota || {};
     let ventanas;
@@ -1546,11 +1541,18 @@ else {
     alVerTareas: () => cargar().catch(fallo),
     alDejarDeBuscar: limpiarBusqueda,
     // El proyecto elegido sigue a la sesión que se ve: sus tareas, su «+» y, al volver, su cabina.
-    // La franja de cuota, a la herramienta de esa sesión.
+    // La franja de cuota, a la herramienta de esa sesión: se pinta con lo que hay y se pide otra vez.
     alCambiarDeSesion: (datos) => {
       estado.sesionVista = datos;
       pintarCuota();
+      cargarCuota().catch(() => {});
       if (datos && datos.proyecto !== estado.elegido) elegir(datos.proyecto);
+    },
+    // Tras una respuesta la cuota ha cambiado. La línea de estado de Claude Code la apunta al pintarse,
+    // que puede ser un poco después del final del turno: se pide ahora y otra vez a los 4 s.
+    alAcabarTurno: () => {
+      cargarCuota().catch(() => {});
+      setTimeout(() => cargarCuota().catch(() => {}), 4000);
     },
   });
   accesoSesiones.addEventListener('click', () => cambiarModo('sesion'));

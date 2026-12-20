@@ -53,10 +53,11 @@ const esperar = (ms) => new Promise((resolver) => { setTimeout(resolver, ms); })
 // tareas: { nodo }, la cara de las tareas, que pinta app.js · alVerTareas(): se va a ver (o la
 // sesión acaba un turno con ella a la vista): toca leerlas otra vez · alDejarDeBuscar(): se ha
 // pulsado una pestaña de la columna con una búsqueda puesta · alCambiarDeSesion(datos): la
-// sesión que se ve es otra, o de otro proyecto
+// sesión que se ve es otra, o de otro proyecto · alAcabarTurno(): una sesión acaba un turno (lo
+// gastado ha cambiado)
 export function crearModoSesion({
   llave, api, avisar, fallo, guardado, clases, escena, alCambiar, alQuedarVacio, alPerderLlave, alVolver, nueva,
-  tareas, alVerTareas, alDejarDeBuscar, alCambiarDeSesion,
+  tareas, alVerTareas, alDejarDeBuscar, alCambiarDeSesion, alAcabarTurno,
 }) {
   const terminales = new Map(); // id → entrada, en el orden en que se abrieron
   let activa = guardado('gestor-terminal') || null;
@@ -426,6 +427,7 @@ export function crearModoSesion({
       if (otra) alCambiar();
       // Al acabar un turno la sesión puede haber tocado las tareas: si se están viendo, se releen.
       if (acabaElTurno && suceso.id === activa && viendoTareas()) alVerTareas();
+      if (acabaElTurno) alAcabarTurno();
     } else if (suceso.t === 'fin') {
       const entrada = terminales.get(suceso.id);
       if (entrada) terminar(entrada, suceso.codigo);

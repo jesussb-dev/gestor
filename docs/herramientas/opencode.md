@@ -169,8 +169,9 @@ del asistente creados en las últimas 5 h, de todas las carpetas: reparte su `to
 de media hora y suma los tokens y el `cost`. OpenCode no tiene ventana de cuota propia, así que no hay
 límite que llenar: en la franja de arriba sale una píldora «5 h» con el dorado de la ventana de 5 h de
 Claude Code, una columna por tramo (altura con la raíz de sus tokens frente a la mayor; la cifra, en su
-título), la suma de tokens y los dólares, o «sin uso». El panel lo recuerda un minuto. La franja solo
-enseña la herramienta en uso: la de la sesión que se ve o, en la cabina, la de «Abrir con». Comprobado en
+título), la suma de tokens y los dólares, o «sin uso». El panel lo recuerda 10 s: la página lo pide al
+acabar cada turno. La franja solo sale en el modo sesión, con la herramienta de la sesión que se ve; en la
+cabina no sale. Comprobado en
 Chrome sin ventana con el `opencode` real y el `claude` de mentira, pasando de una pestaña a otra (vídeo
 `~/Videos/pruebas/Gestor/medidores-opencode/2026-12-20-franja-sigue-a-la-herramienta.webm`).
 
