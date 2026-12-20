@@ -299,6 +299,14 @@ class LasReglas(unittest.TestCase):
         t = informe.Transcripcion(escritos=["/repo/.claude/worktrees/a/x.py", "/Boveda/P/Bitacora.md", "/repo/x.py", "/repo/.claude/worktrees/ab/y"])
         self.assertEqual(informe.fuera_de_sitio(t, "/repo/.claude/worktrees/a", "/Boveda"), ["/repo/x.py", "/repo/.claude/worktrees/ab/y"])
 
+    def test_su_fichero_de_afirmaciones_no_cuenta_como_escrito_fuera_de_sitio(self):
+        afirmaciones = "/datos/agentes/Demo-2026-12-20-0905-a.afirmaciones.json"
+        t = informe.Transcripcion(escritos=[afirmaciones, "/datos/agentes/cb35fa6e.json"])
+        self.assertEqual(
+            informe.fuera_de_sitio(t, "/repo/.claude/worktrees/a", "/Boveda", permitidos=[afirmaciones]),
+            ["/datos/agentes/cb35fa6e.json"],
+        )
+
 
 def git(repo, *argumentos, fecha=None):
     entorno = {**os.environ, "GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@a", "GIT_COMMITTER_NAME": "a", "GIT_COMMITTER_EMAIL": "a@a"}
@@ -511,9 +519,63 @@ class Guardar(unittest.TestCase):
     def test_las_rutas_llevan_fecha_hora_y_worktree(self):
         from datetime import datetime
 
-        afirmaciones, guardado = informe.rutas(self.notas, "auto-x", datetime(2026, 12, 20, 9, 5))
-        self.assertEqual(afirmaciones, self.notas / "Informes" / "2026-12-20-0905-auto-x.afirmaciones.json")
+        datos = Path(self.notas).parent / "datos"
+        afirmaciones, guardado = informe.rutas(self.notas, datos, "Demo", "auto-x", datetime(2026, 12, 20, 9, 5))
+        # Las afirmaciones las escribe el agente fuera de la bóveda; el informe llega a ella al conservarlo.
+        self.assertEqual(afirmaciones, datos / "agentes" / "Demo-2026-12-20-0905-auto-x.afirmaciones.json")
         self.assertEqual(guardado, self.notas / "Informes" / "2026-12-20-0905-auto-x.md")
+
+    def test_el_borrador_va_en_los_datos_del_gestor_y_el_registro_junto_al_informe(self):
+        datos = Path(self.notas).parent / "datos"
+        self.assertEqual(informe.borrador(datos, "cb35fa6e"), datos / "agentes" / "cb35fa6e.informe.md")
+        self.assertEqual(
+            informe.del_registro(self.notas / "Informes" / "2026-12-20-0905-auto-x.md"),
+            self.notas / "Informes" / "2026-12-20-0905-auto-x.registro.md",
+        )
+
+    def test_conservar_deja_el_informe_con_su_fecha_y_el_registro_al_lado(self):
+        from datetime import datetime
+
+        ruta = self.notas / "Informes" / "2026-12-20-0905-auto-x.md"
+        texto = "---\nagente: cb35fa6e\ntarea: X\nestado: terminado\n---\n\n# Informe del agente · X\n"
+        registro = "[10:00:00] Encargo: X\n~~~\n[10:01:00] ▸ Bash: python3 -m unittest\n"
+        informe.conservar(ruta, texto, registro, datetime(2026, 12, 20, 18, 30))
+        guardado = ruta.read_text(encoding="utf-8")
+        cabecera, cuerpo = boveda.leer_cabecera(guardado)
+        self.assertEqual((cabecera["conservado"], cabecera["tarea"], cabecera["estado"]), ("2026-12-20 18:30", "X", "terminado"))
+        self.assertTrue(informe.conservado(guardado))
+        self.assertFalse(informe.conservado(texto))
+        self.assertEqual(cuerpo.strip(), "# Informe del agente · X")
+        # El registro se guarda en Markdown para Obsidian y se recupera tal cual, aunque lleve vallas.
+        self.assertTrue(informe.del_registro(ruta).is_file())
+        self.assertEqual(informe.leer_registro(self.notas, ruta.name), registro)
+
+    def test_sin_registro_conservado_no_hay_registro_que_leer(self):
+        informe.guardar(self.notas / "Informes" / "a.md", "---\ntarea: X\n---\n")
+        self.assertIsNone(informe.leer_registro(self.notas, "a.md"))
+        for nombre in ("../Tareas.md", "a.registro.md", "", None):
+            with self.subTest(nombre=nombre):
+                self.assertIsNone(informe.leer_registro(self.notas, nombre))
+
+    def test_la_lista_de_guardados_va_de_mas_reciente_a_menos_y_no_cuenta_los_registros(self):
+        from datetime import datetime
+
+        informe.guardar(self.notas / "Informes" / "2026-12-18-0229-auto-viejo.md", "---\ntarea: Viejo\nestado: parado\n---\n")
+        nuevo = self.notas / "Informes" / "2026-12-20-0905-auto-x.md"
+        informe.conservar(nuevo, "---\ntarea: X\nestado: terminado\n---\n", "algo\n", datetime(2026, 12, 20, 18, 30))
+        (self.notas / "Informes" / "notas.txt").write_text("otra cosa", encoding="utf-8")
+        self.assertEqual(
+            informe.lista(self.notas),
+            [
+                {"fichero": nuevo.name, "tarea": "X", "estado": "terminado", "cuando": "2026-12-20 09:05",
+                 "conservado": "2026-12-20 18:30", "registro": True},
+                {"fichero": "2026-12-18-0229-auto-viejo.md", "tarea": "Viejo", "estado": "parado", "cuando": "2026-12-18 02:29",
+                 "conservado": None, "registro": False},
+            ],
+        )
+        self.assertEqual(informe.guardados(self.notas), {"X": nuevo.name, "Viejo": "2026-12-18-0229-auto-viejo.md"})
+        self.assertEqual(informe.lista(self.notas / "no-existe"), [])
+        self.assertEqual(informe.lista(None), [])
 
     def test_no_se_reescribe_si_solo_cambia_la_hora(self):
         ruta = self.notas / "Informes" / "a.md"

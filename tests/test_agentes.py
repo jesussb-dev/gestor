@@ -48,7 +48,8 @@ class Base(unittest.TestCase):
         (self.notas / "Ficha.md").write_text(FICHA.format(ruta=self.repo), encoding="utf-8")
         (self.notas / "Tareas.md").write_text(f"# Tareas\n\n- [ ] {TEXTO}\n", encoding="utf-8")
         self.configuracion = config.Configuracion(
-            boveda=raiz / "Boveda", proyectos=raiz / "Projects", sesiones=raiz / "sesiones", cache=raiz / "cache"
+            boveda=raiz / "Boveda", proyectos=raiz / "Projects", sesiones=raiz / "sesiones", cache=raiz / "cache",
+            datos=raiz / "datos",
         )
         self.proyecto = config.Proyecto("Demo", self.repo, self.notas, {}, True)
         (self.tarea,) = boveda.leer_tareas(boveda.leer(self.notas / "Tareas.md"))
@@ -58,8 +59,9 @@ class Base(unittest.TestCase):
             ejecutar=self.maquina.ejecutar, claude="claude", camino="/usr/bin", ahora=lambda: datetime(2026, 12, 20, 9, 5)
         )
         informes = self.notas / "Informes"
+        # Las afirmaciones, fuera de la bóveda; el informe llegará a ella cuando se conserve.
         self.rutas = {
-            "afirmaciones": str(informes / "2026-12-20-0905-auto-anadir-prueba-de-la-cola.afirmaciones.json"),
+            "afirmaciones": str(raiz / "datos" / "agentes" / "Demo-2026-12-20-0905-auto-anadir-prueba-de-la-cola.afirmaciones.json"),
             "informe": str(informes / "2026-12-20-0905-auto-anadir-prueba-de-la-cola.md"),
         }
 
@@ -182,11 +184,97 @@ class Instrucciones(Base):
         self.assertIn("ejecútala sola, en su propia llamada", texto)
         self.assertIn(f"«Informe → `{rutas[1]}`»", texto)
 
+    def test_piden_cargar_la_skill_de_escribir_y_verificar_antes_de_programar_y_antes_del_commit(self):
+        texto = agentes.instrucciones(self.proyecto, self.configuracion, self.tarea)
+        self.assertIn(
+            "Antes de escribir código, carga la skill `escribir-y-verificar-codigo` con la herramienta Skill,"
+            " y vuelve a cargarla antes de hacer el commit",
+            " ".join(texto.split()),
+        )
+
     def test_al_lanzar_las_rutas_llevan_la_fecha_y_la_hora_del_lanzamiento(self):
         self.agentes.lanzar(self.proyecto, self.configuracion, self.tarea)
         (lanzada,) = self.maquina.lanzadas(["claude", "--bg"])
         fichero = Path(lanzada["orden"][lanzada["orden"].index("--append-system-prompt-file") + 1])
         self.assertIn(self.rutas["afirmaciones"], fichero.read_text(encoding="utf-8"))
+        # La carpeta ya existe: el agente solo tiene que escribir su fichero.
+        self.assertTrue(Path(self.rutas["afirmaciones"]).parent.is_dir())
+
+
+class Borrar(Base):
+    RAMA = "worktree-auto-anadir-prueba-de-la-cola"
+    # Lo que contesta `claude rm` (2.1.353) cuando la rama no está en ningún remoto, aunque esté mezclada.
+    SE_NIEGA = (
+        f"kept {ID} — its worktree is still at “/repo/.claude/worktrees/auto-anadir-prueba-de-la-cola”\n"
+        "  2 unpushed commits on “worktree-auto-anadir-prueba-de-la-cola”: 6777a55 “b” and 1 more. They exist on no remote,"
+        " so deleting the worktree would lose them.\n"
+        f"  push them and run 'claude rm {ID}' again, or discard the worktree and its commits: claude rm {ID}"
+        " --discard-unpushed 6777a5538d1675b38a2bc6172d01d83320ba484a@1064f4f2d3211e2426aab9e1d9ea8c3c\n"
+    )
+    VALOR = "6777a5538d1675b38a2bc6172d01d83320ba484a@1064f4f2d3211e2426aab9e1d9ea8c3c"
+
+    def setUp(self):
+        super().setUp()
+        (self.repo / ".claude" / "worktrees" / "auto-anadir-prueba-de-la-cola").mkdir(parents=True)
+
+    def contiene(self, *ramas):
+        refs = "".join(f"refs/heads/{rama}\n" for rama in ramas)
+        self.maquina.responder(["git", "-C", str(self.repo), "for-each-ref"], servicios.Resultado(0, refs, ""))
+
+    def test_si_claude_rm_puede_lo_borra_sin_descartar_nada(self):
+        self.maquina.responder(["claude", "rm"], servicios.Resultado(0, f"removed {ID}\n", ""))
+        self.agentes.borrar(self.proyecto, ID, self.RAMA)
+        self.assertEqual([paso["orden"] for paso in self.maquina.lanzadas(["claude", "rm"])], [["claude", "rm", ID]])
+        self.assertEqual(self.maquina.lanzadas(["git"]), [])
+
+    def test_sin_remoto_descarta_sus_commits_solo_si_ya_estan_en_otra_rama(self):
+        self.maquina.responder(["claude", "rm"], servicios.Resultado(1, self.SE_NIEGA, ""))
+        self.maquina.responder(["claude", "rm", ID, "--discard-unpushed"], servicios.Resultado(0, f"removed {ID}\n", ""))
+        self.contiene("main", self.RAMA)
+        self.agentes.borrar(self.proyecto, ID, self.RAMA)
+        self.assertEqual(
+            [paso["orden"] for paso in self.maquina.lanzadas(["claude", "rm"])],
+            [["claude", "rm", ID], ["claude", "rm", ID, "--discard-unpushed", self.VALOR]],
+        )
+        (estado,) = self.maquina.lanzadas(["git", "-C", str(self.repo / ".claude" / "worktrees" / "auto-anadir-prueba-de-la-cola")])
+        self.assertEqual(estado["orden"][-3:], ["status", "--porcelain", "--untracked-files=all"])
+
+    def test_si_su_rama_tiene_commits_que_no_estan_en_otra_no_se_borra(self):
+        self.maquina.responder(["claude", "rm"], servicios.Resultado(1, self.SE_NIEGA, ""))
+        self.contiene(self.RAMA)
+        with self.assertRaises(agentes.Fallo) as fallo:
+            self.agentes.borrar(self.proyecto, ID, self.RAMA)
+        self.assertIn("commits que no están en ninguna otra rama", str(fallo.exception))
+        self.assertEqual(len(self.maquina.lanzadas(["claude", "rm"])), 1)
+
+    def test_si_su_worktree_tiene_cambios_sin_commit_no_se_borra(self):
+        self.maquina.responder(["claude", "rm"], servicios.Resultado(1, self.SE_NIEGA, ""))
+        self.contiene("main", self.RAMA)
+        worktree = str(self.repo / ".claude" / "worktrees" / "auto-anadir-prueba-de-la-cola")
+        self.maquina.responder(["git", "-C", worktree, "status"], servicios.Resultado(0, "?? notas.txt\n", ""))
+        with self.assertRaises(agentes.Fallo) as fallo:
+            self.agentes.borrar(self.proyecto, ID, self.RAMA)
+        self.assertIn("cambios sin commit", str(fallo.exception))
+        self.assertEqual(len(self.maquina.lanzadas(["claude", "rm"])), 1)
+
+    def test_si_claude_se_niega_por_otra_cosa_se_cuenta_su_motivo(self):
+        self.maquina.responder(["claude", "rm"], servicios.Resultado(1, "", "No background session with that id\n"))
+        with self.assertRaises(agentes.Fallo) as fallo:
+            self.agentes.borrar(self.proyecto, ID, self.RAMA)
+        self.assertIn("No background session", str(fallo.exception))
+        self.assertEqual(len(self.maquina.lanzadas(["claude", "rm"])), 1)
+
+    def test_sin_rama_no_se_descarta_nada(self):
+        self.maquina.responder(["claude", "rm"], servicios.Resultado(1, self.SE_NIEGA, ""))
+        with self.assertRaises(agentes.Fallo):
+            self.agentes.borrar(self.proyecto, ID, None)
+        self.assertEqual(len(self.maquina.lanzadas(["claude", "rm"])), 1)
+
+    def test_solo_borra_identificadores_de_sesion_en_segundo_plano(self):
+        for malo in ("--all", "zzzz", "", None):
+            with self.subTest(malo=malo), self.assertRaises(agentes.Fallo):
+                self.agentes.borrar(self.proyecto, malo, self.RAMA)
+        self.assertEqual(self.maquina.lanzadas(["claude", "rm"]), [])
 
 
 class IdLanzado(unittest.TestCase):

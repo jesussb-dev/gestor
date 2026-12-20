@@ -6,6 +6,7 @@ Cada sesión es un `.jsonl` que puede pesar cientos de megas. El título, el cos
 
 import json
 import re
+import shutil
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -43,6 +44,23 @@ def carpeta_de_sesiones(ruta_proyecto, base=None):
     """Carpeta donde Claude Code guarda las sesiones abiertas en `ruta_proyecto`."""
     base = Path(base) if base else Path.home() / ".claude" / "projects"
     return base / re.sub(r"[^A-Za-z0-9]", "-", str(ruta_proyecto))
+
+
+def borrar(carpeta, sesion, raiz):
+    """Borra una conversación de Claude Code de `carpeta`: su `.jsonl`, la carpeta con su nombre
+    (subagentes, resultados largos, título) y lo que guarda aparte en `raiz` (`~/.claude`):
+    `file-history/<id>` y `session-env/<id>`. Sin el `.jsonl`, `claude --resume` ya no la encuentra.
+    Devuelve si estaba. El historial de lo tecleado (`history.jsonl`) es de Claude Code y no se toca."""
+    if not es_id(sesion):
+        raise ValueError("Eso no es el identificador de una sesión.")
+    fichero = Path(carpeta) / f"{sesion}.jsonl"
+    if not fichero.is_file():
+        return False
+    fichero.unlink()
+    for resto in (Path(carpeta) / sesion, Path(raiz) / "file-history" / sesion, Path(raiz) / "session-env" / sesion):
+        if resto.is_dir() and not resto.is_symlink():
+            shutil.rmtree(resto)
+    return True
 
 
 def carpetas_de_worktrees(ruta_proyecto, base=None):

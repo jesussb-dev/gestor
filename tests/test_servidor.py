@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from gestor import agentes, config, servicios, servidor, sesiones, terminales, vivo
+from gestor import agentes, config, informe, servicios, servidor, sesiones, terminales, vivo
 from tests.test_servicios import Maquina, contenedor
 
 TOKEN = "token-de-prueba"
@@ -1244,8 +1244,9 @@ class Agentes(ConServidor):
         self.assertEqual(self.lanzamientos, [(self.repo, ["claude", "attach", self.CORTO])])
 
     def test_una_accion_desconocida_da_400(self):
-        estado, _ = self.pedir("POST", "/api/agente", {"proyecto": "Demo", "accion": "borrar", "id": self.CORTO})
+        estado, datos = self.pedir("POST", "/api/agente", {"proyecto": "Demo", "accion": "fusionar", "id": self.CORTO})
         self.assertEqual(estado, 400)
+        self.assertIn("La acción debe ser", datos["error"])
         self.assertEqual(self.maquina.lanzadas(["claude", "rm"]), [])
 
     def test_el_registro_cuenta_lo_que_hizo_la_sesion(self):
@@ -1297,46 +1298,72 @@ class Agentes(ConServidor):
     FIN = {"type": "system", "subtype": "turn_duration", "timestamp": "2026-12-20T10:02:00.000Z"}
     DICE = {"afirmaciones": [{"afirmacion": "Pasan las pruebas", "orden": "python3 -m unittest"}, {"afirmacion": "Va más rápido"}]}
 
+    def borrador(self):
+        return self.configuracion.datos / "agentes" / f"{self.CORTO}.informe.md"
+
+    def en_la_boveda(self):
+        return sorted(ruta.name for ruta in (self.notas / "Informes").glob("*")) if (self.notas / "Informes").is_dir() else []
+
+    def conservar(self, identificador=None):
+        return self.pedir("POST", "/api/agente", {"proyecto": "Demo", "accion": "conservar", "id": identificador or self.CORTO})
+
     def test_al_lanzar_se_apunta_donde_iran_sus_afirmaciones_y_su_informe(self):
         estado, datos = self.lanzar()
         self.assertEqual(estado, 200)
         apunte = self.apunte()
         self.assertEqual((apunte["tarea"], apunte["tope"], apunte["herramienta"]), ("Tercera, para el agente", 30, "claude-code"))
-        for clave, final in (("afirmaciones", "-auto-tercera-para-el-agente.afirmaciones.json"), ("informe", "-auto-tercera-para-el-agente.md")):
+        # Las afirmaciones, fuera de la bóveda; el informe irá a ella cuando se conserve.
+        for clave, carpeta, final in (
+            ("afirmaciones", self.configuracion.datos / "agentes", "-auto-tercera-para-el-agente.afirmaciones.json"),
+            ("informe", self.notas / "Informes", "-auto-tercera-para-el-agente.md"),
+        ):
             ruta = Path(apunte[clave])
-            self.assertEqual(ruta.parent, self.notas / "Informes")
+            self.assertEqual(ruta.parent, carpeta)
             self.assertTrue(ruta.name.endswith(final), ruta.name)
             self.assertEqual(datos[clave], apunte[clave])
+        self.assertTrue(Path(apunte["afirmaciones"]).name.startswith("Demo-"))
 
     def test_parar_desde_el_panel_queda_apuntado(self):
         self.pedir("POST", "/api/agente", {"proyecto": "Demo", "accion": "parar", "id": self.CORTO})
         self.assertIn("parado_a_mano", self.apunte())
 
-    def test_un_agente_que_acaba_deja_su_informe_guardado_con_sus_afirmaciones_cotejadas(self):
-        self.acabado(*self.PRUEBAS, self.FIN, afirmaciones=self.DICE)
+    def test_un_agente_que_acaba_deja_un_borrador_fuera_de_la_boveda_con_sus_afirmaciones_cotejadas(self):
+        self.lanzar()
+        escribe = [
+            {"type": "assistant", "timestamp": "2026-12-20T10:01:30.000Z", "message": {"content": [
+                {"type": "tool_use", "id": "w1", "name": "Write", "input": {"file_path": self.apunte()["afirmaciones"]}}]}},
+            {"type": "user", "timestamp": "2026-12-20T10:01:31.000Z", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "w1", "content": "File created", "is_error": False}]}},
+        ]
+        self.configuracion.datos.joinpath("agentes", f"{self.CORTO}.json").unlink()  # que `acabado` lo vuelva a apuntar
+        self.acabado(*self.PRUEBAS, *escribe, self.FIN, afirmaciones=self.DICE)
         self.assertEqual(self.pedir("GET", "/api/agentes?nombre=Demo")[0], 200)
-        guardado = Path(self.apunte()["informe"]).read_text(encoding="utf-8")
+        guardado = self.borrador().read_text(encoding="utf-8")
         self.assertIn("**Cómo acabó:** Terminó su turno solo.", guardado)
         self.assertIn("- **1.** ✓ Pasan las pruebas", guardado)
         self.assertIn("- **2.** — Va más rápido", guardado)
         self.assertIn("Ran 4 tests", guardado)
+        # Escribir sus afirmaciones donde se le pidió no es escribir fuera de sitio.
+        self.assertIn("Escribió fuera de su worktree y de la bóveda (de lo que apuntó la herramienta): no.", guardado)
+        self.assertEqual(self.en_la_boveda(), [])
 
         estado, datos = self.pedir("GET", f"/api/informe?nombre=Demo&id={self.CORTO}")
         self.assertEqual(estado, 200)
-        self.assertEqual(datos["guardado"], f"Informes/{Path(self.apunte()['informe']).name}")
+        self.assertEqual((datos["estado"], datos["guardado"]), ("borrador", None))
         self.assertTrue(datos["informe"].startswith("# Informe del agente · Tercera, para el agente"))
 
     def test_mientras_trabaja_el_informe_no_se_guarda(self):
         self.acabado(*self.PRUEBAS, estado="working", afirmaciones=self.DICE)
         estado, datos = self.pedir("GET", f"/api/informe?nombre=Demo&id={self.CORTO}")
-        self.assertEqual((estado, datos["guardado"]), (200, None))
+        self.assertEqual((estado, datos["estado"], datos["guardado"]), (200, "trabajando", None))
         self.assertIn("Sigue trabajando", datos["informe"])
-        self.assertFalse(Path(self.apunte()["informe"]).exists())
+        self.assertFalse(self.borrador().exists())
+        self.assertEqual(self.en_la_boveda(), [])
 
-    def test_el_guardado_no_se_rehace_hasta_que_su_sesion_cambia(self):
+    def test_el_borrador_no_se_rehace_hasta_que_su_sesion_cambia(self):
         self.acabado(*self.PRUEBAS, self.FIN, afirmaciones=self.DICE)
         self.pedir("GET", "/api/agentes?nombre=Demo")
-        ruta = Path(self.apunte()["informe"])
+        ruta = self.borrador()
         ruta.write_text(ruta.read_text(encoding="utf-8").replace("Pasan las pruebas", "TOCADO"), encoding="utf-8")
         self.assertIn("TOCADO", self.pedir("GET", f"/api/informe?nombre=Demo&id={self.CORTO}")[1]["informe"])
         with self.transcripcion.open("a", encoding="utf-8") as fichero:
@@ -1349,31 +1376,114 @@ class Agentes(ConServidor):
         self.transcripcion.unlink()
         self.assertIn("- **1.** ✓ Pasan las pruebas", self.pedir("GET", f"/api/informe?nombre=Demo&id={self.CORTO}")[1]["informe"])
 
+    def test_el_borrador_de_un_agente_que_ya_no_esta_en_la_lista_se_sigue_abriendo_desde_su_proyecto(self):
+        self.acabado(*self.PRUEBAS, self.FIN, afirmaciones=self.DICE)
+        self.pedir("GET", "/api/agentes?nombre=Demo")
+        self.hay()  # alguien lo borró con `claude rm`
+        estado, datos = self.pedir("GET", f"/api/informe?nombre=Demo&id={self.CORTO}")
+        self.assertEqual((estado, datos["estado"]), (200, "borrador"))
+        self.assertIn("Pasan las pruebas", datos["informe"])
+        apunte = self.apunte()
+        informe.apuntar(self.configuracion.datos, self.CORTO, {**apunte, "proyecto": "Otro"})
+        self.assertEqual(self.pedir("GET", f"/api/informe?nombre=Demo&id={self.CORTO}")[0], 404)
+
     def test_una_sesion_parada_que_ya_habia_acabado_su_turno_sale_terminada(self):
         self.acabado(*self.PRUEBAS, self.FIN, estado="stopped")
         (agente,) = self.pedir("GET", "/api/agentes?nombre=Demo")[1]["agentes"]
         self.assertEqual(agente["estado"], "terminado")
-        self.assertIn("después, la sesión, ya sin trabajar,", Path(self.apunte()["informe"]).read_text(encoding="utf-8"))
+        self.assertIn("después, la sesión, ya sin trabajar,", self.borrador().read_text(encoding="utf-8"))
 
     def test_una_sesion_parada_en_pleno_trabajo_sigue_parada(self):
         self.acabado(*self.PRUEBAS, estado="stopped")
         (agente,) = self.pedir("GET", "/api/agentes?nombre=Demo")[1]["agentes"]
         self.assertEqual(agente["estado"], "parado")
 
-    def test_la_tarea_por_revisar_trae_su_informe_y_se_puede_abrir(self):
-        self.acabado(*self.PRUEBAS, self.FIN, afirmaciones=self.DICE)
-        self.pedir("GET", "/api/agentes?nombre=Demo")
+    def por_revisar(self):
         tareas = (self.notas / "Tareas.md").read_text(encoding="utf-8")
         (self.notas / "Tareas.md").write_text(tareas.replace("#auto", "#revisar"), encoding="utf-8")
         _, datos = self.pedir("GET", "/api/proyecto?nombre=Demo")
+        (tarea,) = [t for t in datos["tareas"] if t["revisar"]]
+        self.assertTrue(all(t["informe"] is None and t["borrador"] is None for t in datos["tareas"] if not t["revisar"]))
+        return tarea
+
+    def test_la_tarea_por_revisar_abre_el_borrador_y_conservado_su_informe_de_la_boveda(self):
+        self.acabado(*self.PRUEBAS, self.FIN, afirmaciones=self.DICE)
+        self.pedir("GET", "/api/agentes?nombre=Demo")
+        tarea = self.por_revisar()
+        self.assertEqual((tarea["informe"], tarea["borrador"]), (None, self.CORTO))
+
+        self.assertEqual(self.conservar()[0], 200)
         nombre = Path(self.apunte()["informe"]).name
-        self.assertEqual([t["informe"] for t in datos["tareas"] if t["revisar"]], [nombre])
-        self.assertTrue(all(t["informe"] is None for t in datos["tareas"] if not t["revisar"]))
+        tarea = self.por_revisar()
+        self.assertEqual((tarea["informe"], tarea["borrador"]), (nombre, None))
         estado, datos = self.pedir("GET", f"/api/informe?nombre=Demo&fichero={nombre}")
-        self.assertEqual(estado, 200)
+        self.assertEqual((estado, datos["estado"], datos["guardado"]), (200, "conservado", f"Informes/{nombre}"))
         self.assertIn("Pasan las pruebas", datos["informe"])
         self.assertNotIn("agente: ", datos["informe"])
         self.assertEqual(self.pedir("GET", "/api/informe?nombre=Demo&fichero=..%2FTareas.md")[0], 404)
+
+    def test_conservar_deja_en_la_boveda_el_informe_y_su_registro_y_ya_no_se_rehace(self):
+        dice = {"type": "assistant", "timestamp": "2026-12-20T10:01:40.000Z", "message": {"content": [{"type": "text", "text": "Hecho: tercera lista."}]}}
+        self.acabado(*self.PRUEBAS, dice, self.FIN, afirmaciones=self.DICE)
+        self.pedir("GET", "/api/agentes?nombre=Demo")
+        estado, datos = self.conservar()
+        self.assertEqual(estado, 200)
+        nombre = Path(self.apunte()["informe"]).name
+        self.assertEqual(datos["conservado"], f"Informes/{nombre}")
+        self.assertEqual(self.en_la_boveda(), [nombre, nombre.removesuffix(".md") + ".registro.md"])
+        self.assertFalse(self.borrador().exists())
+        (agente,) = datos["agentes"]
+        self.assertTrue(agente["conservado"])
+        guardado = Path(self.apunte()["informe"]).read_text(encoding="utf-8")
+        self.assertTrue(informe.conservado(guardado))
+        self.assertIn("- **1.** ✓ Pasan las pruebas", guardado)
+
+        estado, datos = self.pedir("GET", f"/api/informe?nombre=Demo&fichero={nombre}&registro=1")
+        self.assertEqual(estado, 200)
+        self.assertIn("Hecho: tercera lista.", datos["registro"])
+        self.assertIn("▸ Bash: python3 -m unittest", datos["registro"])
+
+        # Conservado, no cambia aunque la sesión siga: es el que se dio por bueno.
+        with self.transcripcion.open("a", encoding="utf-8") as fichero:
+            fichero.write(json.dumps({**self.FIN, "timestamp": "2026-12-20T10:05:00.000Z"}) + "\n")
+        self.pedir("GET", "/api/agentes?nombre=Demo")
+        self.assertEqual(Path(self.apunte()["informe"]).read_text(encoding="utf-8"), guardado)
+        self.assertEqual(self.pedir("GET", f"/api/informe?nombre=Demo&id={self.CORTO}")[1]["estado"], "conservado")
+
+    def test_no_se_conserva_mientras_trabaja(self):
+        self.acabado(*self.PRUEBAS, estado="working", afirmaciones=self.DICE)
+        estado, datos = self.conservar()
+        self.assertEqual(estado, 409)
+        self.assertIn("trabajando", datos["error"])
+        self.assertEqual(self.en_la_boveda(), [])
+
+    def test_no_se_conserva_una_sesion_que_no_lanzo_el_gestor_ni_una_que_no_es_del_proyecto(self):
+        self.hay(self.sesion(name="Errores backend", state="done"))
+        estado, datos = self.conservar()
+        self.assertEqual(estado, 409)
+        self.assertIn("lanza el gestor", datos["error"])
+        self.assertEqual(self.conservar("b67bcced")[0], 404)
+        self.assertEqual(self.en_la_boveda(), [])
+
+    def test_el_proyecto_trae_sus_informes_guardados(self):
+        self.assertEqual(self.pedir("GET", "/api/proyecto?nombre=Demo")[1]["informes"], [])
+        self.acabado(*self.PRUEBAS, self.FIN, afirmaciones=self.DICE)
+        self.pedir("GET", "/api/agentes?nombre=Demo")
+        self.assertEqual(self.pedir("GET", "/api/proyecto?nombre=Demo")[1]["informes"], [])  # el borrador no cuenta
+        self.conservar()
+        (guardado,) = self.pedir("GET", "/api/proyecto?nombre=Demo")[1]["informes"]
+        self.assertEqual(
+            (guardado["fichero"], guardado["tarea"], guardado["estado"], guardado["registro"]),
+            (Path(self.apunte()["informe"]).name, "Tercera, para el agente", "terminado", True),
+        )
+        self.assertTrue(guardado["conservado"])
+
+    def test_un_informe_sin_registro_conservado_no_tiene_registro(self):
+        informe.guardar(self.notas / "Informes" / "2026-12-18-0229-auto-viejo.md", "---\ntarea: Viejo\n---\n\n# Informe\n")
+        estado, _ = self.pedir("GET", "/api/informe?nombre=Demo&fichero=2026-12-18-0229-auto-viejo.md&registro=1")
+        self.assertEqual(estado, 404)
+        estado, datos = self.pedir("GET", "/api/informe?nombre=Demo&fichero=2026-12-18-0229-auto-viejo.md")
+        self.assertEqual((estado, datos["estado"]), (200, "guardado"))
 
     def test_una_sesion_que_no_lanzo_el_gestor_no_tiene_informe(self):
         self.hay(self.sesion(name="Errores backend"))

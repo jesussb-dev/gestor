@@ -156,6 +156,50 @@ class LeerSesion(CarpetaTemporal):
         self.assertEqual(sesiones.leer_sesion(ruta).contexto, 6)
 
 
+class Borrar(CarpetaTemporal):
+    """Lo que Claude Code guarda de una conversación (visto con la 2.1.353): su `.jsonl`, una carpeta
+    con su nombre (subagentes, resultados largos, título) y, fuera, `file-history/<id>` y `session-env/<id>`."""
+
+    def montar(self, identificador):
+        raiz = self.carpeta / "claude"
+        carpeta = raiz / "projects" / "-repo"
+        (carpeta / identificador / "subagents").mkdir(parents=True)
+        (carpeta / f"{identificador}.jsonl").write_text("{}\n", encoding="utf-8")
+        (carpeta / identificador / "subagents" / "a.jsonl").write_text("{}\n", encoding="utf-8")
+        for aparte in ("file-history", "session-env"):
+            (raiz / aparte / identificador).mkdir(parents=True)
+            (raiz / aparte / identificador / "x").write_text("x", encoding="utf-8")
+        return raiz, carpeta
+
+    def test_borra_la_conversacion_sus_subagentes_y_lo_que_guarda_aparte(self):
+        raiz, carpeta = self.montar(ID_A)
+        self.assertTrue(sesiones.borrar(carpeta, ID_A, raiz))
+        for resto in (carpeta / f"{ID_A}.jsonl", carpeta / ID_A, raiz / "file-history" / ID_A, raiz / "session-env" / ID_A):
+            self.assertFalse(resto.exists(), resto)
+
+    def test_no_toca_otras_conversaciones_ni_la_memoria_del_proyecto(self):
+        raiz, carpeta = self.montar(ID_A)
+        self.montar(ID_B)
+        (carpeta / "memory").mkdir()
+        sesiones.borrar(carpeta, ID_A, raiz)
+        self.assertEqual(sorted(ruta.name for ruta in carpeta.iterdir()), sorted([ID_B, f"{ID_B}.jsonl", "memory"]))
+        self.assertTrue((raiz / "file-history" / ID_B).is_dir())
+
+    def test_si_no_esta_no_borra_nada(self):
+        raiz, carpeta = self.montar(ID_A)
+        (raiz / "file-history" / ID_B).mkdir()
+        self.assertFalse(sesiones.borrar(carpeta, ID_B, raiz))
+        self.assertTrue((raiz / "file-history" / ID_B).is_dir())
+
+    def test_lo_que_no_es_el_identificador_de_una_sesion_no_borra_nada(self):
+        raiz, carpeta = self.montar(ID_A)
+        for malo in ("..", "*", f"../-repo/{ID_A}", "", None, ID_A + ".jsonl"):
+            with self.subTest(malo=malo):
+                with self.assertRaises(ValueError):
+                    sesiones.borrar(carpeta, malo, raiz)
+        self.assertTrue((carpeta / f"{ID_A}.jsonl").is_file())
+
+
 class Listar(CarpetaTemporal):
     def test_ordena_de_la_mas_reciente_a_la_mas_antigua(self):
         self.registro(ID_A, [asistente("2026-11-01T10:00:00.000Z", 1, 2, 3)])

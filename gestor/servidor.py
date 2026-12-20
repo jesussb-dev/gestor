@@ -225,13 +225,24 @@ class Panel:
         return boveda.leer_tareas(boveda.leer(proyecto.notas / "Tareas.md")) if proyecto.notas else []
 
     def _tareas_para_la_pagina(self, proyecto):
-        """Las tareas y, en las que esperan revisión, el nombre del informe guardado de su agente."""
+        """Las tareas y, en las que esperan revisión, el informe de su agente: el conservado en la
+        bóveda (`informe`, su fichero) o, si el último lanzamiento aún no se ha conservado, su borrador
+        (`borrador`, el agente)."""
         tareas = self._tareas(proyecto)
-        hallados = informe.guardados(proyecto.notas) if any(tarea.revisar for tarea in tareas) else {}
-        return [
-            {**asdict(tarea), "informe": hallados.get(agentes.titulo(tarea.texto)) if tarea.revisar else None}
-            for tarea in tareas
-        ]
+        revisar = any(tarea.revisar for tarea in tareas)
+        guardados = informe.guardados(proyecto.notas) if revisar else {}
+        borradores = informe.borradores(self.configuracion.datos, proyecto.nombre) if revisar else {}
+        lista = []
+        for tarea in tareas:
+            titulo = agentes.titulo(tarea.texto)
+            guardado, borrador = guardados.get(titulo), borradores.get(titulo)
+            if borrador and guardado and (informe.cuando_de(guardado) or "") > borrador[1]:
+                borrador = None
+            de_su_agente = {"informe": None, "borrador": None}
+            if tarea.revisar:
+                de_su_agente = {"informe": None if borrador else guardado, "borrador": borrador[0] if borrador else None}
+            lista.append({**asdict(tarea), **de_su_agente})
+        return lista
 
     def _definidos(self, proyecto):
         return self.configuracion.servicios.get(proyecto.nombre, [])
@@ -269,6 +280,7 @@ class Panel:
             "sesiones": [asdict(sesion) for sesion in las_sesiones],
             "aviso_sesiones": avisos,
             "tareas": self._tareas_para_la_pagina(proyecto),
+            "informes": informe.lista(proyecto.notas),
             "ficha": "",
             "bitacora": [],
             "arranque": None,
@@ -609,7 +621,8 @@ class Panel:
         proyecto = self._buscar(nombre)
         lista = self._agentes(proyecto)
         for agente in lista:
-            if agente["auto"] and agente["estado"] != "trabajando":
+            agente["conservado"] = self._conservado(proyecto, agente) if agente["auto"] else False
+            if agente["auto"] and agente["estado"] != "trabajando" and not agente["conservado"]:
                 transcripcion = self._transcripcion(agente)
                 clave = (self._estado_del_informe(agente), transcripcion.fin if transcripcion else None)
                 if self._informes.get(agente["id"]) == clave:
@@ -663,10 +676,12 @@ class Panel:
         return {**lanzado, "agentes": self._agentes(proyecto)}
 
     def actuar_sobre_agente(self, nombre, identificador, accion):
-        if accion not in ("parar", "adjuntar"):
-            raise Fallo(400, "La acción debe ser «lanzar», «parar» o «adjuntar».")
+        if accion not in ("parar", "adjuntar", "conservar"):
+            raise Fallo(400, "La acción debe ser «lanzar», «parar», «adjuntar» o «conservar».")
         proyecto = self._buscar(nombre)
         agente = self._agente(proyecto, identificador)
+        if accion == "conservar":
+            return self._conservar(proyecto, agente)
         try:
             if accion == "parar":
                 self.herramienta.parar_agente(proyecto, agente["id"])
@@ -682,7 +697,7 @@ class Panel:
         return "parado" if agente.get("sesion_parada") else agente["estado"]
 
     def _ruta_del_informe(self, proyecto, agente, apunte):
-        """Dónde se guarda: la que se le dio al lanzarlo o, si es de antes, una con su fecha de inicio."""
+        """Dónde va al conservarlo: la que se le dio al lanzarlo o, si es de antes, una con su fecha de inicio."""
         if not proyecto.notas:
             return None
         if apunte.get("informe"):
@@ -690,20 +705,35 @@ class Panel:
         momento = informe.segundos_de(agente.get("desde"))
         nombre = (agente.get("rama") or "").removeprefix("worktree-") or agente["id"]
         cuando = datetime.fromtimestamp(momento) if momento is not None else datetime.now()
-        return informe.rutas(proyecto.notas, f"{nombre}-{agente['id']}", cuando)[1]
+        worktree = f"{nombre}-{agente['id']}"
+        return informe.rutas(proyecto.notas, self.configuracion.datos, proyecto.nombre, worktree, cuando)[1]
+
+    def _conservado(self, proyecto, agente):
+        apunte = informe.leer_apunte(self.configuracion.datos, agente["id"]) or {}
+        ruta = self._ruta_del_informe(proyecto, agente, apunte)
+        return bool(ruta) and informe.conservado(boveda.leer(ruta))
 
     def _informe(self, proyecto, agente):
-        """(texto, ruta guardada o None). Se guarda cuando el agente ya no trabaja, y no se rehace
-        mientras ni su estado ni su sesión cambien; si su sesión ya no está, se queda el guardado."""
+        """(texto, estado): `conservado` (el de la bóveda, que ya no cambia), `trabajando` (calculado al
+        vuelo), `borrador` (en los datos del gestor; no se rehace mientras ni su estado ni su sesión
+        cambien, y si su sesión ya no está se queda el que había) o `guardado` (uno que dejó en la bóveda
+        el gestor de antes, cuando ya no queda de dónde rehacerlo)."""
         apunte = informe.leer_apunte(self.configuracion.datos, agente["id"]) or {}
+        definitivo = self._ruta_del_informe(proyecto, agente, apunte)
+        en_la_boveda = boveda.leer(definitivo) if definitivo else ""
+        if informe.conservado(en_la_boveda):
+            return en_la_boveda, "conservado"
         transcripcion = self._transcripcion(agente)
         estado = self._estado_del_informe(agente)
-        ruta = self._ruta_del_informe(proyecto, agente, apunte) if agente["estado"] != "trabajando" else None
-        if ruta is not None:
-            previo = boveda.leer(ruta)
+        trabajando = agente["estado"] == "trabajando"
+        borrador = None if trabajando else informe.borrador(self.configuracion.datos, agente["id"])
+        if borrador is not None:
+            previo = boveda.leer(borrador)
             cabecera = boveda.leer_cabecera(previo)[0]
             if previo and (transcripcion is None or (cabecera.get("estado"), cabecera.get("fin")) == (estado, transcripcion.fin or "")):
-                return previo, ruta
+                return previo, "borrador"
+            if transcripcion is None and en_la_boveda:
+                return en_la_boveda, "guardado"
         rama = agente.get("rama") or (transcripcion.rama if transcripcion else None)
         worktree = transcripcion.worktree if transcripcion and transcripcion.worktree else None
         if worktree is None and rama and rama.startswith("worktree-"):
@@ -714,6 +744,8 @@ class Panel:
         )
         afirmaciones, pendientes, problema = informe.leer_afirmaciones(apunte.get("afirmaciones"))
         de_la_tarea = [tarea for tarea in self._tareas(proyecto) if agentes.titulo(tarea.texto) == agente["tarea"]]
+        # La bitácora nombra el informe por su nombre en la bóveda aunque aún no esté allí.
+        nombrado = Path(apunte["informe"]).name if apunte.get("informe") else None
         texto = informe.componer(
             informe.Datos(
                 agente=agente["id"],
@@ -731,43 +763,100 @@ class Panel:
                 bitacora=str(proyecto.notas / "Bitacora.md") if proyecto.notas else "",
                 tarea_ahora=de_la_tarea[-1] if de_la_tarea else None,
                 a_mano=bool(apunte.get("parado_a_mano")),
-                guardado=ruta.name if ruta is not None else (Path(apunte["informe"]).name if apunte.get("informe") else None),
+                guardado=nombrado or (definitivo.name if definitivo is not None and not trabajando else None),
                 sesion=agente.get("sesion"),
                 generado=datetime.now().strftime("%Y-%m-%d %H:%M"),
+                ruta_de_afirmaciones=apunte.get("afirmaciones"),
             )
         )
-        if ruta is not None:
-            informe.guardar(ruta, texto)
-        return texto, ruta
+        if borrador is not None:
+            informe.guardar(borrador, texto)
+        return texto, "trabajando" if trabajando else "borrador"
 
-    def _guardado(self, proyecto, ruta):
-        if ruta is None:
-            return None
+    def _en_la_boveda(self, proyecto, ruta):
         try:
             return str(Path(ruta).relative_to(proyecto.notas))
         except ValueError:
             return str(ruta)
 
+    def _conservar(self, proyecto, agente):
+        """Deja en `Informes/` del proyecto el informe del agente y su registro de ahora: el usuario lo
+        ha dado por bueno. Solo de los que lanza el gestor y ya no trabajan; conservado, no cambia."""
+        if not proyecto.notas:
+            raise Fallo(409, f"«{proyecto.nombre}» todavía no tiene ficha en la bóveda.")
+        if not agente["auto"]:
+            raise Fallo(409, "Solo se conservan los informes de los agentes que lanza el gestor.")
+        if agente["estado"] == "trabajando":
+            raise Fallo(409, "El agente sigue trabajando: su informe aún puede cambiar. Espera a que acabe.")
+        try:
+            texto, estado = self._informe(proyecto, agente)
+            apunte = informe.leer_apunte(self.configuracion.datos, agente["id"]) or {}
+            ruta = self._ruta_del_informe(proyecto, agente, apunte)
+            if estado != "conservado":
+                registro = self.registro_de_agente(proyecto.nombre, agente["id"], agente)["registro"]
+                informe.conservar(ruta, texto, registro or "La conversación ya no estaba: no queda registro.\n", datetime.now())
+                informe.borrador(self.configuracion.datos, agente["id"]).unlink(missing_ok=True)
+        except OSError as error:
+            raise Fallo(500, f"No se pudo conservar el informe: {error.strerror or error}") from error
+        return {"conservado": self._en_la_boveda(proyecto, ruta), "agentes": self.agentes(proyecto.nombre)["agentes"]}
+
     def informe_de_agente(self, nombre, identificador):
         proyecto = self._buscar(nombre)
-        agente = self._agente(proyecto, identificador)
+        try:
+            agente = self._agente(proyecto, identificador)
+        except Fallo:
+            return self._informe_sin_agente(proyecto, identificador)
         if not agente["auto"]:
             raise Fallo(409, "Solo tienen informe los agentes que lanza el gestor.")
         try:
-            texto, ruta = self._informe(proyecto, agente)
+            texto, estado = self._informe(proyecto, agente)
         except OSError as error:
             raise Fallo(500, f"No se pudo guardar el informe: {error.strerror or error}") from error
-        return {"informe": informe.sin_cabecera(texto), "guardado": self._guardado(proyecto, ruta)}
+        return self._respuesta_de_informe(proyecto, agente, texto, estado)
 
-    def informe_guardado(self, nombre, fichero):
+    def _respuesta_de_informe(self, proyecto, agente, texto, estado):
+        apunte = informe.leer_apunte(self.configuracion.datos, agente["id"]) or {}
+        en_la_boveda = estado in ("conservado", "guardado")
+        ruta = self._ruta_del_informe(proyecto, agente, apunte) if en_la_boveda else None
+        return {
+            "informe": informe.sin_cabecera(texto),
+            "estado": estado,
+            "guardado": self._en_la_boveda(proyecto, ruta) if ruta else None,
+        }
+
+    def _informe_sin_agente(self, proyecto, identificador):
+        """El de un agente que ya no está en la lista (se borró con `claude rm`): su borrador o el
+        conservado, si el gestor lo lanzó para este proyecto."""
+        apunte = informe.leer_apunte(self.configuracion.datos, identificador) if agentes._ID.fullmatch(identificador) else None
+        if not apunte or apunte.get("proyecto") != proyecto.nombre:
+            raise Fallo(404, f"«{proyecto.nombre}» no tiene esa sesión en segundo plano.")
+        agente = {"id": identificador, "estado": "desconocido"}
+        conservado = boveda.leer(Path(apunte["informe"])) if apunte.get("informe") else ""
+        if informe.conservado(conservado):
+            return self._respuesta_de_informe(proyecto, agente, conservado, "conservado")
+        borrador = boveda.leer(informe.borrador(self.configuracion.datos, identificador))
+        if not borrador:
+            raise Fallo(404, "Ese agente no dejó informe.")
+        return self._respuesta_de_informe(proyecto, agente, borrador, "borrador")
+
+    def informe_guardado(self, nombre, fichero, registro=False):
         proyecto = self._con_ficha(nombre)
+        if registro:
+            texto = informe.leer_registro(proyecto.notas, fichero)
+            if texto is None:
+                raise Fallo(404, "Ese informe no tiene registro conservado.")
+            return {"registro": texto}
         texto = informe.leer_guardado(proyecto.notas, fichero)
         if texto is None:
             raise Fallo(404, "No hay ningún informe con ese nombre en este proyecto.")
-        return {"informe": informe.sin_cabecera(texto), "guardado": f"{informe.CARPETA}/{fichero}"}
+        return {
+            "informe": informe.sin_cabecera(texto),
+            "estado": "conservado" if informe.conservado(texto) else "guardado",
+            "guardado": f"{informe.CARPETA}/{fichero}",
+        }
 
-    def registro_de_agente(self, nombre, identificador):
-        agente = self._agente(self._buscar(nombre), identificador)
+    def registro_de_agente(self, nombre, identificador, agente=None):
+        agente = agente or self._agente(self._buscar(nombre), identificador)
         if not agente["sesion"]:
             return {"registro": ""}
         try:
@@ -869,7 +958,9 @@ class Manejador(BaseHTTPRequestHandler):
                 return panel.registro_de_agente(_campo(consulta, "nombre", str), _campo(consulta, "id", str))
             if partes.path == "/api/informe":
                 if "fichero" in consulta:
-                    return panel.informe_guardado(_campo(consulta, "nombre", str), _campo(consulta, "fichero", str))
+                    return panel.informe_guardado(
+                        _campo(consulta, "nombre", str), _campo(consulta, "fichero", str), registro=consulta.get("registro") == "1"
+                    )
                 return panel.informe_de_agente(_campo(consulta, "nombre", str), _campo(consulta, "id", str))
             raise Fallo(404, "No existe.")
 

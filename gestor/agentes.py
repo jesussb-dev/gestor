@@ -34,6 +34,7 @@ MODELOS = {
 }
 
 _ID = re.compile(r"[0-9a-f]{8}")
+_DESCARTAR = re.compile(r"--discard-unpushed ([0-9a-f]{7,64}@[0-9A-Za-z_-]{1,128})")
 _LANZADO = re.compile(r"^backgrounded · ([0-9a-f]{8})\b", re.MULTILINE)
 _ETIQUETA = re.compile(r"(^|\s)#(auto|revisar)\b")
 _CLAVES_DE_RESUMEN = ("command", "file_path", "path", "pattern", "url", "description", "prompt")
@@ -49,7 +50,10 @@ Tienes {tope} minutos: pasado ese tiempo la sesión se para sola. Reglas:
 3. No preguntes: nadie va a contestar. Si la tarea toca un área que el proyecto manda revisar
    a mano, o falta una decisión que no te corresponde, no sigas: deja la pregunta en la
    bitácora y termina.
-4. Al acabar, haz commit en tu rama. Después escribe en `{afirmaciones}` lo que has conseguido,
+4. Antes de escribir código, carga la skill `escribir-y-verificar-codigo` con la herramienta Skill,
+   y vuelve a cargarla antes de hacer el commit: dice cómo probar y verificar lo que afirmes. Si la
+   tarea toca una herramienta con su propia skill (`servidores-http`, `postgresql`…), cárgala también.
+5. Al acabar, haz commit en tu rama. Después escribe en `{afirmaciones}` lo que has conseguido,
    en JSON: `{{"afirmaciones": [{{"afirmacion": "…", "orden": "…"}}, {{"afirmacion": "…", "commit": "…"}}],
    "pendiente": ["…"]}}`. Cada afirmación es un hecho que se puede comprobar y lleva su prueba: en
    `orden`, una orden que ejecutaste en esta sesión, copiada tal cual, cuya salida lo demuestra
@@ -58,11 +62,11 @@ Tienes {tope} minutos: pasado ese tiempo la sesión se para sola. Reglas:
    otras (con `;`, `&&` o en varias líneas), su resultado es el de todas y no le vale de prueba.
    El gestor busca cada prueba en tu sesión y en git y escribe con eso el informe: lo que no tenga
    prueba saldrá como «sin prueba». Lo que no hayas comprobado no lo afirmes: va en `pendiente`.
-5. Después añade en `{bitacora}`, encima de la entrada más reciente, una entrada
+6. Después añade en `{bitacora}`, encima de la entrada más reciente, una entrada
    `## AAAA-MM-DD · Agente · <tarea>` de cuatro líneas como mucho: «Hecho» (una línea), «Pregunta»
    (si la hay), «Informe → `{informe}`» y «Rama y commit». Por último, en `{tareas}` cambia
    `#auto` por `#revisar` en la línea de la tarea, sin marcar su casilla.
-6. No escribas en la bóveda secretos, credenciales ni datos personales.
+7. No escribas en la bóveda secretos, credenciales ni datos personales.
 """
 
 
@@ -120,7 +124,9 @@ def rama_de(nombre, proyecto):
 def instrucciones(proyecto, configuracion, tarea, rutas=None):
     """Lo que se añade a las instrucciones de la sesión: el resumen de arranque y las reglas.
     `rutas` son las de sus afirmaciones y su informe (`informe.rutas`); si no se dan, las de ahora."""
-    afirmaciones, guardado = rutas or informe.rutas(proyecto.notas, worktree(tarea.texto), datetime.now())
+    afirmaciones, guardado = rutas or informe.rutas(
+        proyecto.notas, configuracion.datos, proyecto.nombre, worktree(tarea.texto), datetime.now()
+    )
     reglas = boveda.leer(configuracion.boveda / "Agente" / "Reglas.md")
     lecciones = boveda.lecciones_de(configuracion.boveda)
     resumen = boveda.construir_resumen(proyecto.nombre, proyecto.notas, reglas, configuracion.tope_resumen, lecciones)
@@ -367,7 +373,8 @@ class Agentes:
                 f"Esa tarea ya tiene el worktree de un agente anterior ({carpeta}). "
                 "Revisa su rama y bórralo con `claude rm` antes de lanzar otro."
             )
-        afirmaciones, guardado = informe.rutas(proyecto.notas, nombre, self.ahora())
+        afirmaciones, guardado = informe.rutas(proyecto.notas, configuracion.datos, proyecto.nombre, nombre, self.ahora())
+        afirmaciones.parent.mkdir(parents=True, exist_ok=True)
         fichero = Path(configuracion.cache) / "agente" / f"{proyecto.nombre}-{nombre}.md"
         fichero.parent.mkdir(parents=True, exist_ok=True)
         texto = instrucciones(proyecto, configuracion, tarea, rutas=(afirmaciones, guardado))
@@ -407,6 +414,35 @@ class Agentes:
             self._correr(["systemctl", "--user", "stop", f"{unidad_de_tope(identificador)}.timer"])
         except Fallo:
             pass
+
+    def borrar(self, proyecto, identificador, rama):
+        """Quita la sesión en segundo plano y su worktree con `claude rm`. Sin remoto, claude se niega
+        siempre que la rama tenga commits (aunque ya estén mezclados) y dice con qué valor descartarlos;
+        solo se descartan si están todos en otra rama y el worktree no tiene cambios sin commit, porque
+        con ese valor claude borra el worktree y la rama. Lo que git no sigue del worktree se pierde."""
+        _exigir_id(identificador)
+        resultado = self._correr([self.claude, "rm", identificador], directorio=proyecto.ruta)
+        if resultado.codigo == 0:
+            return
+        descartar = _DESCARTAR.search(f"{resultado.salida or ''}\n{resultado.error or ''}")
+        if not (descartar and rama):
+            raise Fallo(servicios.motivo(resultado))
+        otras = self._correr(
+            ["git", "-C", str(proyecto.ruta), "for-each-ref", "--contains", rama, "--format=%(refname)", "refs/heads", "refs/remotes"]
+        )
+        if otras.codigo != 0 or not [ref for ref in otras.salida.split() if ref != f"refs/heads/{rama}"]:
+            raise Fallo(
+                f"Su rama `{rama}` tiene commits que no están en ninguna otra rama: mézclala (o bórrala a mano) "
+                "antes de borrar el agente, o se perderían."
+            )
+        carpeta = Path(proyecto.ruta) / ".claude" / "worktrees" / rama.removeprefix("worktree-")
+        # Si su worktree ya no está, no queda nada sin commit que perder.
+        cambios = self._correr(["git", "-C", str(carpeta), "status", "--porcelain", "--untracked-files=all"]) if carpeta.is_dir() else None
+        if cambios and (cambios.codigo != 0 or cambios.salida.strip()):
+            raise Fallo(f"Su worktree ({carpeta}) tiene cambios sin commit: haz commit o descártalos a mano antes de borrarlo.")
+        resultado = self._correr([self.claude, "rm", identificador, "--discard-unpushed", descartar.group(1)], directorio=proyecto.ruta)
+        if resultado.codigo != 0:
+            raise Fallo(servicios.motivo(resultado))
 
     def _transcripcion_de(self, configuracion, sesion):
         if not sesiones.es_id(sesion):

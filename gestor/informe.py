@@ -128,6 +128,7 @@ class Datos:
     guardado: str | None = None  # nombre del fichero de este informe: la entrada de la bitácora lo nombra
     sesion: str | None = None
     generado: str = ""
+    ruta_de_afirmaciones: str | None = None  # dónde se le pidió dejarlas: no cuenta como escrito fuera de sitio
 
 
 # ---------- La transcripción de Claude Code ----------
@@ -487,11 +488,17 @@ def _dentro(ruta, carpeta):
         return False
 
 
-def fuera_de_sitio(transcripcion, worktree, raiz_boveda):
-    """Lo que escribió fuera de su worktree y de la bóveda."""
+def fuera_de_sitio(transcripcion, worktree, raiz_boveda, permitidos=()):
+    """Lo que escribió fuera de su worktree y de la bóveda, sin contar lo que se le pidió escribir
+    fuera (`permitidos`: su fichero de afirmaciones, en los datos del gestor)."""
     if not transcripcion:
         return []
-    return [ruta for ruta in transcripcion.escritos if not _dentro(ruta, worktree) and not _dentro(ruta, raiz_boveda)]
+    permitidos = {os.path.normpath(ruta) for ruta in permitidos if ruta}
+    return [
+        ruta
+        for ruta in transcripcion.escritos
+        if not _dentro(ruta, worktree) and not _dentro(ruta, raiz_boveda) and os.path.normpath(ruta) not in permitidos
+    ]
 
 
 def prohibidas(transcripcion):
@@ -653,7 +660,7 @@ def _de_la_rama(datos):
 def _de_las_reglas(datos):
     lineas = ["- **Reglas:**"]
     if datos.worktree:
-        fuera = fuera_de_sitio(datos.transcripcion, datos.worktree, datos.boveda)
+        fuera = fuera_de_sitio(datos.transcripcion, datos.worktree, datos.boveda, [datos.ruta_de_afirmaciones])
         lineas.append(
             "  - Escribió fuera de su worktree y de la bóveda (de lo que apuntó la herramienta): "
             + (", ".join(_codigo(ruta) for ruta in fuera) if fuera else "no.")
@@ -772,11 +779,30 @@ def sin_cabecera(texto):
 # ---------- Dónde se guarda ----------
 
 
-def rutas(notas, worktree, momento):
-    """(afirmaciones, informe) de un lanzamiento: en `Informes/` del proyecto, con fecha y hora."""
+SUFIJO_DE_REGISTRO = ".registro.md"
+_SELLO = re.compile(r"(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})-")
+
+
+def rutas(notas, datos, proyecto, worktree, momento):
+    """(afirmaciones, informe) de un lanzamiento, con su fecha y hora. Las afirmaciones las escribe el
+    agente en los datos del gestor; el informe llega a `Informes/` del proyecto solo cuando se conserva
+    (hasta entonces es un borrador: `borrador`). La entrada de la bitácora ya lo nombra al acabar."""
     sello = momento.strftime("%Y-%m-%d-%H%M")
-    carpeta = Path(notas) / CARPETA
-    return carpeta / f"{sello}-{worktree}.afirmaciones.json", carpeta / f"{sello}-{worktree}.md"
+    return (
+        Path(datos) / "agentes" / f"{proyecto}-{sello}-{worktree}.afirmaciones.json",
+        Path(notas) / CARPETA / f"{sello}-{worktree}.md",
+    )
+
+
+def borrador(datos, identificador):
+    """El informe de un agente que ya no trabaja y aún no se ha conservado."""
+    return Path(datos) / "agentes" / f"{identificador}.informe.md"
+
+
+def del_registro(ruta):
+    """Dónde va el registro conservado de un informe: a su lado, con el mismo nombre."""
+    ruta = Path(ruta)
+    return ruta.with_name(ruta.name.removesuffix(".md") + SUFIJO_DE_REGISTRO)
 
 
 def guardar(ruta, texto):
@@ -793,23 +819,117 @@ def guardar(ruta, texto):
     return True
 
 
+def conservado(texto):
+    """Si un informe es uno conservado: los conservados ya no se rehacen."""
+    return bool(boveda.leer_cabecera(texto or "")[0].get("conservado"))
+
+
+def _con_cabecera(texto, **mas):
+    cabecera, cuerpo = boveda.leer_cabecera(texto)
+    cabecera.update(mas)
+    lineas = ["---", *(f"{clave}: {' '.join(str(valor).split())}" for clave, valor in cabecera.items()), "---", ""]
+    return "\n".join(lineas) + "\n" + cuerpo
+
+
+def _valla(texto):
+    """Una valla de `~` más larga que cualquiera que empiece una línea del texto."""
+    largas = [len(hallada) + 1 for hallada in re.findall(r"(?m)^~{3,}", texto)]
+    return "~" * max([3, *largas])
+
+
+def conservar(ruta, texto, registro, momento):
+    """Deja en la bóveda el informe, con la fecha en que se dio por bueno, y a su lado el registro de
+    ese momento (en Markdown, para leerlo también en Obsidian). Devuelve las dos rutas."""
+    ruta = Path(ruta)
+    cuando = momento.strftime("%Y-%m-%d %H:%M")
+    cabecera = boveda.leer_cabecera(texto)[0]
+    valla = _valla(registro)
+    registro_md = "\n".join(
+        [
+            "---",
+            f"agente: {cabecera.get('agente', '')}",
+            f"tarea: {' '.join(str(cabecera.get('tarea', '')).split())}",
+            f"conservado: {cuando}",
+            "---",
+            "",
+            f"# Registro del agente · {cabecera.get('tarea', '')}",
+            "",
+            "Lo que se le encargó, lo que fue diciendo y las herramientas que usó, tal como estaba al conservarlo.",
+            "",
+            f"{valla}text",
+            registro.rstrip("\n"),
+            valla,
+            "",
+        ]
+    )
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    boveda._escribir(ruta, _con_cabecera(texto, conservado=cuando))
+    boveda._escribir(del_registro(ruta), registro_md)
+    return ruta, del_registro(ruta)
+
+
+def _informes(notas):
+    carpeta = Path(notas) / CARPETA if notas else None
+    if not (carpeta and carpeta.is_dir()):
+        return []
+    return [ruta for ruta in sorted(carpeta.glob("*.md")) if not ruta.name.endswith(SUFIJO_DE_REGISTRO)]
+
+
 def guardados(notas):
     """Tarea (su título) → nombre del informe guardado más reciente."""
-    carpeta = Path(notas) / CARPETA if notas else None
     hallados = {}
-    for ruta in sorted(carpeta.glob("*.md")) if carpeta and carpeta.is_dir() else []:
+    for ruta in _informes(notas):
         tarea = boveda.leer_cabecera(boveda.leer(ruta))[0].get("tarea")
         if tarea:
             hallados[tarea] = ruta.name
     return hallados
 
 
+def cuando_de(nombre):
+    """La fecha y hora del lanzamiento, del nombre del informe (`AAAA-MM-DD-HHMM-…`), o None."""
+    hallado = _SELLO.match(nombre or "")
+    return f"{hallado.group(1)} {hallado.group(2)}:{hallado.group(3)}" if hallado else None
+
+
+def lista(notas):
+    """Los informes de `Informes/` del proyecto, el más reciente primero."""
+    hallados = []
+    for ruta in _informes(notas):
+        cabecera = boveda.leer_cabecera(boveda.leer(ruta))[0]
+        hallados.append(
+            {
+                "fichero": ruta.name,
+                "tarea": cabecera.get("tarea") or ruta.stem,
+                "estado": cabecera.get("estado"),
+                "cuando": cuando_de(ruta.name),
+                "conservado": cabecera.get("conservado") or None,
+                "registro": del_registro(ruta).is_file(),
+            }
+        )
+    return sorted(hallados, key=lambda hallado: (hallado["cuando"] or "", hallado["fichero"]), reverse=True)
+
+
+def _nombre_valido(nombre):
+    return isinstance(nombre, str) and _FICHERO.fullmatch(nombre) and not nombre.startswith(".")
+
+
 def leer_guardado(notas, nombre):
     """El texto de un informe guardado, o None si ese nombre no es el de uno."""
-    if not (notas and isinstance(nombre, str) and _FICHERO.fullmatch(nombre) and not nombre.startswith(".")):
+    if not (notas and _nombre_valido(nombre)):
         return None
     ruta = Path(notas) / CARPETA / nombre
     return boveda.leer(ruta) if ruta.is_file() else None
+
+
+def leer_registro(notas, nombre):
+    """El registro conservado del informe `nombre`, tal como se guardó, o None si no lo tiene."""
+    if not (notas and _nombre_valido(nombre)) or nombre.endswith(SUFIJO_DE_REGISTRO):
+        return None
+    ruta = del_registro(Path(notas) / CARPETA / nombre)
+    if not ruta.is_file():
+        return None
+    hallado = re.search(r"(?ms)^(~{3,})text\n(.*?)\n?^\1[ \t]*$", boveda.leer(ruta))
+    return hallado.group(2) + "\n" if hallado and hallado.group(2) else ("" if hallado else None)
 
 
 # ---------- Lo que el gestor apunta al lanzar y al parar ----------
@@ -817,6 +937,27 @@ def leer_guardado(notas, nombre):
 
 def _apunte(datos, identificador):
     return Path(datos) / "agentes" / f"{identificador}.json"
+
+
+_APUNTE = re.compile(r"[0-9a-f]{8}\.json")
+
+
+def borradores(datos, proyecto):
+    """Tarea (su título) → (agente, cuándo se lanzó) del borrador más reciente de ese proyecto."""
+    carpeta = Path(datos) / "agentes"
+    hallados = {}
+    for ruta in sorted(carpeta.glob("*.json")) if carpeta.is_dir() else []:
+        if not _APUNTE.fullmatch(ruta.name):
+            continue
+        identificador = ruta.name.removesuffix(".json")
+        apunte = leer_apunte(datos, identificador) or {}
+        tarea, lanzado = apunte.get("tarea"), str(apunte.get("lanzado") or "")
+        if apunte.get("proyecto") != proyecto or not tarea or not borrador(datos, identificador).is_file():
+            continue
+        cuando = lanzado[:16].replace("T", " ")
+        if tarea not in hallados or cuando >= hallados[tarea][1]:
+            hallados[tarea] = (identificador, cuando)
+    return hallados
 
 
 def leer_apunte(datos, identificador):
