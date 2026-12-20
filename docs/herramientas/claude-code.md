@@ -22,8 +22,12 @@ Codex y OpenCode. Comprobado con Claude Code 2.1.352 (`claude --help` y las prue
    entregados por la entrada estándar como JSON. Viajan solo con la sesión del panel (`--settings`).
    Pide: ganchos por herramienta y suceso, configurables por sesión.
 6. **Agente autónomo** (`agentes.py`): `--bg`, `-w <worktree>`, `-n`, `--permission-mode auto`,
-   `--add-dir`, `--append-system-prompt-file`, `--model`; y `claude agents --json --all --cwd`,
-   `claude stop|attach|logs|rm`. El tope de tiempo es un temporizador de systemd que ejecuta
+   `--add-dir`, `--append-system-prompt-file`, `--model`; y `claude agents --json --all` (el filtro por
+   carpeta lo hace el Gestor: desde la 2.1.353 la sesión del agente tiene por `cwd` su worktree y
+   `--cwd <repo>` ya no la devuelve), `claude stop|attach|logs|rm`. Su informe
+   (`informe.py`) lee de la transcripción `worktree-state.worktreeSession` (`originalHeadCommit`,
+   `worktreeBranch`, `worktreePath`), `cost-state` (`totalCostUSD`, `totalDuration`), el fin de turno
+   (`system`/`turn_duration`) y de cada `tool_result` su `is_error` y `toolUseResult`. El tope de tiempo es un temporizador de systemd que ejecuta
    `claude stop <id>`. Pide: sesión en segundo plano, aislamiento en worktree, modo sin preguntas,
    poder listarla y pararla.
 
@@ -34,6 +38,11 @@ Codex y OpenCode. Comprobado con Claude Code 2.1.352 (`claude --help` y las prue
 - Si el Gestor se lanza desde una sesión de Claude Code, las sesiones del panel no deben heredar
   sus variables (`lanzador.entorno_de_sesion`).
 - Cada sesión real deja una carpeta vacía en `~/.claude/session-env/`.
+- La confianza no se hereda de la carpeta de arriba: un repo git nuevo dentro de `~/Projects` (que la
+  tiene) da «Workspace not trusted» hasta abrir `claude` en él una vez (visto en 2.1.353); una carpeta
+  sin git dentro de un repo de confianza no la pidió.
+- Un agente parado por el tope después de acabar su turno puede salir como `stopped`, igual que uno
+  cortado a medias (2026-12-20): el Gestor mira el fin de turno en la transcripción.
 - Los formatos y flags cambian entre versiones: toda integración debe tener una prueba real mínima
   tras actualizar la herramienta (lección de proceso, 2026-12-18).
 

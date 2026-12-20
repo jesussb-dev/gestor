@@ -1,6 +1,7 @@
 import json
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 
 from gestor import agentes, boveda, config, servicios
@@ -53,7 +54,14 @@ class Base(unittest.TestCase):
         (self.tarea,) = boveda.leer_tareas(boveda.leer(self.notas / "Tareas.md"))
         self.maquina = Maquina()
         self.maquina.responder(["claude", "--bg"], servicios.Resultado(0, LANZADO, ""))
-        self.agentes = agentes.Agentes(ejecutar=self.maquina.ejecutar, claude="claude", camino="/usr/bin")
+        self.agentes = agentes.Agentes(
+            ejecutar=self.maquina.ejecutar, claude="claude", camino="/usr/bin", ahora=lambda: datetime(2026, 12, 20, 9, 5)
+        )
+        informes = self.notas / "Informes"
+        self.rutas = {
+            "afirmaciones": str(informes / "2026-12-20-0905-auto-anadir-prueba-de-la-cola.afirmaciones.json"),
+            "informe": str(informes / "2026-12-20-0905-auto-anadir-prueba-de-la-cola.md"),
+        }
 
 
 class Nombres(unittest.TestCase):
@@ -165,6 +173,21 @@ class Instrucciones(Base):
         self.assertIn(str(self.notas / "Bitacora.md"), texto)
         self.assertIn(str(self.notas / "Tareas.md"), texto)
 
+    def test_piden_las_afirmaciones_con_su_prueba_donde_las_buscara_el_gestor(self):
+        rutas = (self.notas / "Informes" / "a.afirmaciones.json", self.notas / "Informes" / "a.md")
+        texto = agentes.instrucciones(self.proyecto, self.configuracion, self.tarea, rutas=rutas)
+        self.assertIn(f"escribe en `{rutas[0]}` lo que has conseguido", texto)
+        self.assertIn('{"afirmaciones": [{"afirmacion": "…", "orden": "…"}', texto)
+        self.assertIn("«sin prueba»", texto)
+        self.assertIn("ejecútala sola, en su propia llamada", texto)
+        self.assertIn(f"«Informe → `{rutas[1]}`»", texto)
+
+    def test_al_lanzar_las_rutas_llevan_la_fecha_y_la_hora_del_lanzamiento(self):
+        self.agentes.lanzar(self.proyecto, self.configuracion, self.tarea)
+        (lanzada,) = self.maquina.lanzadas(["claude", "--bg"])
+        fichero = Path(lanzada["orden"][lanzada["orden"].index("--append-system-prompt-file") + 1])
+        self.assertIn(self.rutas["afirmaciones"], fichero.read_text(encoding="utf-8"))
+
 
 class IdLanzado(unittest.TestCase):
     def test_sale_de_lo_que_imprime_claude_al_lanzar(self):
@@ -187,13 +210,26 @@ class Tope(unittest.TestCase):
 
 class Lista(Base):
     def listar(self, *sesiones):
-        self.maquina.responder(["claude", "agents"], servicios.Resultado(0, json.dumps(list(sesiones)), ""))
+        # Las carpetas de ejemplo («/repo/…») pasan a ser las del repo de la prueba.
+        sesiones = [{**s, "cwd": s["cwd"].replace("/repo", str(self.repo), 1)} if "cwd" in s else s for s in sesiones]
+        self.maquina.responder(["claude", "agents"], servicios.Resultado(0, json.dumps(sesiones), ""))
         return self.agentes.listar(self.proyecto)
 
-    def test_pregunta_por_las_sesiones_de_la_carpeta_del_proyecto_tambien_las_terminadas(self):
+    def test_pregunta_por_todas_las_sesiones_tambien_las_terminadas(self):
         self.listar()
         (paso,) = self.maquina.lanzadas(["claude", "agents"])
-        self.assertEqual(paso["orden"], ["claude", "agents", "--json", "--all", "--cwd", str(self.repo)])
+        self.assertEqual(paso["orden"], ["claude", "agents", "--json", "--all"])
+
+    def test_son_del_proyecto_las_de_su_carpeta_y_las_de_los_worktrees_de_sus_agentes(self):
+        # Claude Code 2.1.353 da a un agente lanzado con `-w` la carpeta de su worktree.
+        del_repo = sesion(id="aaaaaaaa", cwd="/repo")
+        del_worktree = sesion(id="bbbbbbbb", cwd="/repo/.claude/worktrees/auto-x")
+        de_otro = sesion(id="cccccccc", cwd="/otro/.claude/worktrees/auto-x")
+        de_una_subcarpeta = sesion(id="dddddddd", cwd="/repo/backend")
+        parecido = sesion(id="eeeeeeee", cwd="/repo/.claude/worktrees-viejos/auto-x")
+        sin_carpeta = sesion(id="ffffffff", cwd=None)
+        listados = self.listar(del_repo, del_worktree, de_otro, de_una_subcarpeta, parecido, sin_carpeta)
+        self.assertEqual(sorted(agente["id"] for agente in listados), ["aaaaaaaa", "bbbbbbbb"])
 
     def test_solo_cuenta_las_sesiones_en_segundo_plano(self):
         interactiva = sesion(id=None, kind="interactive", name="projects-e0", state=None)
@@ -256,7 +292,7 @@ class Lista(Base):
 class Lanzar(Base):
     def test_escribe_las_instrucciones_lanza_en_la_carpeta_del_proyecto_y_pone_el_tope(self):
         resultado = self.agentes.lanzar(self.proyecto, self.configuracion, self.tarea)
-        self.assertEqual(resultado, {"id": ID, "tope": 30, "modelo": None})
+        self.assertEqual(resultado, {"id": ID, "tope": 30, "modelo": None, **self.rutas})
 
         (lanzada,) = self.maquina.lanzadas(["claude", "--bg"])
         self.assertEqual(Path(lanzada["directorio"]), self.repo)
@@ -278,7 +314,7 @@ class Lanzar(Base):
     def test_se_puede_elegir_el_modelo_al_lanzar(self):
         self.configuracion.modelo_agente = "sonnet"
         resultado = self.agentes.lanzar(self.proyecto, self.configuracion, self.tarea, modelo="haiku")
-        self.assertEqual(resultado, {"id": ID, "tope": 30, "modelo": "haiku"})
+        self.assertEqual(resultado, {"id": ID, "tope": 30, "modelo": "haiku", **self.rutas})
         (lanzada,) = self.maquina.lanzadas(["claude", "--bg"])
         self.assertEqual(lanzada["orden"][lanzada["orden"].index("--model") + 1], "haiku")
 

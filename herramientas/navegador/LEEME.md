@@ -25,7 +25,21 @@ node $H/detectar.mjs $T sin-opencode # «Abrir con» según lo detectado; sin-mo
 # Con el `claude` de verdad (no envía ningún mensaje: solo /help y /exit)
 python3 $H/lanzar.py real 8790 $T/datos-real > $T/gestor-real.log 2>&1 &
 node $H/real.mjs $T                 # bienvenida, /help, tamaño, recarga, dos sesiones, /exit
+
+# El agente autónomo de verdad y su informe (gasta tokens: un agente por tarea #auto de la bóveda)
+RUTA_DEL_PROYECTO=$T/repo SESIONES_REALES=1 MODELO_AGENTE=sonnet TOPE_AGENTE=2 APUNTAR_TERMINAL=1 \
+  python3 $H/lanzar.py real 8790 $T/datos > $T/gestor.log 2>&1 &
+node $H/informe-agente.mjs $T 8790 15   # lanza, informe al vuelo, espera, informes guardados, «Ver el informe», «Adjuntar»
 ```
+
+Para `informe-agente.mjs`: `$T/repo` es un repo git de juguete (con su commit) y las tareas `#auto` se
+escriben en `$T/datos/Boveda/Proyectos/Gestor/Tareas.md` después de arrancar el gestor (lo crea él).
+`claude --bg` se niega en una carpeta sin confianza, y un repo git nuevo no la hereda de `~/Projects`:
+hay que abrir `claude` una vez en `$T/repo` y aceptar el aviso (la opción marcada es «No, exit»), y
+también en `$T/datos/Boveda` si `--add-dir` se queja («Added folder not trusted»).
+`MODELO_AGENTE` es el modelo que sale marcado, `TOPE_AGENTE` los minutos del tope (2 para ver cortar
+uno sin esperar) y `APUNTAR_TERMINAL=1` hace que «Adjuntar» apunte la orden en `$T/datos/fuera.log` en
+vez de abrir Konsole.
 
 Variables de `lanzar.py` para otras pruebas: OpenCode se detecta como en el gestor de verdad (en el `PATH`, con
 el `model` de su configuración: para una instalación desechable, su `bin` en `PATH` y `XDG_CONFIG_HOME` a su

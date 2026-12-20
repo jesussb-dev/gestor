@@ -62,6 +62,9 @@ class ClaudeCode:
     def registro_de_agente(self, configuracion, sesion):
         return self.encargado.registro(configuracion, sesion)
 
+    def transcripcion_de_agente(self, configuracion, sesion):
+        return self.encargado.transcripcion(configuracion, sesion)
+
     def orden_de_adjuntar(self, identificador):
         return agentes.orden_de_adjuntar(identificador, claude=self.claude)
 

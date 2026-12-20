@@ -258,9 +258,10 @@ No se modifica nada dentro del repo del proyecto.
   - *Lo que hace `claude` (2.1.323), visto de verdad.* `claude --bg …` vuelve en uno o dos
     segundos y dice `backgrounded · <id> · <nombre>`. `-w <nombre>` crea el worktree en
     `<repo>/.claude/worktrees/<nombre>` y la rama `worktree-<nombre>`. `claude agents --json
-    --all --cwd <ruta>` lista las sesiones de esa carpeta, también las paradas; su `state` es
+    --all --cwd <ruta>` lista las sesiones de esa carpeta, también las paradas (desde la 2.1.353
+    ya no las de sus agentes: ver «Informe del agente autónomo»); su `state` es
     `working`, `blocked` (acabó el turno con una pregunta), `done` o `stopped` (parada antes
-    de acabar), y lleva `pid` mientras hay proceso. Una sesión que acaba sigue viva y sin
+    de acabar; desde el 2026-12-20 se sabe que no siempre), y lleva `pid` mientras hay proceso. Una sesión que acaba sigue viva y sin
     gastar hasta que se la para. `claude stop <id>` la para y con ella lo que estuviera
     ejecutando; `claude attach <id>` la abre, y si estaba parada la despierta. `claude logs`
     devuelve la pantalla con sus códigos de terminal, así que no sirve de registro.
@@ -283,7 +284,8 @@ No se modifica nada dentro del repo del proyecto.
     manual, deja la pregunta en la bitácora y termina; al acabar, commit en su rama, entrada
     `## AAAA-MM-DD · Agente · <tarea>` en la bitácora y `#auto` cambiado por `#revisar` en la
     línea de la tarea, sin marcar la casilla; nada de secretos en la bóveda. Se le dice
-    cuántos minutos tiene.
+    cuántos minutos tiene. Desde el 2026-12-20 deja además sus afirmaciones con su prueba y la
+    entrada apunta al informe (ver «Informe del agente autónomo»).
   - *Tope de tiempo.* Al lanzar se crea un temporizador de systemd de usuario
     (`systemd-run --user --collect --unit=gestor-tope-<id> --on-active=<segundos>`) que
     ejecuta `claude stop <id>`; salta aunque el panel esté cerrado y se limpia solo. Si no se
@@ -301,7 +303,7 @@ No se modifica nada dentro del repo del proyecto.
     modelo es lo que lanza. Si se deja abierto, se cierra solo. Bloque «Agentes» en la columna
     izquierda cuando el proyecto tiene sesiones en segundo plano: «Trabajando…», «Espera una
     respuesta», «Ha terminado» o «Parado sin acabar», su rama, y «Parar» (si está viva),
-    «Adjuntar» (abre `claude attach` en Konsole) y «Registro». A la vista quedan las vivas y
+    «Adjuntar» (abre `claude attach` en Konsole), «Registro» y, desde el 2026-12-20, «Informe». A la vista quedan las vivas y
     las tres últimas; el resto, tras «Ver anteriores». Las tareas `#revisar` llevan la marca
     «por revisar». Cuando un agente deja de trabajar se vuelve a leer la bóveda.
   - *Lo que el panel no hace.* Ni mezcla la rama ni borra el worktree: la rama se revisa a
@@ -378,3 +380,62 @@ Diseño y plan: `docs/superpowers/specs/2026-12-19-cuota-y-libro-de-coste-design
   cada minuto. Con OpenCode ya no sale «Claude Code sin datos».
 - Sin comprobar con las herramientas reales: la línea de estado en una sesión interactiva y el formato de
   los registros de Codex (ver sus documentos en `docs/herramientas/`).
+
+## Informe del agente autónomo (2026-12-20)
+
+Pedido por el usuario: para saber qué había hecho un agente había que preguntárselo a otro. Ahora cada
+agente lanzado desde el panel tiene un informe que solo dice lo que consta, y se abre desde el proyecto.
+
+- **Dos partes** (`gestor/informe.py`). *Lo que mide el gestor*, de la transcripción
+  (`~/.claude/projects/*/<sesión>.jsonl`), de git y de la bóveda: cómo acabó, minutos y coste (con el fin
+  del turno, lo que trabajó; sin él, hasta lo último que apuntó y cuánto estuvo abierta, de
+  `cost-state.totalDuration`), órdenes y las que no acabaron con código 0 o quedaron sin resultado (pedidas
+  cuando se paró la sesión), skills cargadas, la rama (commits desde `originalHeadCommit` y ficheros), lo que
+  quedó sin commit, si la rama está en un remoto, lo que escribió fuera de su worktree y de la bóveda,
+  órdenes que parecen ir contra las reglas (`git push`, merge, cambiar de rama, `gh pr`), si la bitácora
+  tiene una entrada que apunta al informe y si la tarea pasó a `#revisar`. *Dice el agente*: sus
+  afirmaciones, cada una con la marca de lo que encontró el gestor al buscar su prueba: ✓ su orden acabó
+  con código 0 o su commit está en su rama, ✗ su orden no acabó con código 0, — sin prueba. Al final, lo
+  que el informe no ve. Dice «acabó con código 0», no «salió bien»: una tubería que acaba en `tee` da 0
+  aunque lo de antes falle, y Claude Code mezcla los errores con la salida (`stderr` llega vacío).
+- **Las afirmaciones.** La regla 4 pide al agente, tras el commit, un JSON en
+  `<notas>/Informes/<AAAA-MM-DD-HHMM>-<worktree>.afirmaciones.json`
+  (`{"afirmaciones": [{"afirmacion", "orden" | "commit"}], "pendiente": [...]}`; como mucho 40). Una
+  `orden` se busca en la sesión tal cual (espacios aparte) y cuenta su última ejecución; si solo se
+  ejecutó dentro de otra más larga (entre `;`, `&&`, `|` o líneas; entre comillas no cuenta), sale «sin
+  prueba propia» con la orden entera a la vista. Una orden con tubería que acabó con código 0 lleva el
+  aviso de que ese código es el de su última parte. Un `commit` tiene que estar en su rama.
+- **El informe se guarda** en `<notas>/Informes/<AAAA-MM-DD-HHMM>-<worktree>.md` cuando el agente deja de
+  trabajar, y se rehace solo si cambia su estado o el fin de su sesión (cabecera `estado` y `fin`). No se
+  guarda mientras trabaja: entonces se calcula al vuelo. Si la transcripción desaparece, se queda el
+  guardado. Los commits posteriores al fin de la sesión (más 2 min) no se le atribuyen.
+- **Lo que se apunta al lanzar** (`datos/agentes/<id>.json`, `informe.apuntar`): proyecto, herramienta,
+  tarea, hora, tope, modelo y las dos rutas; «Parar» desde el panel lo anota (`anotar_parada`). Un
+  agente que el gestor no lanzó no tiene informe (409).
+- **Cómo acabó.** El `state` de `claude agents` no basta: un agente de un proyecto real (2026-12-18) acabó su
+  turno a los 3,6 min y, cuando el tope lo paró a los 30, salió como `stopped`, que el panel pintaba
+  «Parado sin acabar». Ahora una sesión `stopped` cuya transcripción tiene el fin de turno
+  (`system`/`turn_duration`) se pinta «Ha terminado» (`sesion_parada`). Parar desde el panel una sesión
+  `done` la dejó en `done` (visto el 2026-12-20), así que no siempre pasa.
+- **Panel.** Botón «Informe» en cada agente lanzado por el gestor (en la misma ventana que «Registro»;
+  dice si está guardado y dónde) y «Ver el informe» en las tareas `#revisar` que tienen uno.
+  `GET /api/informe?nombre=&id=` (el de un agente) o `&fichero=` (uno guardado; el nombre se comprueba).
+- **Claude Code 2.1.353 cambió la carpeta del agente.** La sesión de un agente lanzado con `-w` tiene por
+  `cwd` su worktree, y `claude agents --cwd <repo>` ya no la devuelve: el panel no veía ningún agente.
+  Ahora se piden todas y se filtran las del repo y las de `<repo>/.claude/worktrees/*`
+  (`agentes.es_del_proyecto`).
+- **Comprobado el 2026-12-20, con `sonnet` y un repo de juguete** (`herramientas/navegador/informe-agente.mjs`;
+  vídeos en `~/Videos/pruebas/Gestor/informe-agente/`). Tarea normal (`doble(n)`): commit en su rama,
+  bitácora con la línea del informe, `#revisar`; de sus dos afirmaciones, la del commit ✓ y la de la
+  prueba que falla primero «sin prueba propia», porque la ejecutó junto a otras. Tarea que pide una
+  decisión (la licencia): no la tomó, dejó la pregunta y su única afirmación salió igual. Ninguno de los
+  dos cargó la skill `escribir-y-verificar-codigo`. Por eso la regla 4 pide ahora ejecutar sola cada
+  orden que se vaya a dar como prueba. Tarea que no cabe en el tope (diez veces 20 s con 2 min): leyó
+  `lento.py`, vio que no cabía, lo dijo en `pendiente` sin afirmar nada y acabó con una pregunta; su
+  cronómetro falló (`bc` no está) con código 0, que es por lo que el informe ya no dice «salió bien».
+  El tope saltó después sobre las dos sesiones que esperaban respuesta: `claude agents` las dio por
+  `stopped` y el panel, «Ha terminado» (el caso del agente de 2026-12-18). «Parar» desde el panel a
+  mitad de `python3 lento.py`: «No terminó su turno: la pararon desde el panel», la orden «sin
+  resultado» y la sesión «abierta 15 s en total». Sin ver con un agente real: el tope cortando a uno
+  que aún trabaja (cubierto por las pruebas y por lo comprobado el 2026-11-13).
+

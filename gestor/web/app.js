@@ -79,6 +79,8 @@ const textoRegistro = h('pre', {
   clase: 'h-[min(36rem,68vh)] overflow-auto px-5 py-4 font-mono text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere text-tinta-2',
   tabindex: '0',
 });
+// El informe de un agente es Markdown: se pinta en su lugar, en la misma ventana.
+const cuerpoInforme = h('div', { clase: 'h-[min(36rem,68vh)] overflow-auto px-5 py-4', tabindex: '0', hidden: true });
 const dialogo = h('dialog', {
   clase: 'm-auto w-[min(68rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-niebla/20 bg-panel/95 p-0 text-tinta shadow-2xl backdrop:bg-abismo/75 backdrop:backdrop-blur-sm',
   'aria-labelledby': 'titulo-registro',
@@ -86,7 +88,7 @@ const dialogo = h('dialog', {
   h('div', { clase: 'flex items-start justify-between gap-4 border-b border-niebla/15 px-5 py-3.5' },
     h('div', { clase: 'min-w-0' }, tituloRegistro, pieRegistro),
     h('button', { clase: BOTON, type: 'button', on: { click: () => dialogo.close() } }, 'Cerrar')),
-  textoRegistro);
+  textoRegistro, cuerpoInforme);
 dialogo.addEventListener('close', () => { estado.registro = null; });
 dialogo.addEventListener('click', (suceso) => { if (suceso.target === dialogo) dialogo.close(); });
 document.body.append(dialogo);
@@ -766,20 +768,40 @@ async function accionar(servicio, accion) {
 }
 
 // El registro de un servicio o de una sesión en segundo plano, en la misma ventana.
-function abrirRegistro({ titulo, pie, url }) {
-  estado.registro = { url };
+function abrirRegistro({ titulo, pie, url, informe = false }) {
+  estado.registro = { url, informe, pie };
   tituloRegistro.textContent = titulo;
   pieRegistro.textContent = pie;
   textoRegistro.textContent = 'Leyendo…';
+  textoRegistro.hidden = informe;
+  cuerpoInforme.hidden = !informe;
+  cuerpoInforme.replaceChildren(h('p', { clase: 'text-sm text-tinta-3' }, 'Leyendo…'));
+  delete cuerpoInforme.dataset.texto;
   dialogo.showModal();
   leerRegistro(true).catch(fallo);
   vigilar();
+}
+
+// El informe se vuelve a pedir mientras la ventana sigue abierta (el de un agente que trabaja cambia);
+// solo se repinta si ha cambiado, y sin mover lo que se está leyendo.
+function ponerInforme(datos) {
+  const { pie } = estado.registro;
+  pieRegistro.textContent = datos.guardado ? `${pie} Guardado en ${datos.guardado}.` : `${pie} Aún no se guarda: el agente sigue trabajando.`;
+  if (cuerpoInforme.dataset.texto === datos.informe) return;
+  const arriba = cuerpoInforme.scrollTop;
+  cuerpoInforme.dataset.texto = datos.informe;
+  cuerpoInforme.replaceChildren(markdown(datos.informe, { sinTitulo: true }));
+  cuerpoInforme.scrollTop = arriba;
 }
 
 async function leerRegistro(primera = false) {
   const { url } = estado.registro;
   const datos = await api(url);
   if (!estado.registro || estado.registro.url !== url) return;
+  if (estado.registro.informe) {
+    ponerInforme(datos);
+    return;
+  }
   const texto = datos.registro.trim() ? datos.registro : 'Todavía no ha escrito nada.';
   if (textoRegistro.textContent === texto) return;
   // Si se estaba leyendo el final, se sigue al final; si se había subido, no se mueve.
@@ -818,14 +840,24 @@ function filaDeAgente(agente) {
           h('span', { clase: `font-semibold ${aspecto.tono}` }, aspecto.nombre),
           agente.desde && h('span', { clase: 'text-tinta-3' }, cuando(agente.desde))),
         agente.estado === 'esperando' && h('p', { clase: 'mt-0.5 text-xs text-tinta-3' }, 'Adjunta la sesión para contestarle.'),
-        agente.estado === 'parado' && h('p', { clase: 'mt-0.5 text-xs text-tinta-3' }, 'La paró el tope de tiempo o alguien a mano. Lo que dejó dicho está en el registro.'),
+        agente.estado === 'parado' && h('p', { clase: 'mt-0.5 text-xs text-tinta-3' }, agente.auto
+          ? 'La paró el tope de tiempo o alguien a mano. Cómo acabó y lo que hizo están en su informe.'
+          : 'La paró el tope de tiempo o alguien a mano. Lo que dejó dicho está en el registro.'),
         agente.rama && h('p', { clase: 'mt-1 flex items-start gap-1.5 text-xs text-tinta-3' },
           icono(RAMA, 12, 'mt-0.5'), h('code', { clase: 'min-w-0 wrap-anywhere' }, agente.rama)))),
     h('div', { clase: 'mt-3 flex flex-wrap items-center gap-2' },
       agente.vivo && boton('parar', PARAR, 'Parar'),
       boton('adjuntar', TERMINAL, 'Adjuntar'),
+      agente.auto && h('button', {
+        clase: `${BOTON} ml-auto`, type: 'button', 'data-foco': `informe-${agente.id}`,
+        title: 'Lo que mide el gestor de su trabajo y lo que afirma el agente, con la marca de su prueba',
+        on: {
+          click: () => abrirInforme(agente.tarea || 'Sesión en segundo plano',
+            `/api/informe?nombre=${encodeURIComponent(estado.elegido)}&id=${agente.id}`),
+        },
+      }, icono(HECHO, 13), 'Informe'),
       h('button', {
-        clase: `${BOTON} ml-auto`, type: 'button', 'data-foco': `registro-${agente.id}`,
+        clase: `${BOTON} ${agente.auto ? '' : 'ml-auto'}`, type: 'button', 'data-foco': `registro-${agente.id}`,
         on: {
           click: () => abrirRegistro({
             titulo: agente.tarea || 'Sesión en segundo plano',
@@ -834,6 +866,15 @@ function filaDeAgente(agente) {
           }),
         },
       }, icono(DOCUMENTO, 13), 'Registro')));
+}
+
+function abrirInforme(titulo, url) {
+  abrirRegistro({
+    titulo: `Informe · ${titulo}`,
+    pie: 'Lo escribe el gestor con la sesión, git y la bóveda; las afirmaciones del agente llevan la marca de su prueba.',
+    url,
+    informe: true,
+  });
 }
 
 function pintarAgentes() {
@@ -997,7 +1038,15 @@ function vistaTareas(d) {
                 tarea.revisar && h('span', { clase: 'ml-2 inline-block rounded-full border border-oro px-1.5 text-[0.7rem] whitespace-nowrap text-oro', title: 'El agente la dejó hecha en su rama: falta revisarla' }, 'por revisar')),
               corte >= 0 && h('span', { clase: 'mt-1 flex items-start gap-1.5 text-xs text-tinta-3' },
                 icono(CARPETA, 13, 'mt-0.5'), h('span', { clase: 'min-w-0 wrap-anywhere' }, enLinea(texto.slice(corte + 3)))))),
-          tarea.auto && !tarea.hecha && h('div', { clase: 'pb-1.5 pl-[4.3rem]' }, botonDeAgente(tarea)));
+          tarea.auto && !tarea.hecha && h('div', { clase: 'pb-1.5 pl-[4.3rem]' }, botonDeAgente(tarea)),
+          tarea.revisar && tarea.informe && h('div', { clase: 'pb-1.5 pl-[4.3rem]' },
+            h('button', {
+              clase: `${BOTON} text-xs`, type: 'button', title: 'El informe que dejó el agente al acabar',
+              on: {
+                click: () => abrirInforme(texto.split(' → ')[0],
+                  `/api/informe?nombre=${encodeURIComponent(estado.elegido)}&fichero=${encodeURIComponent(tarea.informe)}`),
+              },
+            }, icono(HECHO, 13), 'Ver el informe')));
       }))));
   }
 

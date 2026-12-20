@@ -13,7 +13,10 @@ llama a lo que está aquí, y `Capacidades` dice qué de todo esto ofrece de ver
     preparar_ganchos(conf)                (ajustes, avisos) de «En vivo»; solo si `en_vivo`
     listar_agentes(proyecto), lanzar_agente(proyecto, conf, tarea, modelo=None),
     parar_agente(proyecto, id), registro_de_agente(conf, sesion), orden_de_adjuntar(id),
-    opciones_de_modelo(conf)              solo si `agente`
+    opciones_de_modelo(conf)              solo si `agente`. `lanzar_agente` devuelve `id`, `tope`, `modelo` y las
+                                          rutas `afirmaciones` (lo que se le pide escribir al acabar) e `informe`
+    transcripcion_de_agente(conf, sesion) `gestor.informe.Transcripcion` de lo que hizo, o None si ya no está;
+                                          solo si `agente` (de ella sale su informe)
     sesiones_de_agentes(proyecto, conf)   las de sus agentes autónomos, solo para el libro de coste (no se
                                           listan); si no la tiene, no se anotan
     cuota(conf, ahora)                    `gestor.cuota.Cuota`; solo si `cuota`

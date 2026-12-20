@@ -1146,6 +1146,7 @@ class Agentes(ConServidor):
         return self.pedir("POST", "/api/agente", cuerpo)
 
     def test_la_lista_trae_las_sesiones_en_segundo_plano_del_proyecto_y_el_tope(self):
+        self.hay(self.sesion(), self.sesion(id="dddddddd", cwd="/otro/proyecto/.claude/worktrees/auto-tercera-para-el-agente"))
         estado, datos = self.pedir("GET", "/api/agentes?nombre=Demo")
         self.assertEqual(estado, 200)
         self.assertEqual(datos["tope"], 30)
@@ -1155,7 +1156,7 @@ class Agentes(ConServidor):
             (self.CORTO, "Tercera, para el agente", "trabajando", True, "worktree-auto-tercera-para-el-agente"),
         )
         (consulta,) = self.maquina.lanzadas(["claude", "agents"])
-        self.assertEqual(consulta["orden"][-2:], ["--cwd", str(self.repo)])
+        self.assertEqual(consulta["orden"], ["claude", "agents", "--json", "--all"])
 
     def test_lanzar_abre_una_sesion_en_segundo_plano_con_la_tarea_de_la_boveda_y_su_tope(self):
         estado, datos = self.lanzar()
@@ -1265,6 +1266,119 @@ class Agentes(ConServidor):
         estado, datos = self.pedir("GET", "/api/agentes?nombre=Demo")
         self.assertEqual(estado, 500)
         self.assertIn("claude", datos["error"])
+
+    # ---- El informe ----
+
+    def apunte(self):
+        return json.loads((self.configuracion.datos / "agentes" / f"{self.CORTO}.json").read_text(encoding="utf-8"))
+
+    def acabado(self, *entradas, estado="done", afirmaciones=None):
+        """Lanza el agente, le deja una transcripción y sus afirmaciones, y lo da por acabado."""
+        self.assertEqual(self.lanzar()[0], 200)
+        carpeta = self.configuracion.sesiones / "-worktree-del-agente"
+        carpeta.mkdir(parents=True, exist_ok=True)
+        self.transcripcion = carpeta / f"{OTRO_ID}.jsonl"
+        self.transcripcion.write_text("".join(json.dumps(e) + "\n" for e in entradas), encoding="utf-8")
+        if afirmaciones is not None:
+            ruta = Path(self.apunte()["afirmaciones"])
+            ruta.parent.mkdir(parents=True, exist_ok=True)
+            ruta.write_text(json.dumps(afirmaciones), encoding="utf-8")
+        sesion = self.sesion(sessionId=OTRO_ID, state=estado)
+        if estado != "working":
+            del sesion["pid"]  # sin proceso: ya no trabaja
+        self.hay(sesion)
+
+    PRUEBAS = [
+        {"type": "assistant", "timestamp": "2026-12-20T10:00:00.000Z", "message": {"content": [
+            {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "python3 -m unittest"}}]}},
+        {"type": "user", "timestamp": "2026-12-20T10:01:00.000Z", "toolUseResult": {"stdout": "Ran 4 tests\n\nOK"}, "message": {"content": [
+            {"type": "tool_result", "tool_use_id": "t1", "content": "Ran 4 tests\n\nOK", "is_error": False}]}},
+    ]
+    FIN = {"type": "system", "subtype": "turn_duration", "timestamp": "2026-12-20T10:02:00.000Z"}
+    DICE = {"afirmaciones": [{"afirmacion": "Pasan las pruebas", "orden": "python3 -m unittest"}, {"afirmacion": "Va más rápido"}]}
+
+    def test_al_lanzar_se_apunta_donde_iran_sus_afirmaciones_y_su_informe(self):
+        estado, datos = self.lanzar()
+        self.assertEqual(estado, 200)
+        apunte = self.apunte()
+        self.assertEqual((apunte["tarea"], apunte["tope"], apunte["herramienta"]), ("Tercera, para el agente", 30, "claude-code"))
+        for clave, final in (("afirmaciones", "-auto-tercera-para-el-agente.afirmaciones.json"), ("informe", "-auto-tercera-para-el-agente.md")):
+            ruta = Path(apunte[clave])
+            self.assertEqual(ruta.parent, self.notas / "Informes")
+            self.assertTrue(ruta.name.endswith(final), ruta.name)
+            self.assertEqual(datos[clave], apunte[clave])
+
+    def test_parar_desde_el_panel_queda_apuntado(self):
+        self.pedir("POST", "/api/agente", {"proyecto": "Demo", "accion": "parar", "id": self.CORTO})
+        self.assertIn("parado_a_mano", self.apunte())
+
+    def test_un_agente_que_acaba_deja_su_informe_guardado_con_sus_afirmaciones_cotejadas(self):
+        self.acabado(*self.PRUEBAS, self.FIN, afirmaciones=self.DICE)
+        self.assertEqual(self.pedir("GET", "/api/agentes?nombre=Demo")[0], 200)
+        guardado = Path(self.apunte()["informe"]).read_text(encoding="utf-8")
+        self.assertIn("**Cómo acabó:** Terminó su turno solo.", guardado)
+        self.assertIn("- **1.** ✓ Pasan las pruebas", guardado)
+        self.assertIn("- **2.** — Va más rápido", guardado)
+        self.assertIn("Ran 4 tests", guardado)
+
+        estado, datos = self.pedir("GET", f"/api/informe?nombre=Demo&id={self.CORTO}")
+        self.assertEqual(estado, 200)
+        self.assertEqual(datos["guardado"], f"Informes/{Path(self.apunte()['informe']).name}")
+        self.assertTrue(datos["informe"].startswith("# Informe del agente · Tercera, para el agente"))
+
+    def test_mientras_trabaja_el_informe_no_se_guarda(self):
+        self.acabado(*self.PRUEBAS, estado="working", afirmaciones=self.DICE)
+        estado, datos = self.pedir("GET", f"/api/informe?nombre=Demo&id={self.CORTO}")
+        self.assertEqual((estado, datos["guardado"]), (200, None))
+        self.assertIn("Sigue trabajando", datos["informe"])
+        self.assertFalse(Path(self.apunte()["informe"]).exists())
+
+    def test_el_guardado_no_se_rehace_hasta_que_su_sesion_cambia(self):
+        self.acabado(*self.PRUEBAS, self.FIN, afirmaciones=self.DICE)
+        self.pedir("GET", "/api/agentes?nombre=Demo")
+        ruta = Path(self.apunte()["informe"])
+        ruta.write_text(ruta.read_text(encoding="utf-8").replace("Pasan las pruebas", "TOCADO"), encoding="utf-8")
+        self.assertIn("TOCADO", self.pedir("GET", f"/api/informe?nombre=Demo&id={self.CORTO}")[1]["informe"])
+        with self.transcripcion.open("a", encoding="utf-8") as fichero:
+            fichero.write(json.dumps({**self.FIN, "timestamp": "2026-12-20T10:05:00.000Z"}) + "\n")
+        self.assertNotIn("TOCADO", self.pedir("GET", f"/api/informe?nombre=Demo&id={self.CORTO}")[1]["informe"])
+
+    def test_si_su_sesion_ya_no_esta_se_queda_el_guardado(self):
+        self.acabado(*self.PRUEBAS, self.FIN, afirmaciones=self.DICE)
+        self.pedir("GET", "/api/agentes?nombre=Demo")
+        self.transcripcion.unlink()
+        self.assertIn("- **1.** ✓ Pasan las pruebas", self.pedir("GET", f"/api/informe?nombre=Demo&id={self.CORTO}")[1]["informe"])
+
+    def test_una_sesion_parada_que_ya_habia_acabado_su_turno_sale_terminada(self):
+        self.acabado(*self.PRUEBAS, self.FIN, estado="stopped")
+        (agente,) = self.pedir("GET", "/api/agentes?nombre=Demo")[1]["agentes"]
+        self.assertEqual(agente["estado"], "terminado")
+        self.assertIn("después, la sesión, ya sin trabajar,", Path(self.apunte()["informe"]).read_text(encoding="utf-8"))
+
+    def test_una_sesion_parada_en_pleno_trabajo_sigue_parada(self):
+        self.acabado(*self.PRUEBAS, estado="stopped")
+        (agente,) = self.pedir("GET", "/api/agentes?nombre=Demo")[1]["agentes"]
+        self.assertEqual(agente["estado"], "parado")
+
+    def test_la_tarea_por_revisar_trae_su_informe_y_se_puede_abrir(self):
+        self.acabado(*self.PRUEBAS, self.FIN, afirmaciones=self.DICE)
+        self.pedir("GET", "/api/agentes?nombre=Demo")
+        tareas = (self.notas / "Tareas.md").read_text(encoding="utf-8")
+        (self.notas / "Tareas.md").write_text(tareas.replace("#auto", "#revisar"), encoding="utf-8")
+        _, datos = self.pedir("GET", "/api/proyecto?nombre=Demo")
+        nombre = Path(self.apunte()["informe"]).name
+        self.assertEqual([t["informe"] for t in datos["tareas"] if t["revisar"]], [nombre])
+        self.assertTrue(all(t["informe"] is None for t in datos["tareas"] if not t["revisar"]))
+        estado, datos = self.pedir("GET", f"/api/informe?nombre=Demo&fichero={nombre}")
+        self.assertEqual(estado, 200)
+        self.assertIn("Pasan las pruebas", datos["informe"])
+        self.assertNotIn("agente: ", datos["informe"])
+        self.assertEqual(self.pedir("GET", "/api/informe?nombre=Demo&fichero=..%2FTareas.md")[0], 404)
+
+    def test_una_sesion_que_no_lanzo_el_gestor_no_tiene_informe(self):
+        self.hay(self.sesion(name="Errores backend"))
+        estado, _ = self.pedir("GET", f"/api/informe?nombre=Demo&id={self.CORTO}")
+        self.assertEqual(estado, 409)
 
 
 class PaginaQueSeVa(ConServidor):

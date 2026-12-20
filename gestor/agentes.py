@@ -2,23 +2,26 @@
 
 Trabaja en su propio worktree (`claude --bg -w`), con las reglas del agente añadidas al resumen
 de arranque y un tope de tiempo que vigila systemd aunque se cierre el panel. El panel solo
-lanza, lista, para y enseña lo que hizo: revisar la rama y borrar el worktree queda a mano.
+lanza, lista, para y enseña lo que hizo (el registro y el informe de `gestor/informe.py`, para el
+que el agente deja sus afirmaciones con su prueba): revisar la rama y borrar el worktree queda a mano.
 """
 
 import json
+import os
 import re
 import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 
-from gestor import boveda, servicios, sesiones
+from gestor import boveda, informe, servicios, sesiones
 from gestor.herramientas.base import FalloDeHerramienta
 
 LARGO_DEL_TITULO = 60
 ESPERA_DE_LANZAMIENTO = 30  # segundos; `claude --bg` vuelve en uno o dos
 VENTANA_DE_REGISTRO = 8 * sesiones.VENTANA  # las transcripciones llevan líneas muy largas
-# Lo que `claude agents` llama `state`. «stopped» es una sesión parada (a mano o por el tope)
-# antes de acabar; la que ya había acabado sigue siendo «done» después de pararla.
+# Lo que `claude agents` llama `state`. «stopped» es una sesión parada (a mano o por el tope); a
+# veces también una que ya había acabado su turno: el servidor lo distingue con la transcripción
+# (`Panel._agentes`, `informe.Transcripcion.turno_acabado`).
 ESTADOS = {"working": "trabajando", "blocked": "esperando", "done": "terminado", "stopped": "parado"}
 # Entre qué modelos se elige al lanzar: el nombre corto que entiende `claude --model` (siempre
 # el último de cada familia), cómo se enseña y para qué sirve. Lista cerrada: del navegador
@@ -46,11 +49,20 @@ Tienes {tope} minutos: pasado ese tiempo la sesión se para sola. Reglas:
 3. No preguntes: nadie va a contestar. Si la tarea toca un área que el proyecto manda revisar
    a mano, o falta una decisión que no te corresponde, no sigas: deja la pregunta en la
    bitácora y termina.
-4. Al acabar, haz commit en tu rama. Después añade en `{bitacora}`, encima de la entrada más
-   reciente, una entrada `## AAAA-MM-DD · Agente · <tarea>` de ocho líneas como mucho con
-   «Hecho», «Comprobado», «Pendiente» (o «Pregunta») y «Rama y commit». Por último, en
-   `{tareas}` cambia `#auto` por `#revisar` en la línea de la tarea, sin marcar su casilla.
-5. No escribas en la bóveda secretos, credenciales ni datos personales.
+4. Al acabar, haz commit en tu rama. Después escribe en `{afirmaciones}` lo que has conseguido,
+   en JSON: `{{"afirmaciones": [{{"afirmacion": "…", "orden": "…"}}, {{"afirmacion": "…", "commit": "…"}}],
+   "pendiente": ["…"]}}`. Cada afirmación es un hecho que se puede comprobar y lleva su prueba: en
+   `orden`, una orden que ejecutaste en esta sesión, copiada tal cual, cuya salida lo demuestra
+   (cuenta la última vez que la ejecutaste), o en `commit`, el commit de tu rama que lo contiene.
+   Una orden que vayas a dar como prueba ejecútala sola, en su propia llamada: si va junto a
+   otras (con `;`, `&&` o en varias líneas), su resultado es el de todas y no le vale de prueba.
+   El gestor busca cada prueba en tu sesión y en git y escribe con eso el informe: lo que no tenga
+   prueba saldrá como «sin prueba». Lo que no hayas comprobado no lo afirmes: va en `pendiente`.
+5. Después añade en `{bitacora}`, encima de la entrada más reciente, una entrada
+   `## AAAA-MM-DD · Agente · <tarea>` de cuatro líneas como mucho: «Hecho» (una línea), «Pregunta»
+   (si la hay), «Informe → `{informe}`» y «Rama y commit». Por último, en `{tareas}` cambia
+   `#auto` por `#revisar` en la línea de la tarea, sin marcar su casilla.
+6. No escribas en la bóveda secretos, credenciales ni datos personales.
 """
 
 
@@ -105,8 +117,10 @@ def rama_de(nombre, proyecto):
     return f"worktree-{worktree(nombre[len(_prefijo(proyecto)) :])}"
 
 
-def instrucciones(proyecto, configuracion, tarea):
-    """Lo que se añade a las instrucciones de la sesión: el resumen de arranque y las reglas."""
+def instrucciones(proyecto, configuracion, tarea, rutas=None):
+    """Lo que se añade a las instrucciones de la sesión: el resumen de arranque y las reglas.
+    `rutas` son las de sus afirmaciones y su informe (`informe.rutas`); si no se dan, las de ahora."""
+    afirmaciones, guardado = rutas or informe.rutas(proyecto.notas, worktree(tarea.texto), datetime.now())
     reglas = boveda.leer(configuracion.boveda / "Agente" / "Reglas.md")
     lecciones = boveda.lecciones_de(configuracion.boveda)
     resumen = boveda.construir_resumen(proyecto.nombre, proyecto.notas, reglas, configuracion.tope_resumen, lecciones)
@@ -118,6 +132,8 @@ def instrucciones(proyecto, configuracion, tarea):
             bitacora=proyecto.notas / "Bitacora.md",
             rama=f"worktree-{worktree(tarea.texto)}",
             tope=configuracion.tope_agente,
+            afirmaciones=afirmaciones,
+            informe=guardado,
         )
     )
 
@@ -181,6 +197,16 @@ def id_lanzado(salida):
 def _exigir_id(identificador):
     if not (isinstance(identificador, str) and _ID.fullmatch(identificador)):
         raise Fallo("Eso no es el identificador de una sesión en segundo plano.")
+
+
+def es_del_proyecto(carpeta, ruta):
+    """Si una sesión en segundo plano es del proyecto: abierta en su carpeta o en uno de los worktrees
+    de sus agentes (`<repo>/.claude/worktrees/…`)."""
+    if not isinstance(carpeta, str) or not carpeta:
+        return False
+    carpeta, ruta = os.path.realpath(carpeta), os.path.realpath(ruta)
+    worktrees = os.path.join(ruta, ".claude", "worktrees")
+    return carpeta == ruta or os.path.commonpath([carpeta, worktrees]) == worktrees
 
 
 def unidad_de_tope(identificador):
@@ -290,10 +316,12 @@ def _lineas(entrada):
 class Agentes:
     """Lanza, lista y para las sesiones en segundo plano de un proyecto, y lee lo que hicieron."""
 
-    def __init__(self, ejecutar=servicios.ejecutar, claude="claude", camino=None):
+    def __init__(self, ejecutar=servicios.ejecutar, claude="claude", camino=None, ahora=datetime.now):
         self.ejecutar = ejecutar
         self.claude = claude
         self.camino = servicios.camino_heredado() if camino is None else camino
+        self.ahora = ahora  # hora local, para nombrar las afirmaciones y el informe de cada lanzamiento
+        self._transcripciones = {}  # ruta → ((tamaño, modificada), informe.Transcripcion)
 
     def _correr(self, orden, directorio=None, espera=servicios.ESPERA_DE_CONSULTA):
         try:
@@ -305,8 +333,11 @@ class Agentes:
         return resultado
 
     def listar(self, proyecto):
-        """Sesiones en segundo plano del proyecto, también las terminadas; la más reciente, primero."""
-        resultado = self._correr([self.claude, "agents", "--json", "--all", "--cwd", str(proyecto.ruta)])
+        """Sesiones en segundo plano del proyecto, también las terminadas; la más reciente, primero.
+
+        Se piden todas y se filtran aquí: desde Claude Code 2.1.353 la sesión de un agente lanzado con
+        `-w` tiene por carpeta su worktree, no la del repo, y `--cwd <repo>` ya no la devuelve."""
+        resultado = self._correr([self.claude, "agents", "--json", "--all"])
         if resultado.codigo != 0:
             raise Fallo(servicios.motivo(resultado))
         try:
@@ -318,7 +349,10 @@ class Agentes:
         agentes = [
             _agente(dato, proyecto.nombre)
             for dato in datos
-            if isinstance(dato, dict) and dato.get("kind") == "background" and _ID.fullmatch(str(dato.get("id")))
+            if isinstance(dato, dict)
+            and dato.get("kind") == "background"
+            and _ID.fullmatch(str(dato.get("id")))
+            and es_del_proyecto(dato.get("cwd"), proyecto.ruta)
         ]
         return sorted(agentes, key=lambda agente: agente["desde"], reverse=True)
 
@@ -333,9 +367,11 @@ class Agentes:
                 f"Esa tarea ya tiene el worktree de un agente anterior ({carpeta}). "
                 "Revisa su rama y bórralo con `claude rm` antes de lanzar otro."
             )
+        afirmaciones, guardado = informe.rutas(proyecto.notas, nombre, self.ahora())
         fichero = Path(configuracion.cache) / "agente" / f"{proyecto.nombre}-{nombre}.md"
         fichero.parent.mkdir(parents=True, exist_ok=True)
-        fichero.write_text(instrucciones(proyecto, configuracion, tarea), encoding="utf-8")
+        texto = instrucciones(proyecto, configuracion, tarea, rutas=(afirmaciones, guardado))
+        fichero.write_text(texto, encoding="utf-8")
 
         orden = orden_de_lanzamiento(proyecto, configuracion, tarea, fichero, claude=self.claude, modelo=modelo)
         resultado = self._correr(orden, directorio=proyecto.ruta, espera=ESPERA_DE_LANZAMIENTO)
@@ -353,7 +389,13 @@ class Agentes:
             # Sin tope no hay agente: nada lo pararía si se queda dando vueltas.
             self._correr([self.claude, "stop", identificador], directorio=proyecto.ruta)
             raise Fallo(f"No se pudo poner el tope de tiempo ({servicios.motivo(tope)}), así que el agente se ha parado.")
-        return {"id": identificador, "tope": minutos, "modelo": modelo}
+        return {
+            "id": identificador,
+            "tope": minutos,
+            "modelo": modelo,
+            "afirmaciones": str(afirmaciones),
+            "informe": str(guardado),
+        }
 
     def parar(self, proyecto, identificador):
         _exigir_id(identificador)
@@ -366,13 +408,32 @@ class Agentes:
         except Fallo:
             pass
 
-    def registro(self, configuracion, sesion):
-        """Lo que se le encargó a la sesión, lo que fue diciendo y las herramientas que usó."""
+    def _transcripcion_de(self, configuracion, sesion):
         if not sesiones.es_id(sesion):
             raise Fallo("Eso no es el identificador de una sesión.")
         rutas = sorted(Path(configuracion.sesiones).glob(f"*/{sesion}.jsonl"))
-        if not rutas:
+        return rutas[0] if rutas else None
+
+    def registro(self, configuracion, sesion):
+        """Lo que se le encargó a la sesión, lo que fue diciendo y las herramientas que usó."""
+        ruta = self._transcripcion_de(configuracion, sesion)
+        if ruta is None:
             return ""
-        entradas = sesiones.ultimas_entradas(rutas[0], VENTANA_DE_REGISTRO)
+        entradas = sesiones.ultimas_entradas(ruta, VENTANA_DE_REGISTRO)
         texto = "".join(linea + "\n" for entrada in entradas for linea in _lineas(entrada))
         return servicios.recortar(texto)
+
+    def transcripcion(self, configuracion, sesion):
+        """Lo que dejó apuntado la sesión para su informe (`informe.Transcripcion`), o None si ya no
+        está. Se vuelve a leer solo si el fichero ha cambiado."""
+        ruta = self._transcripcion_de(configuracion, sesion)
+        if ruta is None:
+            return None
+        estado = ruta.stat()
+        clave = (estado.st_size, estado.st_mtime_ns)
+        guardada = self._transcripciones.get(ruta)
+        if not guardada or guardada[0] != clave:
+            entradas = sesiones.ultimas_entradas(ruta, informe.LECTURA_DE_TRANSCRIPCION)
+            guardada = (clave, informe.de_claude_code(entradas))
+            self._transcripciones[ruta] = guardada
+        return guardada[1]

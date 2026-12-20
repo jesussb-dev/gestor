@@ -47,7 +47,26 @@ if os.environ.get("BOVEDA_REAL"):  # solo lectura: la bóveda de siempre ya est�
     configuracion.boveda = Path.home() / "Boveda"
 if os.environ.get("SESIONES_REALES"):  # para ver «En vivo» con el `claude` de verdad: su contexto sale de ahí
     configuracion.sesiones = Path.home() / ".claude" / "projects"
+if os.environ.get("TOPE_AGENTE"):  # minutos del agente autónomo (para ver el tope sin esperar 30)
+    configuracion.tope_agente = int(os.environ["TOPE_AGENTE"])
+if os.environ.get("MODELO_AGENTE"):  # el que sale marcado al lanzar un agente
+    configuracion.modelo_agente = os.environ["MODELO_AGENTE"]
 config.cargar = lambda: configuracion
+
+fuera = raiz / "fuera.log"
+
+
+def apuntar(configuracion, directorio, orden):
+    """En vez de abrir Konsole, apunta lo que habría abierto."""
+    with fuera.open("a", encoding="utf-8") as registro:
+        registro.write(json.dumps({"directorio": str(directorio), "orden": orden}) + "\n")
+
+
+if modo == "real" and os.environ.get("APUNTAR_TERMINAL"):  # «Adjuntar» y Konsole, sin abrir ventanas
+    PanelReal = servidor.Panel
+    servidor.Panel = lambda configuracion, claude, detectadas: PanelReal(
+        configuracion, claude=claude, lanzar=apuntar, detectadas=detectadas
+    )
 
 if modo == "falso":
     registros = sesiones.carpeta_de_sesiones(PROYECTO, configuracion.sesiones)
@@ -70,12 +89,6 @@ if modo == "falso":
     # El `claude` de mentira escribe aquí su transcripción cuando hace como que trabaja.
     os.environ["GESTOR_FALSO_TRANSCRIPCIONES"] = str(registros)
     PanelDeVerdad = servidor.Panel
-    fuera = raiz / "fuera.log"
-
-    def apuntar(configuracion, directorio, orden):
-        with fuera.open("a", encoding="utf-8") as registro:
-            registro.write(json.dumps({"directorio": str(directorio), "orden": orden}) + "\n")
-
     servidor.Panel = lambda configuracion, claude, detectadas: PanelDeVerdad(
         configuracion, claude=str(Path(__file__).with_name("falso-claude.py")), lanzar=apuntar, detectadas=detectadas
     )
