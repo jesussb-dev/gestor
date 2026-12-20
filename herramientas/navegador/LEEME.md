@@ -32,6 +32,11 @@ un agente que edita no toque este repo); `SESIONES_REALES=1` lee el contexto de 
 `BOVEDA_REAL=1` usa `~/Boveda` (solo lectura) para que el `claude` real no pregunte por confiar en una carpeta
 nueva de `--add-dir`: ambas, para ver «En vivo» con el `claude` de verdad.
 
+Con el `opencode` de verdad en un `HOME` nuevo, la primera carga del plugin de «En vivo» tarda unos 3
+minutos (instala `@opencode-ai/plugin`) y `opencode-fase3.mjs` se cansa de esperar a los 40 s. Antes de
+lanzarlo, con el mismo `HOME` y `XDG_*`:
+`OPENCODE_CONFIG_CONTENT='{"plugin": ["file://<repo>/gestor/herramientas/opencode_vivo.js"]}' opencode debug config`.
+
 Para parar: `kill -INT` al gestor (es su Ctrl+C: después no debe quedar ningún
 `claude --add-dir`) y `kill` a Chrome. El pid sale del puerto: `ss -ltnp | grep 8791`. Si el
 gestor se lanzó en segundo plano desde un intérprete no interactivo, ignora SIGINT: `kill` a secas.

@@ -244,6 +244,19 @@ línea `inicio` con `sesion` del plugin (`opencode_vivo.js`) y la etiqueta y el 
 - Vídeo: `~/Videos/pruebas/Gestor/2026-12-19-opencode-fase3.webm` (grabado antes de quitar un «false» que
   salía bajo la cabecera de la lista; arreglado y visto en captura).
 
+**Repetido el 2026-12-20 tras la revisión final** (mismo montaje, una sola sesión previa «prueba uno»):
+pasan la lista mezclada con su etiqueta, el buscador, «Reanudar» con la conversación cargada (respondió
+«VALE»), «Volver» y la sesión nueva que pasa a ser la suya; ya no sale el «false» bajo la cabecera. Con una
+base de otro esquema, el aviso en rojo bajo «Sesiones» y sin gasto de 5 h de OpenCode en la franja. Vídeo
+`~/Videos/pruebas/Gestor/2026-12-20-opencode-fase3.webm` y captura `2026-12-20-opencode-aviso-base-rota.png`.
+Sin repetir: los archivos de «En vivo» (vídeo del 2026-12-19).
+
+**Primer arranque lento con el plugin de «En vivo»:** la primera vez que OpenCode carga un plugin en una
+carpeta de configuración nueva instala `@opencode-ai/plugin` en `~/.config/opencode/node_modules`, y tarda
+unos 3 minutos con la terminal del panel en blanco (medido con `opencode debug config`: 164 s en frío con el
+plugin, 1 s después, 2 s en frío sin plugin). No es del Gestor, pero quien abra OpenCode por primera vez
+desde el panel lo verá colgado.
+
 **Después de la revisión final:** una base con valores de otro tipo (un `time_updated` de texto) o una
 carpeta de datos relativa ya no tumban el panel: avisan como otro esquema. Y «Continuar la última de esta
 carpeta» dentro del panel abre la primera de la lista por su identificador (`-s`), así que su fila pasa a
