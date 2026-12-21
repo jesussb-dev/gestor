@@ -30,9 +30,9 @@ class OpenCode:
         self.modelo = modelo
         self.ejecutable = ejecutable
         self.datos = Path(datos) if datos is not None else Configuracion.opencode  # la carpeta de su base
-        # `agentes`: dónde se apunta lo de sus agentes autónomos, en los datos del gestor.
-        carpeta = Path(agentes) if agentes is not None else Configuracion.datos / "opencode-agentes"
-        self.encargado = encargado or AgentesDeOpenCode(carpeta, opencode=ejecutable, datos=self.datos)
+        # `agentes`: dónde se apunta lo de sus agentes autónomos, en los datos del gestor. Sin ella no
+        # tiene ninguno ni lanza ninguno.
+        self.encargado = encargado or AgentesDeOpenCode(agentes, opencode=ejecutable, datos=self.datos)
 
     def preparar_ganchos(self, configuracion):
         """(ajustes, avisos) de «En vivo»: OpenCode no lleva ajustes, solo el fichero de avisos."""

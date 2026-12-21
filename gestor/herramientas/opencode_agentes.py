@@ -152,7 +152,7 @@ class AgentesDeOpenCode:
         self, carpeta, opencode="opencode", datos=None, ejecutar=servicios.ejecutar, entorno=None, camino=None,
         ahora=datetime.now, reloj=time.time, dormir=time.sleep, nuevo_id=None,
     ):
-        self.carpeta = Path(carpeta)  # la de los agentes, en los datos del gestor
+        self.carpeta = Path(carpeta) if carpeta is not None else None  # la de los agentes, en los datos del gestor
         self.opencode = opencode
         self.datos = Path(datos) if datos is not None else None  # la de la base de OpenCode
         self.ejecutar = ejecutar
@@ -169,17 +169,24 @@ class AgentesDeOpenCode:
     # ---------- Lo apuntado de cada agente ----------
 
     def _suya(self, identificador):
+        self._suya_o_ninguna()
         return self.carpeta / identificador
 
     def _leer(self, identificador):
+        if self.carpeta is None:
+            return None
         try:
             apunte = json.loads((self._suya(identificador) / "agente.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
         return apunte if isinstance(apunte, dict) else None
 
+    def _suya_o_ninguna(self):
+        if self.carpeta is None:
+            raise Fallo("El gestor no le ha dado a OpenCode dónde apuntar sus agentes.")
+
     def _todos(self):
-        if not self.carpeta.is_dir():
+        if self.carpeta is None or not self.carpeta.is_dir():
             return []
         hallados = []
         for ruta in sorted(self.carpeta.iterdir()):

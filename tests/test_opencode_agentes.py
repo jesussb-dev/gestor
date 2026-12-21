@@ -446,6 +446,59 @@ class Adjuntar(Base):
             self.agentes.orden_de_adjuntar("0a1b2c3d")
 
 
+class LaBaseParaLosAgentes(Base):
+    def setUp(self):
+        super().setUp()
+        otro = self.worktree.with_name("auto-otra")
+        crear_base(self.datos_opencode, [
+            {"id": "ses_vieja000000000", "directory": str(self.worktree), "time_created": 1},
+            {"id": SES, "directory": str(self.worktree), "time_created": 5},
+            {"id": "ses_hija0000000000", "directory": str(self.worktree), "time_created": 9, "parent_id": SES},
+            {"id": "ses_otra0000000000", "directory": str(otro), "time_created": 2},
+            {"id": "ses_repo0000000000", "directory": str(self.repo), "time_created": 3},
+            {"id": "ses_vecina00000000", "directory": str(self.repo / ".claude" / "worktrees-viejos"), "time_created": 4},
+        ], esquema=ESQUEMA_1_19_6 + PARTES)
+
+    def test_la_sesion_de_un_worktree_es_la_ultima_de_primer_nivel(self):
+        from gestor.herramientas import opencode_base
+        self.assertEqual(opencode_base.ultima_de_la_carpeta(self.datos_opencode, self.worktree), SES)
+        self.assertIsNone(opencode_base.ultima_de_la_carpeta(self.datos_opencode, self.raiz / "nada"))
+        self.assertEqual(opencode_base.carpeta_de_sesion(self.datos_opencode, SES), str(self.worktree))
+        self.assertIsNone(opencode_base.carpeta_de_sesion(self.datos_opencode, "ses_noesta00000000"))
+
+    def test_las_carpetas_de_los_worktrees_y_no_la_del_repo(self):
+        from gestor.herramientas import opencode_base
+        raiz = self.repo / ".claude" / "worktrees"
+        self.assertEqual(opencode_base.carpetas_bajo(self.datos_opencode, raiz), [str(self.worktree), str(raiz / "auto-otra")])
+
+    def test_una_parte_que_no_es_json_no_tumba_las_demas(self):
+        from gestor.herramientas import opencode_base
+        poner_partes(self.datos_opencode, [("msg_1", "assistant", 10, 20, {"type": "text", "text": "hola"})])
+        with contextlib.closing(sqlite3.connect(self.datos_opencode / "opencode.db")) as base, base:
+            base.execute("INSERT INTO part VALUES ('prt_roto', 'msg_1', ?, 30, 30, 'no es json')", (SES,))
+        self.assertEqual(
+            opencode_base.partes_de(self.datos_opencode, SES), [(10, 20, {"type": "text", "text": "hola"}, "assistant"), (30, 30, None, "assistant")]
+        )
+
+    def test_sin_base_no_hay_nada_y_con_otro_esquema_se_dice(self):
+        from gestor.herramientas import opencode_base
+        self.assertEqual(opencode_base.partes_de(self.raiz / "sin", SES), [])
+        (self.datos_opencode / "opencode.db").unlink()
+        crear_base(self.datos_opencode, esquema="CREATE TABLE session (id text);")
+        with self.assertRaisesRegex(FalloDeHerramienta, "No se pudo leer lo que hizo la sesión de OpenCode"):
+            opencode_base.partes_de(self.datos_opencode, SES)
+
+
+class SinCarpeta(Base):
+    def test_sin_donde_apuntarlos_no_tiene_agentes_ni_lanza_ninguno(self):
+        sin = oa.AgentesDeOpenCode(None, datos=self.datos_opencode, ejecutar=self.maquina.ejecutar, camino="/usr/bin")
+        self.assertEqual(sin.listar(self.proyecto), [])
+        with self.assertRaisesRegex(FalloDeHerramienta, "no le ha dado a OpenCode dónde apuntar sus agentes"):
+            sin.lanzar(self.proyecto, self.configuracion, self.tarea, MODELO)
+        self.assertEqual(self.maquina.ordenes, [])
+        self.assertIsNone(OpenCode(MODELO).encargado.carpeta)
+
+
 class ElPanel(ConServidor):
     """El panel con agentes de Claude Code y de OpenCode a la vez."""
 

@@ -113,10 +113,18 @@ export async function conectar(puerto, url) {
       const lista = cuadros.map((c, i) => `file '${c.fichero}'\nduration ${Math.max(0.02, (cuadros[i + 1]?.t ?? c.t + 1) - c.t).toFixed(3)}`);
       lista.push(`file '${cuadros.at(-1).fichero}'`);
       writeFileSync(join(carpeta, 'lista.txt'), lista.join('\n'));
+      // `fps` va el último: suelta de golpe todas las copias de un cuadro largo, y si `pad` o el paso a yuv420p van
+      // detrás, cada copia lleva su propio búfer. Un cuadro de 102 s eran 2500 copias y 4,7 GB, y el sistema mataba a
+      // `ffmpeg` (2026-12-21); así comparten búfer. Los ajustes de tiempo real de VP9 tardan 11 s donde los de por
+      // defecto tardan 291 (3,6 min de vídeo).
+      const vp9 = ['-b:v', '0', '-crf', '38', '-deadline', 'realtime', '-cpu-used', '8', '-row-mt', '1'];
       const salida = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', join(carpeta, 'lista.txt'),
-        '-vf', 'fps=25,pad=ceil(iw/2)*2:ceil(ih/2)*2', '-c:v', ruta.endsWith('.mp4') ? 'libx264' : 'libvpx-vp9', '-pix_fmt', 'yuv420p', ...(ruta.endsWith('.mp4') ? [] : ['-b:v', '0', '-crf', '38']), ruta]);
+        '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2,format=yuv420p,fps=25', '-c:v', ruta.endsWith('.mp4') ? 'libx264' : 'libvpx-vp9', ...(ruta.endsWith('.mp4') ? [] : vp9), ruta]);
+      if (salida.status !== 0) {
+        // Los cuadros se quedan: con su lista.txt se puede volver a sacar el vídeo a mano.
+        throw new Error(`ffmpeg falló (código ${salida.status}, señal ${salida.signal}${salida.error ? `, ${salida.error.message}` : ''}): ${salida.stderr}. Los cuadros siguen en ${carpeta}`);
+      }
       rmSync(carpeta, { recursive: true, force: true });
-      if (salida.status !== 0) throw new Error(`ffmpeg falló: ${salida.stderr}`);
       return ruta;
     };
   };

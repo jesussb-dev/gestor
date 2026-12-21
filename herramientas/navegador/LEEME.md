@@ -34,7 +34,21 @@ node $H/real.mjs $T                 # bienvenida, /help, tamaño, recarga, dos s
 RUTA_DEL_PROYECTO=$T/repo SESIONES_REALES=1 MODELO_AGENTE=sonnet TOPE_AGENTE=2 APUNTAR_TERMINAL=1 \
   python3 $H/lanzar.py real 8790 $T/datos > $T/gestor.log 2>&1 &
 node $H/informe-agente.mjs $T 8790 15   # lanza, informe al vuelo, espera, informes guardados, «Ver el informe», «Adjuntar»
+
+# El agente autónomo con el `opencode` de verdad (sus encargos y el repo de juguete van a quien sirva el modelo)
+env HOME=$T/home XDG_CONFIG_HOME=$T/home/.config XDG_DATA_HOME=$T/home/.local/share XDG_STATE_HOME=$T/home/.local/state \
+  XDG_CACHE_HOME=$T/home/.cache RUTA_DEL_PROYECTO=$T/repo OPENCODE=<opencode> OPENCODE_MODELO=opencode/big-pickle \
+  OPENCODE_DATOS=$T/home/.local/share/opencode TOPE_AGENTE=3 python3 $H/lanzar.py falso 8791 $T/datos-falso > $T/gestor-falso.log 2>&1 &
+node $H/opencode-agente.mjs $T 8      # lanza tres, para uno, el tope corta otro, informes, conservar, registro, adjuntar, borrar
 ```
+
+Para `opencode-agente.mjs`: el `HOME` nuevo hace que OpenCode no lea el `~/.claude` de nadie (sus reglas y skills
+irían al modelo); `$T/repo` es un repo git de juguete con su commit; las tres tareas `#auto` se escriben en
+`$T/datos-falso/Boveda/Proyectos/Gestor/Tareas.md` después de arrancar el gestor: una que acaba sola (con «doble»
+en el texto), una que el tope corta («tres veces»: tres `sleep 100`) y una que se para a mano («dos veces»).
+Para no mandar tus skills, pon en `$T/datos-falso/Boveda/Agente/Skills/escribir-y-verificar-codigo/SKILL.md` una de
+prueba. El gestor de prueba sigue en marcha al acabar: `kill` a su pid; las unidades `gestor-opencode-*` acaban
+solas (o `systemctl --user kill --signal=KILL 'gestor-opencode-*'`).
 
 Para `informe-agente.mjs`: `$T/repo` es un repo git de juguete (con su commit) y las tareas `#auto` se
 escriben en `$T/datos/Boveda/Proyectos/Gestor/Tareas.md` después de arrancar el gestor (lo crea él).

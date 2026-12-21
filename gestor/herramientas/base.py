@@ -14,7 +14,8 @@ llama a lo que está aquí, y `Capacidades` dice qué de todo esto ofrece de ver
     listar_agentes(proyecto), lanzar_agente(proyecto, conf, tarea, modelo=None),
     parar_agente(proyecto, id), registro_de_agente(conf, sesion), orden_de_adjuntar(id),
     opciones_de_modelo(conf)              solo si `agente`. `lanzar_agente` devuelve `id`, `tope`, `modelo` y las
-                                          rutas `afirmaciones` (lo que se le pide escribir al acabar) e `informe`
+                                          rutas `afirmaciones` (lo que se le pide escribir al acabar) e `informe`;
+                                          cada agente de `listar_agentes` puede decir `adjuntable` (si no, se adjunta)
     transcripcion_de_agente(conf, sesion) `gestor.informe.Transcripcion` de lo que hizo, o None si ya no está;
                                           solo si `agente` (de ella sale su informe)
     sesiones_de_agentes(proyecto, conf)   las de sus agentes autónomos, solo para el libro de coste (no se

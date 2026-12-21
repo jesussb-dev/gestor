@@ -478,7 +478,8 @@ Pedido por el usuario antes de la Fase 4 de OpenCode. Plan:
   otro proyecto) salen como «Guardado sin conservar», sin registro.
 - **Borrar una conversación** (`POST /api/borrar` con `proyecto` y `sesion`; `Panel.borrar_sesion`,
   `sesiones.borrar`): solo de la lista del proyecto, no la que el panel tiene abierta y solo de una
-  herramienta con la capacidad `borrar` (hoy, Claude Code: OpenCode no está en este equipo para ver qué deja).
+  herramienta con la capacidad `borrar` (Claude Code y, desde el 2026-12-21, OpenCode, con `opencode session
+  delete`: ver `docs/herramientas/opencode.md` · «Fase 4»).
   Su coste ya está en el libro. Papelera en cada fila de «Sesiones» que confirma en la misma fila y se
   cancela sola a los 30 s.
 - **Borrar un agente** (`accion: borrar`; `Panel._borrar_agente`, `Agentes.borrar`): no uno que trabaja; si
@@ -509,3 +510,30 @@ Pedido por el usuario antes de la Fase 4 de OpenCode. Plan:
   está), y borrar el agente conservado (su conversación ya no está y lo conservado sigue). Pasada de control
   con «Informes guardados» estropeado: falla donde debe. Sin probar con un agente de verdad: «Conservar» y
   «Borrar» desde el panel (lo de `claude rm` sí se vio a mano, arriba).
+
+## El agente autónomo con OpenCode (2026-12-21)
+
+Fase 4 del plan de varias herramientas. Lo comprobado con el `opencode` 1.19.6 de verdad y cómo se usa está en
+`docs/herramientas/opencode.md` · «Fase 4»; aquí, lo que cambia en el panel.
+
+- **Cada agente lleva su herramienta** (`herramienta` en `/api/agentes`): el panel pregunta a todas las que
+  tienen la capacidad `agente` (`Panel._con_agentes`), mezcla sus agentes por fecha y manda cada acción
+  (parar, adjuntar, registro, informe, borrar) a la del agente (`Panel._de_agentes`). El apunte de cada
+  lanzamiento ya guardaba la herramienta.
+- **Con qué se lanza:** `modelos` trae las opciones de todas, cada una con su `herramienta`; la marcada por
+  defecto sigue siendo la de Claude Code. La de OpenCode es una sola, su modelo detectado (no se elige otro:
+  un modelo que no vale hace que OpenCode use otro sin avisar). `POST /api/agente` con `herramienta`.
+- **«Adjuntar»** (`adjuntable`): uno de OpenCode no se adjunta mientras trabaja (dos procesos sobre la misma
+  sesión no se probaron); al acabar abre `opencode -m <modelo> -s <sesión> <worktree>`.
+- **El libro de coste** anota también las sesiones de los agentes de OpenCode (las de las carpetas de
+  `.claude/worktrees/`), sin listarlas.
+- **Dónde va lo suyo:** cada agente de OpenCode tiene su carpeta en `<datos>/opencode-agentes/<id>/` (lo que se
+  sabe de él, sus instrucciones, cómo acabó, sus sucesos y sus errores); se borra con el agente.
+
+- **Probado con el `opencode` 1.19.6 de verdad** (`herramientas/navegador/opencode-agente.mjs`, 2026-12-21, con
+  `opencode/big-pickle`): tres agentes lanzados desde el panel; el de `doble(n)` hizo su commit, cargó la skill,
+  escribió su bitácora y acabó solo; el tope de 3 min cortó a otro y «Parar» al tercero, y cada informe lo dice
+  así; «Conservar», «Registro» y «Adjuntar» (la orden con `-s`); «Borrar» quitó el parado sin commits y se negó con
+  el que tenía commits solo en su rama. **Sin ver:** un modelo de pago (el coste da 0 $), la sesión adjuntada en
+  una terminal de verdad (el guion mira la orden) y un agente que escriba fuera con una redirección, que las
+  reglas de OpenCode no paran (`docs/herramientas/opencode.md` · «Fase 4»).

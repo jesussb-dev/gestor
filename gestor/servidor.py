@@ -111,7 +111,9 @@ class Panel:
         # Las demás herramientas que hay en el equipo (`detectar.detectar`, al arrancar), solo para
         # abrir sesiones (`abrir_sesion`). Las que no se pueden usar se enseñan con su motivo.
         self.otras = {
-            d.nombre: OpenCode(modelo=d.modelo, ejecutable=d.ejecutable, datos=configuracion.opencode)
+            d.nombre: OpenCode(
+                modelo=d.modelo, ejecutable=d.ejecutable, datos=configuracion.opencode, agentes=configuracion.datos / "opencode-agentes"
+            )
             for d in detectadas
             if d.disponible
         }

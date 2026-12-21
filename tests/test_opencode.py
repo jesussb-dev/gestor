@@ -320,10 +320,17 @@ class Configuracion(CarpetaTemporal):
 
 class ElPanelLasMontaDeLoDetectado(ConServidor):
     def test_las_otras_herramientas_salen_de_lo_detectado(self):
-        panel = servidor.Panel(config.Configuracion(opencode=Path("/datos/oc")), detectadas=[Detectada("opencode", "/o/oc", MODELO)])
+        panel = servidor.Panel(
+            config.Configuracion(opencode=Path("/datos/oc"), datos=Path("/datos/gestor")), detectadas=[Detectada("opencode", "/o/oc", MODELO)]
+        )
         self.addCleanup(panel.vigia.parar)
         opencode = panel.otras["opencode"]
         self.assertEqual((opencode.modelo, opencode.ejecutable, opencode.datos), (MODELO, "/o/oc", Path("/datos/oc")))
+        # Sus agentes, en los datos del gestor de esa configuración, y con ese `opencode` y esa base.
+        encargado = opencode.encargado
+        self.assertEqual(
+            (encargado.carpeta, encargado.opencode, encargado.datos), (Path("/datos/gestor/opencode-agentes"), "/o/oc", Path("/datos/oc"))
+        )
         self.assertEqual(panel.no_disponibles, {})
         # Lo configurado no basta: tiene que estar en el equipo.
         solo_configurada = servidor.Panel(config.Configuracion(herramientas={"opencode": {"modelo": MODELO}}))
