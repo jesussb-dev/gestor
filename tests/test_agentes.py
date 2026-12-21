@@ -266,8 +266,11 @@ class Borrar(Base):
 
     def test_sin_rama_no_se_descarta_nada(self):
         self.maquina.responder(["claude", "rm"], servicios.Resultado(1, self.SE_NIEGA, ""))
-        with self.assertRaises(agentes.Fallo):
+        self.contiene("main")  # aunque git dijera que hay otra rama: sin saber cuál es la suya no se mira
+        with self.assertRaises(agentes.Fallo) as fallo:
             self.agentes.borrar(self.proyecto, ID, None)
+        self.assertIn("unpushed commits", str(fallo.exception))
+        self.assertEqual(self.maquina.lanzadas(["git"]), [])
         self.assertEqual(len(self.maquina.lanzadas(["claude", "rm"])), 1)
 
     def test_solo_borra_identificadores_de_sesion_en_segundo_plano(self):

@@ -26,7 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from gestor import agentes, boveda, config, informe, lanzador, servicios, terminales, vivo
+from gestor import agentes, boveda, config, informe, lanzador, servicios, sesiones, terminales, vivo
 from gestor.cuota import a_json as cuota_a_json
 from gestor.herramientas import FalloDeHerramienta, codex_cuota, detectar
 from gestor.herramientas.claude_code import ClaudeCode
@@ -277,7 +277,7 @@ class Panel:
         las_sesiones, avisos = self._todas_las_sesiones(proyecto)
         datos = {
             **self._basico(proyecto),
-            "sesiones": [asdict(sesion) for sesion in las_sesiones],
+            "sesiones": [{**asdict(sesion), "borrable": sesion.herramienta in self._borrables()} for sesion in las_sesiones],
             "aviso_sesiones": avisos,
             "tareas": self._tareas_para_la_pagina(proyecto),
             "informes": informe.lista(proyecto.notas),
@@ -314,6 +314,29 @@ class Panel:
             if paso:
                 datos["seguir_por"] = {"texto": paso, "entrada": entradas[0].titulo}
         return datos
+
+    def _borrables(self):
+        return {h.nombre for h in (self.herramienta, *self.otras.values()) if h.capacidades.borrar}
+
+    def borrar_sesion(self, nombre, sesion):
+        """Borra una conversación de la lista del proyecto. Su coste ya está en el libro (se anota al
+        listarla) y se queda allí; una que el panel tiene abierta no se toca."""
+        proyecto = self._buscar(nombre)
+        if not sesiones.es_id(sesion) and not sesiones.es_id_de_opencode(sesion):
+            raise Fallo(404, f"«{proyecto.nombre}» no tiene esa conversación.")
+        encontrada = next((s for s in self._sesiones(proyecto) if s.id == sesion), None)
+        if encontrada is None:
+            raise Fallo(404, f"«{proyecto.nombre}» no tiene esa conversación.")
+        if self.abiertas.de_sesion(sesion):
+            raise Fallo(409, "Esa conversación está abierta en el panel: ciérrala antes de borrarla.")
+        herramienta = self.herramienta if encontrada.herramienta == self.herramienta.nombre else self.otras.get(encontrada.herramienta)
+        if not (herramienta and herramienta.capacidades.borrar):
+            raise Fallo(409, "Las conversaciones de esa herramienta no se borran desde el panel.")
+        try:
+            herramienta.borrar_sesion(proyecto, self.configuracion, sesion)
+        except OSError as error:
+            raise Fallo(500, f"No se pudo borrar la conversación: {error.strerror or error}") from error
+        return {"borrada": sesion}
 
     def _herramientas_de_sesion(self):
         """Con qué se puede abrir una sesión nueva: Claude Code, las que hay en el equipo y, para que
@@ -676,12 +699,14 @@ class Panel:
         return {**lanzado, "agentes": self._agentes(proyecto)}
 
     def actuar_sobre_agente(self, nombre, identificador, accion):
-        if accion not in ("parar", "adjuntar", "conservar"):
-            raise Fallo(400, "La acción debe ser «lanzar», «parar», «adjuntar» o «conservar».")
+        if accion not in ("parar", "adjuntar", "conservar", "borrar"):
+            raise Fallo(400, "La acción debe ser «lanzar», «parar», «adjuntar», «conservar» o «borrar».")
         proyecto = self._buscar(nombre)
         agente = self._agente(proyecto, identificador)
         if accion == "conservar":
             return self._conservar(proyecto, agente)
+        if accion == "borrar":
+            return self._borrar_agente(proyecto, agente)
         try:
             if accion == "parar":
                 self.herramienta.parar_agente(proyecto, agente["id"])
@@ -692,6 +717,33 @@ class Panel:
         except FalloDeHerramienta as fallo:
             raise Fallo(500, f"No se pudo {accion} la sesión: {fallo}") from fallo
         return self._abrir(proyecto, orden)
+
+    def _borrar_agente(self, proyecto, agente):
+        """Quita la sesión en segundo plano, su worktree (con `claude rm`) y su conversación. Lo conservado
+        en `Informes/` se queda; el borrador y las afirmaciones, no. Uno que ya terminó pero sigue vivo
+        se para antes; uno que trabaja, no se toca."""
+        if agente["estado"] == "trabajando":
+            raise Fallo(409, "El agente sigue trabajando: páralo antes de borrarlo.")
+        de_agentes = getattr(self.herramienta, "sesiones_de_agentes", None)
+        if de_agentes:  # que su coste quede en el libro antes de que desaparezca su conversación
+            self.volcar(proyecto, de_agentes(proyecto, self.configuracion))
+        try:
+            if agente["vivo"]:
+                self.herramienta.parar_agente(proyecto, agente["id"])
+            self.herramienta.borrar_agente(proyecto, agente["id"], agente.get("rama"))
+        except FalloDeHerramienta as fallo:
+            raise Fallo(409, f"No se pudo borrar el agente: {fallo}") from fallo
+        apunte = informe.leer_apunte(self.configuracion.datos, agente["id"]) or {}
+        try:
+            if agente.get("sesion"):
+                self.herramienta.borrar_sesion(proyecto, self.configuracion, agente["sesion"])
+            informe.borrador(self.configuracion.datos, agente["id"]).unlink(missing_ok=True)
+            if apunte.get("afirmaciones"):
+                Path(apunte["afirmaciones"]).unlink(missing_ok=True)
+        except OSError as error:
+            raise Fallo(500, f"Se quitó el agente, pero no su conversación: {error.strerror or error}") from error
+        self._informes.pop(agente["id"], None)
+        return {"agentes": self._agentes(proyecto)}
 
     def _estado_del_informe(self, agente):
         return "parado" if agente.get("sesion_parada") else agente["estado"]
@@ -974,6 +1026,8 @@ class Manejador(BaseHTTPRequestHandler):
             )
         if partes.path == "/api/archivar":
             return panel.archivar(proyecto)
+        if partes.path == "/api/borrar":
+            return panel.borrar_sesion(proyecto, _campo(datos, "sesion", str))
         if partes.path == "/api/sesion":
             reanudar = _campo(datos, "reanudar", str) if "reanudar" in datos else None
             herramienta = _campo(datos, "herramienta", str) if "herramienta" in datos else None

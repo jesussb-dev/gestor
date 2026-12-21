@@ -23,7 +23,8 @@ class AdaptadorDeClaudeCode(unittest.TestCase):
         self.assertEqual(
             herramienta.capacidades,
             Capacidades(
-                reanudar=True, nombrar=True, listar_sesiones=True, uso=True, en_vivo=True, agente=True, cuota=True
+                reanudar=True, nombrar=True, listar_sesiones=True, uso=True, en_vivo=True, agente=True, cuota=True,
+                borrar=True,
             ),
         )
 

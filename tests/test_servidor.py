@@ -468,6 +468,54 @@ class Sesiones(ConServidor):
         self.assertEqual(self.lanzamientos, [])
 
 
+class BorrarConversaciones(ConServidor):
+    def setUp(self):
+        super().setUp()
+        self.carpeta = sesiones.carpeta_de_sesiones(self.repo, self.configuracion.sesiones)
+        with (self.carpeta / f"{ID}.jsonl").open("a", encoding="utf-8") as fichero:
+            fichero.write(json.dumps({"type": "cost-state", "totalCostUSD": 1.5}) + "\n")
+        (self.carpeta / ID / "subagents").mkdir(parents=True)
+        (self.configuracion.sesiones.parent / "file-history" / ID).mkdir(parents=True)
+
+    def borrar(self, sesion=ID, proyecto="Demo"):
+        return self.pedir("POST", "/api/borrar", {"proyecto": proyecto, "sesion": sesion})
+
+    def test_la_lista_dice_cuales_se_pueden_borrar(self):
+        (sesion,) = self.pedir("GET", "/api/proyecto?nombre=Demo")[1]["sesiones"]
+        self.assertIs(sesion["borrable"], True)
+
+    def test_borrar_quita_la_conversacion_y_su_coste_sigue_en_el_libro(self):
+        estado, datos = self.borrar()
+        self.assertEqual((estado, datos), (200, {"borrada": ID}))
+        self.assertFalse((self.carpeta / f"{ID}.jsonl").exists())
+        self.assertFalse((self.carpeta / ID).exists())
+        self.assertFalse((self.configuracion.sesiones.parent / "file-history" / ID).exists())
+        self.assertEqual(self.pedir("GET", "/api/proyecto?nombre=Demo")[1]["sesiones"], [])
+        self.assertEqual(self.pedir("GET", "/api/coste")[1]["proyectos"]["Demo"]["coste"], 1.5)
+
+    def test_no_se_borra_una_conversacion_abierta_en_el_panel(self):
+        estado, _ = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "reanudar": ID})
+        self.assertEqual(estado, 200)
+        estado, datos = self.borrar()
+        self.assertEqual(estado, 409)
+        self.assertIn("abierta en el panel", datos["error"])
+        self.assertTrue((self.carpeta / f"{ID}.jsonl").is_file())
+
+    def test_no_se_borra_una_que_no_es_del_proyecto_ni_lo_que_no_es_una_sesion(self):
+        ajena = sesiones.carpeta_de_sesiones(self.repo.parent / "SinFicha", self.configuracion.sesiones)
+        ajena.mkdir(parents=True)
+        (ajena / f"{OTRO_ID}.jsonl").write_text("{}\n", encoding="utf-8")
+        for malo in (OTRO_ID, "../x", "*"):
+            with self.subTest(malo=malo):
+                estado, datos = self.borrar(malo)
+                self.assertEqual((estado, datos["error"]), (404, "«Demo» no tiene esa conversación."))
+        self.assertTrue((ajena / f"{OTRO_ID}.jsonl").is_file())
+        self.assertTrue((self.carpeta / f"{ID}.jsonl").is_file())
+        estado, datos = self.borrar(proyecto="NoExiste")
+        self.assertEqual(estado, 404)
+        self.assertIn("No hay ningún proyecto llamado", datos["error"])
+
+
 class SesionesDentro(ConServidor):
     """Lo que se abre dentro del panel: la orden de siempre, en una terminal propia."""
 
@@ -1276,7 +1324,9 @@ class Agentes(ConServidor):
     def acabado(self, *entradas, estado="done", afirmaciones=None):
         """Lanza el agente, le deja una transcripción y sus afirmaciones, y lo da por acabado."""
         self.assertEqual(self.lanzar()[0], 200)
-        carpeta = self.configuracion.sesiones / "-worktree-del-agente"
+        # Donde la deja Claude Code: la carpeta de su worktree (`<repo>/.claude/worktrees/<nombre>`).
+        worktree = self.repo / ".claude" / "worktrees" / "auto-tercera-para-el-agente"
+        carpeta = sesiones.carpeta_de_sesiones(worktree, self.configuracion.sesiones)
         carpeta.mkdir(parents=True, exist_ok=True)
         self.transcripcion = carpeta / f"{OTRO_ID}.jsonl"
         self.transcripcion.write_text("".join(json.dumps(e) + "\n" for e in entradas), encoding="utf-8")
@@ -1484,6 +1534,58 @@ class Agentes(ConServidor):
         self.assertEqual(estado, 404)
         estado, datos = self.pedir("GET", "/api/informe?nombre=Demo&fichero=2026-12-18-0229-auto-viejo.md")
         self.assertEqual((estado, datos["estado"]), (200, "guardado"))
+
+    # ---- Borrar un agente ----
+
+    def borrar_agente(self, identificador=None):
+        return self.pedir("POST", "/api/agente", {"proyecto": "Demo", "accion": "borrar", "id": identificador or self.CORTO})
+
+    def test_borrar_un_agente_quita_su_sesion_su_conversacion_y_su_borrador_y_deja_lo_conservado(self):
+        self.acabado(*self.PRUEBAS, self.FIN, afirmaciones=self.DICE)
+        self.pedir("GET", "/api/agentes?nombre=Demo")
+        self.conservar()
+        self.maquina.responder(["claude", "rm"], servicios.Resultado(0, f"removed {self.CORTO}\n", ""))
+        afirmaciones = Path(self.apunte()["afirmaciones"])
+        self.assertTrue(afirmaciones.is_file())
+        estado, datos = self.borrar_agente()
+        self.assertEqual(estado, 200)
+        self.assertEqual([paso["orden"] for paso in self.maquina.lanzadas(["claude", "rm"])], [["claude", "rm", self.CORTO]])
+        self.assertFalse(self.transcripcion.exists())
+        self.assertFalse(afirmaciones.exists())
+        self.assertFalse(self.borrador().exists())
+        nombre = Path(self.apunte()["informe"]).name
+        self.assertEqual(self.en_la_boveda(), [nombre, nombre.removesuffix(".md") + ".registro.md"])
+        self.assertIn("agentes", datos)
+
+    def test_un_agente_que_termino_pero_sigue_vivo_se_para_antes_de_borrarlo(self):
+        self.acabado(*self.PRUEBAS, self.FIN)
+        self.hay(self.sesion(sessionId=OTRO_ID, state="done"))  # con su `pid`: terminó y sigue esperando
+        self.maquina.responder(["claude", "rm"], servicios.Resultado(0, "", ""))
+        self.assertEqual(self.borrar_agente()[0], 200)
+        ordenes = [paso["orden"][:2] for paso in self.maquina.ordenes if paso["orden"][:2] in (["claude", "stop"], ["claude", "rm"])]
+        self.assertEqual(ordenes, [["claude", "stop"], ["claude", "rm"]])
+
+    def test_no_se_borra_un_agente_que_trabaja(self):
+        self.acabado(*self.PRUEBAS, estado="working")
+        estado, datos = self.borrar_agente()
+        self.assertEqual(estado, 409)
+        self.assertIn("trabajando", datos["error"])
+        self.assertEqual(self.maquina.lanzadas(["claude", "rm"]), [])
+        self.assertTrue(self.transcripcion.is_file())
+
+    def test_si_claude_rm_no_lo_borra_su_conversacion_y_su_borrador_se_quedan(self):
+        self.acabado(*self.PRUEBAS, self.FIN)
+        self.pedir("GET", "/api/agentes?nombre=Demo")
+        self.maquina.responder(["claude", "rm"], servicios.Resultado(1, "", "No background session with that id\n"))
+        estado, datos = self.borrar_agente()
+        self.assertEqual(estado, 409)
+        self.assertIn("No background session", datos["error"])
+        self.assertTrue(self.transcripcion.is_file())
+        self.assertTrue(self.borrador().is_file())
+
+    def test_no_se_borra_una_sesion_en_segundo_plano_que_no_es_del_proyecto(self):
+        self.assertEqual(self.borrar_agente("b67bcced")[0], 404)
+        self.assertEqual(self.maquina.lanzadas(["claude", "rm"]), [])
 
     def test_una_sesion_que_no_lanzo_el_gestor_no_tiene_informe(self):
         self.hay(self.sesion(name="Errores backend"))

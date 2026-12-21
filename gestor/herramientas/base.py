@@ -20,6 +20,9 @@ llama a lo que está aquí, y `Capacidades` dice qué de todo esto ofrece de ver
     sesiones_de_agentes(proyecto, conf)   las de sus agentes autónomos, solo para el libro de coste (no se
                                           listan); si no la tiene, no se anotan
     cuota(conf, ahora)                    `gestor.cuota.Cuota`; solo si `cuota`
+    borrar_sesion(proyecto, conf, sesion) borra una conversación del proyecto o de sus agentes; devuelve si
+                                          estaba; solo si `borrar`
+    borrar_agente(proyecto, id, rama)     quita la sesión en segundo plano y su worktree; solo si `agente` y `borrar`
     orden_de_precalentar()                si la tiene y `en_vivo`: orden que el gestor corre al arrancar para que
                                           la primera sesión no espere a instalar lo de sus plugins
 
@@ -46,3 +49,4 @@ class Capacidades:
     agente: bool
     continuar_ultima: bool = False  # retomar la última sesión de la carpeta, sin elegirla de una lista
     cuota: bool = False  # sabe decir lo que queda de la ventana de 5 horas y la semanal: `cuota(conf, ahora)`
+    borrar: bool = False  # borra sus conversaciones: `borrar_sesion(proyecto, conf, sesion)`

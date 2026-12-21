@@ -355,6 +355,14 @@ class ConOpenCode(ConServidor):
         self.assertEqual((datos["sesiones"][0]["contexto"], datos["sesiones"][0]["coste"]), (8298, 0.42))
         self.assertEqual(datos["aviso_sesiones"], [])
 
+    def test_las_de_opencode_no_se_borran_desde_el_panel(self):
+        # Sin OpenCode en el equipo no se ha podido ver qué deja de cada una: solo se borran las de Claude Code.
+        _, datos = self.pedir("GET", "/api/proyecto?nombre=Demo")
+        self.assertEqual([(s["id"], s["borrable"]) for s in datos["sesiones"]], [(SES, False), (ID, True)])
+        estado, datos = self.pedir("POST", "/api/borrar", {"proyecto": "Demo", "sesion": SES})
+        self.assertEqual((estado, datos["error"]), (409, "Las conversaciones de esa herramienta no se borran desde el panel."))
+        self.assertEqual([s["id"] for s in self.pedir("GET", "/api/proyecto?nombre=Demo")[1]["sesiones"]], [SES, ID])
+
     def test_la_lista_de_proyectos_cuenta_las_dos(self):
         _, datos = self.pedir("GET", "/api/proyectos")
         demo = next(p for p in datos["proyectos"] if p["nombre"] == "Demo")

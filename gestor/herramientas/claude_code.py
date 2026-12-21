@@ -5,6 +5,7 @@ Es el código que ya había (`lanzador`, `sesiones`, `vivo`, `agentes`) detrás 
 """
 
 import json
+from pathlib import Path
 
 from gestor import agentes, lanzador, sesiones, vivo
 from gestor.cuota import Cuota, Ventana
@@ -14,7 +15,7 @@ from gestor.herramientas.base import Capacidades
 class ClaudeCode:
     nombre = "claude-code"
     capacidades = Capacidades(
-        reanudar=True, nombrar=True, listar_sesiones=True, uso=True, en_vivo=True, agente=True, cuota=True
+        reanudar=True, nombrar=True, listar_sesiones=True, uso=True, en_vivo=True, agente=True, cuota=True, borrar=True
     )
     modelos = tuple(agentes.MODELOS)
 
@@ -64,6 +65,21 @@ class ClaudeCode:
 
     def transcripcion_de_agente(self, configuracion, sesion):
         return self.encargado.transcripcion(configuracion, sesion)
+
+    def borrar_sesion(self, proyecto, configuracion, sesion):
+        """La conversación, en la carpeta del proyecto o en la de un worktree de sus agentes; la carpeta
+        del worktree, si se queda vacía, también se va."""
+        principal = self.carpeta_de_sesiones(proyecto, configuracion)
+        raiz = Path(configuracion.sesiones).parent
+        for carpeta in (principal, *sesiones.carpetas_de_worktrees(proyecto.ruta, configuracion.sesiones)):
+            if sesiones.borrar(carpeta, sesion, raiz):
+                if carpeta != principal and not any(carpeta.iterdir()):
+                    carpeta.rmdir()
+                return True
+        return False
+
+    def borrar_agente(self, proyecto, identificador, rama):
+        return self.encargado.borrar(proyecto, identificador, rama)
 
     def orden_de_adjuntar(self, identificador):
         return agentes.orden_de_adjuntar(identificador, claude=self.claude)
