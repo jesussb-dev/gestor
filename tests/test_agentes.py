@@ -146,13 +146,12 @@ class Modelos(Base):
     def test_se_elige_entre_los_cuatro_modelos_que_claude_conoce_por_su_nombre_corto(self):
         self.assertEqual(list(agentes.MODELOS), ["fable", "opus", "sonnet", "haiku"])
 
-    def test_sin_modelo_en_la_configuracion_la_primera_opcion_es_el_de_siempre(self):
-        primera, *resto = self.opciones()
-        self.assertEqual((primera["id"], primera["nombre"], primera["defecto"]), (None, "El de siempre", True))
-        self.assertEqual([opcion["id"] for opcion in resto], ["fable", "opus", "sonnet", "haiku"])
-        self.assertEqual([opcion["nombre"] for opcion in resto], ["Fable", "Opus", "Sonnet", "Haiku"])
-        self.assertFalse(any(opcion["defecto"] for opcion in resto))
-        self.assertTrue(all(opcion["nota"] for opcion in [primera, *resto]))
+    def test_sin_modelo_en_la_configuracion_hay_que_elegir_uno_por_su_nombre(self):
+        opciones = self.opciones()
+        self.assertEqual([opcion["id"] for opcion in opciones], ["fable", "opus", "sonnet", "haiku"])
+        self.assertEqual([opcion["nombre"] for opcion in opciones], ["Fable", "Opus", "Sonnet", "Haiku"])
+        self.assertFalse(any(opcion["defecto"] for opcion in opciones))
+        self.assertTrue(all(opcion["nota"] for opcion in opciones))
 
     def test_el_modelo_de_la_configuracion_sale_marcado(self):
         self.configuracion.modelo_agente = "sonnet"

@@ -266,11 +266,12 @@ No se modifica nada dentro del repo del proyecto.
     ejecutando; `claude attach <id>` la abre, y si estaba parada la despierta. `claude logs`
     devuelve la pantalla con sus códigos de terminal, así que no sirve de registro.
   - *Configuración.* Dos claves nuevas en `~/.config/gestor/config.json`: `tope_agente`
-    (minutos; 30 si no se dice) y `modelo_agente` (por ejemplo `"sonnet"`; sin ella, el modelo
-    de siempre de Claude Code). `modelo_agente` es solo el que sale marcado al lanzar.
+    (minutos; 30 si no se dice) y `modelo_agente` (por ejemplo `"sonnet"`; sin ella, no
+    sale ninguno marcado). `modelo_agente` es solo el que sale marcado al lanzar.
   - *Modelo.* Al lanzar se elige entre «Fable», «Opus», «Sonnet» y «Haiku», que son los
     nombres cortos de `claude --model` (cada uno abre el último de su familia: hoy Fable 5.2,
-    Opus 5.5, Sonnet 5.5 y Haiku 5.5), más «El de siempre» si no hay `modelo_agente`. La lista
+    Opus 5.5, Sonnet 5.5 y Haiku 5.5). Sin `modelo_agente` no sale ninguno marcado y hay que elegir
+    (hasta el 2026-12-22 había «El de siempre», que no decía qué modelo era). La lista
     es cerrada y vive en `gestor/agentes.py` (`MODELOS`): del navegador llega solo una de esas
     claves, y cualquier otra cosa da 400. Hace falta porque `claude` no rechaza un modelo que
     no conoce: arranca igual y falla después.

@@ -147,16 +147,14 @@ def instrucciones(proyecto, configuracion, tarea, rutas=None):
 
 
 def opciones_de_modelo(configuracion):
-    """Lo que el panel ofrece al lanzar; `id` None es «no decirle modelo a claude» o el de la configuración."""
+    """Lo que el panel ofrece al lanzar; `id` None es el de la configuración. Sin uno en la
+    configuración no sale ninguno marcado: se elige por su nombre, no «el que use Claude Code»."""
     fijado = configuracion.modelo_agente
     opciones = [
         {"id": clave, "nombre": nombre, "nota": nota, "defecto": clave == fijado}
         for clave, (nombre, nota) in MODELOS.items()
     ]
-    if fijado is None:
-        nota = "El modelo que usa Claude Code cuando no se le dice otro"
-        opciones.insert(0, {"id": None, "nombre": "El de siempre", "nota": nota, "defecto": True})
-    elif fijado not in MODELOS:
+    if fijado is not None and fijado not in MODELOS:
         nota = "El que fija «modelo_agente» en la configuración"
         opciones.insert(0, {"id": None, "nombre": fijado, "nota": nota, "defecto": True})
     return opciones

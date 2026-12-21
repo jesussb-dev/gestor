@@ -31,7 +31,7 @@ class Configuracion:
     # Qué se puede arrancar en cada proyecto: nombre → lista de `servicios.Servicio`.
     servicios: dict = field(default_factory=dict)
     tope_agente: int = 30  # minutos que puede trabajar un agente autónomo antes de que se le pare
-    modelo_agente: str | None = None  # modelo de los agentes; None es el de siempre de Claude Code
+    modelo_agente: str | None = None  # el que sale marcado al lanzar un agente; None: ninguno
     # Otras herramientas además de Claude Code, que siempre está. Se detectan solas al arrancar
     # (`gestor/herramientas/detectar.py`); aquí solo se fija su modelo o su ejecutable:
     # nombre → {"modelo": …, "ejecutable": …}.

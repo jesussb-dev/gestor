@@ -1188,15 +1188,17 @@ function botonDeAgente(tarea) {
     modelo.nombre, modelo.defecto && modelos.length > 1 && h('span', { clase: 'text-[0.68rem] text-tinta-3' }, 'por defecto')));
     const varias = new Set(modelos.map((modelo) => modelo.herramienta || 'claude-code')).size > 1;
     const pregunta = varias ? '¿Con qué herramienta y modelo?' : '¿Con qué modelo?';
+    const cancelar = h('button', {
+      clase: 'px-1 text-xs text-tinta-3 underline decoration-niebla/40 underline-offset-4 hover:text-oro disabled:opacity-50',
+      type: 'button', on: { click: () => reposo(true) },
+    }, 'Cancelar');
     caja.replaceChildren(
       h('p', { clase: 'w-full text-xs text-tinta-2' },
         estado.tope ? `Trabajará solo hasta ${estado.tope} min. ${pregunta}` : `Trabajará solo. ${pregunta}`),
       h('div', { clase: 'flex flex-wrap items-center gap-1.5', role: 'group', 'aria-label': 'Modelo del agente' }, opciones),
-      h('button', {
-        clase: 'px-1 text-xs text-tinta-3 underline decoration-niebla/40 underline-offset-4 hover:text-oro disabled:opacity-50',
-        type: 'button', on: { click: () => reposo(true) },
-      }, 'Cancelar'));
-    (opciones.find((opcion) => opcion.dataset.defecto === 'true') || opciones[0]).focus();
+      cancelar);
+    // Sin ninguno por defecto, el foco no va a un modelo: un Intro de más lo lanzaría.
+    (opciones.find((opcion) => opcion.dataset.defecto === 'true') || cancelar).focus();
     // Si se deja abierto, se cierra solo: que no quede armado para un clic despistado.
     reloj = setTimeout(() => reposo(caja.contains(document.activeElement)), 30000);
   }

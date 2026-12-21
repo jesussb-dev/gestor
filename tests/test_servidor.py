@@ -1238,8 +1238,8 @@ class Agentes(ConServidor):
 
     def test_la_lista_trae_los_modelos_entre_los_que_elegir(self):
         _, datos = self.pedir("GET", "/api/agentes?nombre=Demo")
-        self.assertEqual([modelo["id"] for modelo in datos["modelos"]], [None, "fable", "opus", "sonnet", "haiku"])
-        self.assertEqual([modelo["defecto"] for modelo in datos["modelos"]], [True, False, False, False, False])
+        self.assertEqual([modelo["id"] for modelo in datos["modelos"]], ["fable", "opus", "sonnet", "haiku"])
+        self.assertEqual([modelo["defecto"] for modelo in datos["modelos"]], [False] * 4)  # sin `modelo_agente`
 
     def test_lanzar_con_un_modelo_de_la_lista_se_lo_pasa_a_claude(self):
         estado, datos = self.lanzar(modelo="haiku")

@@ -597,11 +597,12 @@ class ElPanel(ConServidor):
         )
 
     def test_se_elige_la_herramienta_con_el_modelo_y_por_defecto_la_de_siempre(self):
+        self.configuracion.modelo_agente = "sonnet"
         _, datos = self.pedir("GET", "/api/agentes?nombre=Demo")
         self.assertEqual(
             [(m["id"], m["herramienta"], m["defecto"]) for m in datos["modelos"]],
-            [(None, "claude-code", True), ("fable", "claude-code", False), ("opus", "claude-code", False),
-             ("sonnet", "claude-code", False), ("haiku", "claude-code", False), (None, "opencode", False)],
+            [("fable", "claude-code", False), ("opus", "claude-code", False), ("sonnet", "claude-code", True),
+             ("haiku", "claude-code", False), (None, "opencode", False)],
         )
         self.assertEqual(datos["modelos"][-1]["nombre"], MODELO)
 
