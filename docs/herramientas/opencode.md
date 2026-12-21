@@ -357,8 +357,9 @@ gratuito `opencode/big-pickle`. Solo se le enviaron los encargos de prueba («cr
     y dejó `git log --oneline --merges`. Con solo `git push*`, `git -C . push` **se coló**.
   - `"external_directory": {"*": "deny", "<carpeta>/*": "allow"}` dejó escribir y editar en `<carpeta>` y negó
     escribir en otra y `cat <otra>/b.txt`; pero **`echo c > <otra>/c.txt` se coló**: no mira las
-    redirecciones. Las reglas son una primera barrera; el informe sigue buscando las órdenes prohibidas
-    por su texto (`informe.prohibidas`).
+    redirecciones (desde el 2026-12-22 lo para la unidad; ver «Solo escribe en lo suyo», abajo). Las reglas
+    son una primera barrera; el informe sigue buscando las órdenes prohibidas por su texto
+    (`informe.prohibidas`).
 - **Skills:** con `"skills": ["<carpeta>"]` en la configuración, el modelo cargó la de esa carpeta con su
   herramienta `skill` (`input.name`). La regla 4 («carga la skill … con la herramienta Skill») vale tal cual.
 - **Borrar:** `opencode session delete <id>` la quitó de la base, con sus partes, desde cualquier carpeta
@@ -374,4 +375,15 @@ gratuito `opencode/big-pickle`. Solo se le enviaron los encargos de prueba («cr
   repetido y el borrado sirven igual.
 - Estado: unidad activa → trabajando; `success` → terminado; lo demás (tope, parada, fallo) → parado. No
   hay «esperando»: con `--auto` nadie pregunta.
-- Puede escribir fuera de su worktree solo en la bóveda, en la carpeta de sus afirmaciones y en `/tmp`.
+- **Solo escribe en lo suyo (2026-12-22):** la unidad lleva `ProtectSystem=strict`, `ProtectHome=read-only` y
+  `ReadWritePaths=` (`rutas_escribibles`): su worktree, el `.git` del repo (sin él no hay commits), la bóveda, la
+  carpeta de sus afirmaciones, la suya, `/tmp`, los datos y el estado de OpenCode, y las cachés (`~/.cache`,
+  `~/.npm` y Maven). Lo demás falla con «Sistema de ficheros de sólo lectura», sea una redirección, `python3` o
+  un guion; también el resto del repo y la configuración de OpenCode.
+  - **Comprobado con systemd 262:** `ProtectSystem=strict` sin `ProtectHome` deja `/home` escribible. Como systemd
+    puede saltarse el aislamiento sin avisar, `ExecStartPre` mira que la carpeta personal no se pueda escribir; si
+    se puede, la unidad no arranca y el panel lo dice.
+  - **Comprobado con el 1.19.6 real** (`opencode/big-pickle`): el agente al que se le pidió `echo x > <fuera>`
+    recibió ese error y no se creó nada; él y otro hicieron su commit, su bitácora, su tarea y sus afirmaciones.
+  - **Lo que no para:** es una barrera contra descuidos. Una orden que pida el trabajo a otro proceso (`docker`,
+    `systemd-run --user`) sale de ella, y el `.git` del repo entero se puede escribir.

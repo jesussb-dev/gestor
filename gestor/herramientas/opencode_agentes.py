@@ -14,6 +14,7 @@ igual.
 
 import json
 import os
+import pwd
 import re
 import secrets
 import shutil
@@ -38,6 +39,9 @@ ENTORNO = ("HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CA
 # líneas compuestas (`cd . && git push`) las mira orden a orden. El informe las sigue buscando por su
 # texto (`informe.prohibidas`): estas reglas no ven todo.
 NEGADAS = ("git push*", "git * push*", "git merge*", "git * merge*", "gh pr *")
+# Cachés de herramientas de desarrollo, dentro de HOME: sin ellas un agente no podría instalar
+# dependencias ni pasar las pruebas de un proyecto con npm o Maven.
+CACHES = (".npm", ".m2/repository", ".m2/wrapper")
 _CLAVES_DE_RESUMEN = ("command", "filePath", "name", "pattern", "url", "description", "prompt")
 
 
@@ -57,7 +61,7 @@ def _exigir_id(identificador):
 def configuracion_del_agente(instrucciones, boveda, afirmaciones):
     """Lo que la sesión del agente lleva en `OPENCODE_CONFIG_CONTENT`: sus instrucciones, las skills de la
     bóveda y los permisos. Fuera de su worktree solo escribe en la bóveda (bitácora y tareas), en la
-    carpeta de sus afirmaciones y en /tmp."""
+    carpeta de sus afirmaciones y en /tmp. Lo que estos permisos no ven lo para la unidad (`rutas_escribibles`)."""
     return {
         "instructions": [str(instrucciones)],
         "skills": [str(Path(boveda) / "Agente" / "Skills")],
@@ -73,12 +77,42 @@ def configuracion_del_agente(instrucciones, boveda, afirmaciones):
     }
 
 
-def orden_de_lanzamiento(identificador, carpeta, worktree, opencode, modelo, nombre, encargo, minutos, conf, entorno):
+def lista_de_rutas(rutas):
+    """Rutas para una propiedad de systemd que admite varias, cada una entre comillas."""
+    return " ".join('"' + str(ruta).replace("\\", "\\\\").replace('"', '\\"') + '"' for ruta in rutas)
+
+
+def rutas_escribibles(worktree, git_comun, boveda, afirmaciones, carpeta, datos, entorno):
+    """Lo único del disco en lo que escribe el agente. `git_comun` es donde el repo guarda los commits de
+    todos sus worktrees. El `-` de delante es de systemd: si esa ruta no existe, no pasa nada."""
+    casa = Path(entorno.get("HOME") or _casa())
+    de_opencode = [
+        *([Path(datos)] if datos is not None else []),
+        Path(entorno.get("XDG_DATA_HOME") or casa / ".local" / "share") / "opencode",
+        Path(entorno.get("XDG_STATE_HOME") or casa / ".local" / "state") / "opencode",
+        Path(entorno.get("XDG_CACHE_HOME") or casa / ".cache"),
+    ]
+    quizas = dict.fromkeys([*de_opencode, *(casa / cache for cache in CACHES)])
+    return [worktree, git_comun, boveda, Path(afirmaciones).parent, carpeta, "/tmp", *(f"-{ruta}" for ruta in quizas)]
+
+
+def _casa():
+    """La carpeta personal de verdad, diga lo que diga HOME."""
+    return pwd.getpwuid(os.getuid()).pw_dir
+
+
+def orden_de_lanzamiento(
+    identificador, carpeta, worktree, opencode, modelo, nombre, encargo, minutos, conf, entorno, escribibles
+):
     """La unidad de systemd que ejecuta al agente. `carpeta` es la suya en los datos del gestor: ahí
-    escribe systemd lo que sale (sus sucesos y sus errores) y cómo acabó (`fin`)."""
+    escribe systemd lo que sale (sus sucesos y sus errores) y cómo acabó (`fin`). Todo el disco es de solo
+    lectura menos `escribibles`: los permisos de OpenCode no ven las redirecciones ni lo que hace un guion."""
     variables = [f"--setenv={clave}={entorno[clave]}" for clave in ("PATH", *ENTORNO) if entorno.get(clave)]
     # `$$` es un `$` para el shell: así la ruta del fichero viaja en una variable, sin comillas que escapar.
     al_parar = "/bin/sh -c 'echo \"$$SERVICE_RESULT $$EXIT_CODE $$EXIT_STATUS\" > \"$$GESTOR_FIN\"'"
+    # systemd se salta el aislamiento sin avisar si no puede ponerlo: si la carpeta personal sigue siendo
+    # escribible, la unidad no arranca.
+    antes = "/bin/sh -c '! test -w \"$$GESTOR_CASA\"'"
     return [
         "systemd-run",
         "--user",
@@ -96,8 +130,17 @@ def orden_de_lanzamiento(identificador, carpeta, worktree, opencode, modelo, nom
         "-p",
         f"StandardError=file:{Path(carpeta) / 'errores.txt'}",
         "-p",
+        "ProtectSystem=strict",
+        "-p",
+        "ProtectHome=read-only",  # `strict` no toca /home
+        "-p",
+        f"ReadWritePaths={lista_de_rutas(escribibles)}",
+        "-p",
+        f"ExecStartPre={antes}",
+        "-p",
         f"ExecStopPost={al_parar}",
         f"--setenv=GESTOR_FIN={Path(carpeta) / 'fin'}",
+        f"--setenv=GESTOR_CASA={_casa()}",
         *variables,
         f"--setenv=OPENCODE_CONFIG_CONTENT={json.dumps(conf, ensure_ascii=False)}",
         "--",
@@ -257,6 +300,9 @@ class AgentesDeOpenCode:
         base = self._git("rev-parse", "HEAD", donde=proyecto.ruta)
         if base.codigo != 0:
             raise Fallo(f"No se pudo saber de qué commit sale su worktree: {servicios.motivo(base)}")
+        comun = self._git("rev-parse", "--path-format=absolute", "--git-common-dir", donde=proyecto.ruta)
+        if comun.codigo != 0 or not comun.salida.strip():
+            raise Fallo(f"No se pudo saber dónde guarda git sus commits: {servicios.motivo(comun)}")
         original = self._git("symbolic-ref", "--short", "-q", "HEAD", donde=proyecto.ruta)
         creado = self._git("worktree", "add", "-b", rama, str(worktree), "HEAD", donde=proyecto.ruta, espera=ESPERA_DE_LANZAMIENTO)
         if creado.codigo != 0:
@@ -288,6 +334,9 @@ class AgentesDeOpenCode:
         orden = orden_de_lanzamiento(
             identificador, suya, worktree, self.opencode, modelo, apunte["nombre"], agentes.encargo(proyecto, tarea),
             configuracion.tope_agente, conf, self.entorno,
+            rutas_escribibles(
+                worktree, comun.salida.strip(), configuracion.boveda, afirmaciones, suya, self.datos, self.entorno
+            ),
         )
         resultado = self._correr(orden, directorio=str(worktree), espera=ESPERA_DE_LANZAMIENTO)
         if resultado.codigo != 0:

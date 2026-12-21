@@ -48,7 +48,8 @@ irían al modelo); `$T/repo` es un repo git de juguete con su commit; las tres t
 en el texto), una que el tope corta («tres veces»: tres `sleep 100`) y una que se para a mano («dos veces»).
 Para no mandar tus skills, pon en `$T/datos-falso/Boveda/Agente/Skills/escribir-y-verificar-codigo/SKILL.md` una de
 prueba. El gestor de prueba sigue en marcha al acabar: `kill` a su pid; las unidades `gestor-opencode-*` acaban
-solas (o `systemctl --user kill --signal=KILL 'gestor-opencode-*'`).
+solas (o `systemctl --user kill --signal=KILL 'gestor-opencode-*'`). Para ver que un agente no escribe fuera de
+lo suyo, `$T` no puede estar en `/tmp`, que sí es escribible.
 
 Para `informe-agente.mjs`: `$T/repo` es un repo git de juguete (con su commit) y las tareas `#auto` se
 escriben en `$T/datos/Boveda/Proyectos/Gestor/Tareas.md` después de arrancar el gestor (lo crea él).

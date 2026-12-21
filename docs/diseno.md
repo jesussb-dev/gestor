@@ -535,5 +535,6 @@ Fase 4 del plan de varias herramientas. Lo comprobado con el `opencode` 1.19.6 d
   escribió su bitácora y acabó solo; el tope de 3 min cortó a otro y «Parar» al tercero, y cada informe lo dice
   así; «Conservar», «Registro» y «Adjuntar» (la orden con `-s`); «Borrar» quitó el parado sin commits y se negó con
   el que tenía commits solo en su rama. **Sin ver:** un modelo de pago (el coste da 0 $), la sesión adjuntada en
-  una terminal de verdad (el guion mira la orden) y un agente que escriba fuera con una redirección, que las
-  reglas de OpenCode no paran (`docs/herramientas/opencode.md` · «Fase 4»).
+  una terminal de verdad (el guion mira la orden).
+- **Escribir fuera con una redirección** (2026-12-22): las reglas de OpenCode no lo paran; lo para la unidad de
+  systemd, con todo el disco de solo lectura menos lo suyo (`docs/herramientas/opencode.md` · «Fase 4»).

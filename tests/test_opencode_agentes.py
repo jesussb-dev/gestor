@@ -6,6 +6,8 @@ SQLite de verdad, con las tablas de la 1.19.6."""
 import contextlib
 import json
 import os
+import pwd
+import shlex
 import sqlite3
 import tempfile
 import unittest
@@ -77,6 +79,11 @@ class Base(unittest.TestCase):
         self.maquina = Maquina()
         self.maquina.responder(["git", "-C", str(self.repo), "rev-parse", "HEAD"], servicios.Resultado(0, BASE + "\n", ""))
         self.maquina.responder(["git", "-C", str(self.repo), "symbolic-ref"], servicios.Resultado(0, "main\n", ""))
+        self.git_comun = self.repo / ".git"
+        self.maquina.responder(
+            ["git", "-C", str(self.repo), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            servicios.Resultado(0, f"{self.git_comun}\n", ""),
+        )
         self.esperas = []
         self.ids = ["0a1b2c3d"]
         self.agentes = oa.AgentesDeOpenCode(
@@ -148,7 +155,7 @@ class Lanzar(Base):
         self.lanzar()
         (orden,) = self.lanzadas("systemd-run")
         variables = [o.split("=", 2)[1] for o in orden if o.startswith("--setenv=")]
-        self.assertEqual(variables, ["GESTOR_FIN", "PATH", "HOME", "XDG_DATA_HOME", "OPENCODE_CONFIG_CONTENT"])
+        self.assertEqual(variables, ["GESTOR_FIN", "GESTOR_CASA", "PATH", "HOME", "XDG_DATA_HOME", "OPENCODE_CONFIG_CONTENT"])
         self.assertIn("--setenv=PATH=/usr/bin", orden)
         self.assertIn("--setenv=HOME=/home/x", orden)
 
@@ -170,6 +177,40 @@ class Lanzar(Base):
             conf["permission"]["external_directory"],
             {"*": "deny", f"{self.raiz / 'Boveda'}/*": "allow", f"{self.raiz / 'datos' / 'agentes'}/*": "allow", "/tmp/*": "allow"},
         )
+
+    def test_todo_el_disco_es_de_solo_lectura_menos_lo_suyo(self):
+        """Lo que las reglas de OpenCode no ven (`echo x > fuera`, un guion) lo para la unidad."""
+        self.lanzar()
+        (orden,) = self.lanzadas("systemd-run")
+        # Sin ProtectHome, `strict` deja /home escribible.
+        self.assertIn("ProtectSystem=strict", orden)
+        self.assertIn("ProtectHome=read-only", orden)
+        (escribibles,) = [o.split("=", 1)[1] for o in orden if o.startswith("ReadWritePaths=")]
+        self.assertEqual(
+            shlex.split(escribibles),
+            [str(self.worktree), str(self.git_comun), str(self.raiz / "Boveda"), str(self.raiz / "datos" / "agentes"),
+             str(self.carpeta / "0a1b2c3d"), "/tmp", f"-{self.datos_opencode}", "-/home/x/.local/share/opencode",
+             "-/home/x/.local/state/opencode", "-/home/x/.cache", "-/home/x/.npm", "-/home/x/.m2/repository", "-/home/x/.m2/wrapper"],
+        )
+        self.assertNotIn(str(self.repo), shlex.split(escribibles))
+
+    def test_si_el_disco_no_queda_de_solo_lectura_no_arranca(self):
+        """systemd se salta el aislamiento sin avisar cuando no puede ponerlo: se mira antes de empezar."""
+        self.lanzar()
+        (orden,) = self.lanzadas("systemd-run")
+        self.assertIn("ExecStartPre=/bin/sh -c '! test -w \"$$GESTOR_CASA\"'", orden)
+        self.assertIn(f"--setenv=GESTOR_CASA={pwd.getpwuid(os.getuid()).pw_dir}", orden)
+
+    def test_una_ruta_con_espacios_y_comillas_es_una_sola(self):
+        self.assertEqual(oa.lista_de_rutas(["/a b/c", '-/d"e\\f']), '"/a b/c" "-/d\\"e\\\\f"')
+
+    def test_si_no_se_sabe_donde_guarda_git_sus_commits_no_se_crea_nada(self):
+        self.maquina.responder(
+            ["git", "-C", str(self.repo), "rev-parse", "--path-format=absolute"], servicios.Resultado(128, "", "fatal: no es un repo")
+        )
+        with self.assertRaisesRegex(FalloDeHerramienta, "dónde guarda git sus commits: fatal: no es un repo"):
+            self.lanzar()
+        self.assertEqual(self.lanzadas("git", "-C", str(self.repo), "worktree"), [])
 
     def test_apunta_lo_que_sabe_de_el_y_devuelve_lo_que_necesita_el_panel(self):
         lanzado = self.lanzar()
@@ -516,6 +557,9 @@ class ElPanel(ConServidor):
         }
         self.maquina.responder(["claude", "agents"], servicios.Resultado(0, json.dumps([de_claude]), ""))
         self.maquina.responder(["claude", "--bg"], servicios.Resultado(0, f"backgrounded · {self.CORTO} · auto · Demo · x\n", ""))
+        self.maquina.responder(
+            ["git", "-C", str(self.repo), "rev-parse", "--path-format=absolute"], servicios.Resultado(0, f"{self.repo}/.git\n", "")
+        )
         self.worktree = self.repo / ".claude" / "worktrees" / self.WORKTREE
         self.datos_opencode = self.configuracion.datos.parent / "opencode"
         crear_base(self.datos_opencode, [{"id": SES, "directory": str(self.worktree), "cost": 0.3}], esquema=ESQUEMA_1_19_6 + PARTES)
