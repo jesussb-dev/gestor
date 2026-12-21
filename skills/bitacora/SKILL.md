@@ -22,6 +22,7 @@ arranque futuro.
    ## AAAA-MM-DD · <título corto de la sesión>
 
    - Hecho: <qué quedó terminado>
+   - Comprobado: <qué se verificó y con qué orden, o «sin comprobar»>
    - Pendiente: <qué falta, si falta algo>
    - Seguir por: <fichero, orden o decisión concreta por la que empezar>
    - Rama y commit: <rama> · <hash corto, o «sin confirmar»>
@@ -52,7 +53,7 @@ arranque futuro.
    git -C ~/Boveda add -A && git -C ~/Boveda commit -q -m "Bitácora · <Nombre> · AAAA-MM-DD"
    ```
 
-8. **Responde** con lo que has escrito, en 3–5 líneas.
+8. **Responde** con un resumen breve de lo que has escrito y dónde.
 
 ## Reglas
 
