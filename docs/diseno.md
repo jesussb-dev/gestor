@@ -485,8 +485,19 @@ Pedido por el usuario antes de la Fase 4 de OpenCode. Plan:
   sigue vivo, se para antes. `claude rm`; si pide descartar, solo se descarta si la rama está entera en otra
   (`git for-each-ref --contains`) y el worktree no tiene cambios sin commit (lo ignorado por git se pierde).
   Después se borran su conversación (en la carpeta de su worktree, que se quita si queda vacía), su
-  borrador y sus afirmaciones; lo conservado y el apunte del lanzamiento se quedan. La papelera del agente
-  confirma en su tarjeta y avisa si su informe no está conservado.
+  borrador y sus afirmaciones; lo conservado y el apunte del lanzamiento se quedan. La papelera del agente,
+  en la esquina de su tarjeta, confirma en ella y avisa si su informe no está conservado; los demás botones
+  van de dos en dos y del mismo ancho, primero la sesión (Adjuntar, Registro, Parar) y después el informe.
+- **Cuando Claude Code no la quita sin su servicio de fondo** (2026-12-21). Una sesión del usuario en
+  otro proyecto (de 2.1.304, pasada a segundo plano desde una conversación interactiva, `blocked` y sin proceso
+  desde octubre) no se borraba: `claude rm` y `claude stop` contestaban «the background service may be
+  restarting» sin arrancar ese servicio, que solo arranca con `claude --bg` o `attach`. Con el servicio en
+  marcha, `claude stop` sí la paró. Ahora, ante esa respuesta, el gestor lo arranca como lo arranca
+  `claude --bg` (`claude daemon run --origin transient`, opción que no sale en `--help`, en la unidad
+  `gestor-servicio-de-claude` de `systemd-run` para que no dependa del gestor), espera hasta 10 s a que
+  `claude daemon status` diga `pid:`, la para y vuelve a quitarla (`Agentes._arrancar_servicio`). Visto
+  con los de verdad: arranca en 0,4 s y se va solo a los 50 s sin trabajo. No se reprodujo con una sesión
+  nueva: una `blocked` sin proceso, con el servicio muerto, se quitó sin él.
 - **Arreglado de paso.** Con tres agentes o menos, el bloque «Agentes» pintaba la palabra «false» debajo de
   la lista (`replaceChildren` no se salta un `false` como `h`). Un agente que acabó con el panel cerrado
   no daba «Ver el informe» en su tarea hasta recargar: su borrador se escribe en la primera consulta de

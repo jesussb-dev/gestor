@@ -31,6 +31,8 @@ class Maquina:
         self.ordenes.append({"orden": list(orden), "directorio": directorio, "soltar": soltar})
         for principio, respuesta in self.respuestas:
             if list(orden[: len(principio)]) == principio:
+                if isinstance(respuesta, list):  # una respuesta por vez; la última se repite
+                    respuesta = respuesta.pop(0) if len(respuesta) > 1 else respuesta[0]
                 if isinstance(respuesta, Exception):
                     raise respuesta
                 return respuesta

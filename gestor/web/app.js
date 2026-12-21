@@ -882,10 +882,49 @@ const TRABAJOS = {
 function filaDeAgente(agente) {
   const aspecto = TRABAJOS[agente.estado] || TRABAJOS.desconocido;
   const ocupado = estado.ocupados.has(`${estado.elegido}/agente/${agente.id}`);
+  // Todos los botones del mismo ancho, de dos en dos: primero la sesión (adjuntarla, su registro,
+  // pararla) y después su informe (abrirlo, conservarlo). La papelera va aparte, en la esquina.
+  const ANCHO = `${BOTON} justify-center`;
   const boton = (accion, trazos, texto) => h('button', {
-    clase: `${BOTON} disabled:cursor-wait disabled:opacity-50`, type: 'button', disabled: ocupado,
+    clase: `${ANCHO} disabled:cursor-wait disabled:opacity-50`, type: 'button', disabled: ocupado,
     'data-foco': `${accion}-${agente.id}`, on: { click: () => accionarAgente(agente, accion) },
   }, icono(trazos, 13), texto);
+  const acciones = [
+    boton('adjuntar', TERMINAL, 'Adjuntar'),
+    h('button', {
+      clase: ANCHO, type: 'button', 'data-foco': `registro-${agente.id}`,
+      on: {
+        click: () => abrirRegistro({
+          titulo: agente.tarea || 'Sesión en segundo plano',
+          pie: 'Lo que se le encargó, lo que ha ido diciendo y las herramientas que ha usado. Se actualiza solo.',
+          url: `/api/agente?nombre=${encodeURIComponent(estado.elegido)}&id=${agente.id}`,
+        }),
+      },
+    }, icono(DOCUMENTO, 13), 'Registro'),
+    agente.vivo && boton('parar', PARAR, 'Parar'),
+    agente.auto && h('button', {
+      clase: ANCHO, type: 'button', 'data-foco': `informe-${agente.id}`,
+      title: 'Lo que mide el gestor de su trabajo y lo que afirma el agente, con la marca de su prueba',
+      on: {
+        click: () => abrirInforme(agente.tarea || 'Sesión en segundo plano',
+          `/api/informe?nombre=${encodeURIComponent(estado.elegido)}&id=${agente.id}`),
+      },
+    }, icono(HECHO, 13), 'Informe'),
+    agente.auto && agente.estado !== 'trabajando' && (agente.conservado
+      // Mide lo mismo que un botón, para que la fila no baile al conservar.
+      ? h('span', {
+        clase: 'inline-flex items-center justify-center gap-1.5 rounded-lg border border-verde/30 bg-verde/10 px-3 py-1 text-sm font-semibold text-verde',
+        title: 'Su informe y su registro están en Informes/ del proyecto: se abren en «Informes guardados»',
+      }, icono(HECHO, 13), 'Conservado')
+      : h('button', {
+        clase: `${ANCHO} border-verde/50 disabled:cursor-wait disabled:opacity-50`, type: 'button', disabled: ocupado,
+        'data-foco': `conservar-${agente.id}`,
+        title: 'Lo das por bueno: su informe y su registro de ahora pasan a Informes/ del proyecto y ya no cambian',
+        on: { click: () => accionarAgente(agente, 'conservar') },
+      }, icono(HECHO, 13), 'Conservar')),
+  ].filter(Boolean);
+  // Si quedan impares, el último ocupa la fila entera.
+  if (acciones.length % 2) acciones.at(-1).classList.add('col-span-2');
   return h('li', { clase: TARJETA },
     h('div', { clase: 'flex items-start gap-2.5' },
       luz(aspecto),
@@ -899,45 +938,15 @@ function filaDeAgente(agente) {
           ? 'La paró el tope de tiempo o alguien a mano. Cómo acabó y lo que hizo están en su informe.'
           : 'La paró el tope de tiempo o alguien a mano. Lo que dejó dicho está en el registro.'),
         agente.rama && h('p', { clase: 'mt-1 flex items-start gap-1.5 text-xs text-tinta-3' },
-          icono(RAMA, 12, 'mt-0.5'), h('code', { clase: 'min-w-0 wrap-anywhere' }, agente.rama)))),
-    h('div', { clase: 'mt-3 flex flex-wrap items-center gap-2' },
-      agente.vivo && boton('parar', PARAR, 'Parar'),
-      boton('adjuntar', TERMINAL, 'Adjuntar'),
+          icono(RAMA, 12, 'mt-0.5'), h('code', { clase: 'min-w-0 wrap-anywhere' }, agente.rama))),
       agente.estado !== 'trabajando' && h('button', {
-        clase: `${BOTON_ICONO} hover:border-coral hover:text-coral disabled:cursor-wait disabled:opacity-50`, type: 'button', disabled: ocupado,
+        clase: '-mt-1 -mr-1 inline-flex flex-none items-center rounded-lg border border-transparent p-1.5 text-tinta-3 transition-colors hover:border-coral/60 hover:bg-coral/10 hover:text-coral focus-visible:border-coral/60 focus-visible:text-coral disabled:cursor-wait disabled:opacity-50',
+        type: 'button', disabled: ocupado,
         title: 'Borrar el agente: su sesión, su worktree y su conversación', 'aria-label': 'Borrar el agente',
         'data-foco': `pedir-borrar-${agente.id}`,
         on: { click: () => pedirBorrarAgente(agente) },
-      }, icono(PAPELERA, 13)),
-      agente.auto && h('button', {
-        clase: `${BOTON} ml-auto`, type: 'button', 'data-foco': `informe-${agente.id}`,
-        title: 'Lo que mide el gestor de su trabajo y lo que afirma el agente, con la marca de su prueba',
-        on: {
-          click: () => abrirInforme(agente.tarea || 'Sesión en segundo plano',
-            `/api/informe?nombre=${encodeURIComponent(estado.elegido)}&id=${agente.id}`),
-        },
-      }, icono(HECHO, 13), 'Informe'),
-      h('button', {
-        clase: `${BOTON} ${agente.auto ? '' : 'ml-auto'}`, type: 'button', 'data-foco': `registro-${agente.id}`,
-        on: {
-          click: () => abrirRegistro({
-            titulo: agente.tarea || 'Sesión en segundo plano',
-            pie: 'Lo que se le encargó, lo que ha ido diciendo y las herramientas que ha usado. Se actualiza solo.',
-            url: `/api/agente?nombre=${encodeURIComponent(estado.elegido)}&id=${agente.id}`,
-          }),
-        },
-      }, icono(DOCUMENTO, 13), 'Registro'),
-      agente.auto && agente.estado !== 'trabajando' && (agente.conservado
-        ? h('span', {
-          clase: 'inline-flex items-center gap-1 text-xs font-semibold text-verde',
-          title: 'Su informe y su registro están en Informes/ del proyecto: se abren en «Informes guardados»',
-        }, icono(HECHO, 13), 'Conservado')
-        : h('button', {
-          clase: `${BOTON} border-verde/50 disabled:cursor-wait disabled:opacity-50`, type: 'button', disabled: ocupado,
-          'data-foco': `conservar-${agente.id}`,
-          title: 'Lo das por bueno: su informe y su registro de ahora pasan a Informes/ del proyecto y ya no cambian',
-          on: { click: () => accionarAgente(agente, 'conservar') },
-        }, icono(HECHO, 13), 'Conservar'))),
+      }, icono(PAPELERA, 14))),
+    h('div', { clase: 'mt-3 grid grid-cols-2 gap-2' }, acciones),
     estado.borrandoAgente === agente.id && confirmarBorrado({
       clase: 'mt-3',
       foco: `borrar-${agente.id}`,

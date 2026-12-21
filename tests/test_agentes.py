@@ -54,9 +54,11 @@ class Base(unittest.TestCase):
         self.proyecto = config.Proyecto("Demo", self.repo, self.notas, {}, True)
         (self.tarea,) = boveda.leer_tareas(boveda.leer(self.notas / "Tareas.md"))
         self.maquina = Maquina()
+        self.esperas = []
         self.maquina.responder(["claude", "--bg"], servicios.Resultado(0, LANZADO, ""))
         self.agentes = agentes.Agentes(
-            ejecutar=self.maquina.ejecutar, claude="claude", camino="/usr/bin", ahora=lambda: datetime(2026, 12, 20, 9, 5)
+            ejecutar=self.maquina.ejecutar, claude="claude", camino="/usr/bin", ahora=lambda: datetime(2026, 12, 20, 9, 5),
+            dormir=self.esperas.append,
         )
         informes = self.notas / "Informes"
         # Las afirmaciones, fuera de la bóveda; el informe llegará a ella cuando se conserve.
@@ -273,11 +275,72 @@ class Borrar(Base):
         self.assertEqual(self.maquina.lanzadas(["git"]), [])
         self.assertEqual(len(self.maquina.lanzadas(["claude", "rm"])), 1)
 
+    # Lo que contesta `claude rm` (2.1.353) con su servicio de fondo parado, a una sesión que se pasó a
+    # segundo plano desde una conversación interactiva y se quedó esperando sin proceso (2026-12-21).
+    SIN_SERVICIO = f"couldn't remove {ID} — the background service may be restarting. Try again in a moment.\n"
+    PARADO = servicios.Resultado(1, "not running\n", "")
+    EN_MARCHA = servicios.Resultado(0, "pid:     19516\nversion: 2.1.353\n", "")
+
+    def claude_lanzadas(self):
+        return [paso["orden"] for paso in self.maquina.ordenes if paso["orden"][0] in ("claude", "systemd-run")]
+
+    def test_si_su_servicio_de_fondo_esta_parado_lo_arranca_la_para_y_la_quita(self):
+        self.maquina.responder(["claude", "rm"], [servicios.Resultado(1, "", self.SIN_SERVICIO), servicios.Resultado(0, f"removed {ID}\n", "")])
+        self.maquina.responder(["claude", "daemon", "status"], [self.PARADO, self.PARADO, self.EN_MARCHA])
+        self.agentes.borrar(self.proyecto, ID, self.RAMA)
+        ordenes = self.claude_lanzadas()
+        servicio = agentes.orden_del_servicio("claude", "/usr/bin")
+        self.assertEqual(ordenes, [
+            ["claude", "rm", ID], ["claude", "daemon", "status"], servicio,
+            ["claude", "daemon", "status"], ["claude", "daemon", "status"],
+            ["claude", "stop", ID], ["claude", "rm", ID],
+        ])
+        self.assertEqual(len(self.esperas), 2)
+
+    def test_si_su_servicio_de_fondo_no_arranca_lo_dice_y_no_la_toca(self):
+        self.maquina.responder(["claude", "rm"], servicios.Resultado(1, "", self.SIN_SERVICIO))
+        self.maquina.responder(["claude", "daemon", "status"], self.PARADO)
+        with self.assertRaises(agentes.Fallo) as fallo:
+            self.agentes.borrar(self.proyecto, ID, self.RAMA)
+        self.assertIn("su servicio de fondo no arrancó", str(fallo.exception))
+        self.assertEqual(len(self.maquina.lanzadas(["systemd-run"])), 1)
+        self.assertEqual(self.maquina.lanzadas(["claude", "stop"]), [])
+        self.assertEqual(len(self.maquina.lanzadas(["claude", "rm"])), 1)
+        self.assertLessEqual(sum(self.esperas), agentes.ESPERA_DEL_SERVICIO)
+
+    def test_si_su_servicio_ya_esta_en_marcha_no_lanza_otro(self):
+        self.maquina.responder(["claude", "rm"], [servicios.Resultado(1, "", self.SIN_SERVICIO), servicios.Resultado(0, f"removed {ID}\n", "")])
+        self.maquina.responder(["claude", "daemon", "status"], self.EN_MARCHA)
+        self.agentes.borrar(self.proyecto, ID, self.RAMA)
+        self.assertEqual(self.maquina.lanzadas(["systemd-run"]), [])
+        self.assertEqual(len(self.maquina.lanzadas(["claude", "rm"])), 2)
+
+    def test_si_no_se_puede_parar_tampoco_se_quita(self):
+        self.maquina.responder(["claude", "rm"], servicios.Resultado(1, "", self.SIN_SERVICIO))
+        self.maquina.responder(["claude", "daemon", "status"], self.EN_MARCHA)
+        self.maquina.responder(["claude", "stop"], servicios.Resultado(1, "", "No session matching it\n"))
+        with self.assertRaises(agentes.Fallo) as fallo:
+            self.agentes.borrar(self.proyecto, ID, self.RAMA)
+        self.assertIn("No session matching it", str(fallo.exception))
+        self.assertEqual(len(self.maquina.lanzadas(["claude", "rm"])), 1)
+
     def test_solo_borra_identificadores_de_sesion_en_segundo_plano(self):
         for malo in ("--all", "zzzz", "", None):
             with self.subTest(malo=malo), self.assertRaises(agentes.Fallo):
                 self.agentes.borrar(self.proyecto, malo, self.RAMA)
         self.assertEqual(self.maquina.lanzadas(["claude", "rm"]), [])
+
+
+class ServicioDeFondo(unittest.TestCase):
+    def test_se_arranca_como_lo_arranca_claude_y_en_su_propia_unidad(self):
+        orden = agentes.orden_del_servicio("/bin/claude", "/usr/bin")
+        corte = orden.index("--")
+        self.assertEqual(orden[:2], ["systemd-run", "--user"])
+        self.assertIn("--unit=gestor-servicio-de-claude", orden[:corte])
+        self.assertIn("--collect", orden[:corte])
+        self.assertIn("--setenv=PATH=/usr/bin", orden[:corte])
+        # Como `claude --bg`: se va solo cuando no le queda ninguna sesión ni cliente.
+        self.assertEqual(orden[corte + 1 :], ["/bin/claude", "daemon", "run", "--origin", "transient"])
 
 
 class IdLanzado(unittest.TestCase):

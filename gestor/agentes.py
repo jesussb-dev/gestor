@@ -10,6 +10,7 @@ en otra rama): revisar y mezclar la rama queda a mano.
 import json
 import os
 import re
+import time
 import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
@@ -239,6 +240,36 @@ def orden_de_tope(identificador, minutos, claude, camino):
     ]
 
 
+# Claude Code (2.1.353) no arranca su servicio de fondo para `stop` ni `rm`, y sin él no para ni quita
+# una sesión que se pasó a segundo plano desde una conversación interactiva y se quedó esperando sin
+# proceso (una de 2.1.304, el 2026-12-21): contesta esto. Con el servicio en marcha, `stop` sí la para.
+_SIN_SERVICIO = re.compile(r"background service may be restarting")
+UNIDAD_DEL_SERVICIO = "gestor-servicio-de-claude"
+ESPERA_DEL_SERVICIO = 10  # segundos que se le dan para arrancar
+_PAUSA_DEL_SERVICIO = 0.25
+
+
+def orden_del_servicio(claude, camino):
+    """El servicio de fondo de Claude Code, arrancado como lo arranca `claude --bg` (`--origin transient`:
+    se va solo cuando no le quedan sesiones ni clientes; visto a los 50 s), en su propia unidad de systemd
+    para que no dependa del gestor ni de quien lo reinicie."""
+    return [
+        "systemd-run",
+        "--user",
+        "--quiet",
+        "--collect",
+        f"--unit={UNIDAD_DEL_SERVICIO}",
+        "--description=Gestor · servicio de fondo de Claude Code",
+        *([f"--setenv=PATH={camino}"] if camino else []),
+        "--",
+        claude,
+        "daemon",
+        "run",
+        "--origin",
+        "transient",
+    ]
+
+
 def orden_de_adjuntar(identificador, claude="claude"):
     _exigir_id(identificador)
     return [claude, "attach", identificador]
@@ -323,8 +354,9 @@ def _lineas(entrada):
 class Agentes:
     """Lanza, lista y para las sesiones en segundo plano de un proyecto, y lee lo que hicieron."""
 
-    def __init__(self, ejecutar=servicios.ejecutar, claude="claude", camino=None, ahora=datetime.now):
+    def __init__(self, ejecutar=servicios.ejecutar, claude="claude", camino=None, ahora=datetime.now, dormir=time.sleep):
         self.ejecutar = ejecutar
+        self.dormir = dormir
         self.claude = claude
         self.camino = servicios.camino_heredado() if camino is None else camino
         self.ahora = ahora  # hora local, para nombrar las afirmaciones y el informe de cada lanzamiento
@@ -423,6 +455,12 @@ class Agentes:
         con ese valor claude borra el worktree y la rama. Lo que git no sigue del worktree se pierde."""
         _exigir_id(identificador)
         resultado = self._correr([self.claude, "rm", identificador], directorio=proyecto.ruta)
+        if resultado.codigo != 0 and _SIN_SERVICIO.search(f"{resultado.salida or ''}\n{resultado.error or ''}"):
+            self._arrancar_servicio()
+            parada = self._correr([self.claude, "stop", identificador], directorio=proyecto.ruta)
+            if parada.codigo != 0:
+                raise Fallo(servicios.motivo(parada))
+            resultado = self._correr([self.claude, "rm", identificador], directorio=proyecto.ruta)
         if resultado.codigo == 0:
             return
         descartar = _DESCARTAR.search(f"{resultado.salida or ''}\n{resultado.error or ''}")
@@ -444,6 +482,23 @@ class Agentes:
         resultado = self._correr([self.claude, "rm", identificador, "--discard-unpushed", descartar.group(1)], directorio=proyecto.ruta)
         if resultado.codigo != 0:
             raise Fallo(servicios.motivo(resultado))
+
+    def _servicio_en_marcha(self):
+        return self._correr([self.claude, "daemon", "status"]).salida.startswith("pid:")
+
+    def _arrancar_servicio(self):
+        if self._servicio_en_marcha():
+            return
+        # Si la unidad ya existe (otro borrado la acaba de lanzar), systemd-run falla: basta con esperar.
+        self._correr(orden_del_servicio(self.claude, self.camino))
+        for _ in range(int(ESPERA_DEL_SERVICIO / _PAUSA_DEL_SERVICIO)):
+            self.dormir(_PAUSA_DEL_SERVICIO)
+            if self._servicio_en_marcha():
+                return
+        raise Fallo(
+            "Claude Code no la quita sin su servicio de fondo, y su servicio de fondo no arrancó a tiempo. "
+            "Vuelve a intentarlo en un momento."
+        )
 
     def _transcripcion_de(self, configuracion, sesion):
         if not sesiones.es_id(sesion):
