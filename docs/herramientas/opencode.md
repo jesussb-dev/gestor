@@ -162,6 +162,27 @@ en el mismo formato de líneas que `gancho.py`, así que `vivo.py` lo lee igual.
   herramientas que tocan ficheros (`apply_patch`, `bash`: no se miran) y la rama sale de git.
 - **Prueba:** `tests/test_opencode.py` · `ElPluginDeEnVivo` ejecuta el plugin con `node` de verdad.
 
+### El freno del modelo (2026-12-22)
+
+Si un mensaje va a ir a un modelo que no es el que pidió el panel (`GESTOR_MODELO`), el plugin corta el
+primer envío y dice a cuál iba; al enviarlo otra vez, pasa. Avisa una vez por modelo distinto y sesión
+abierta. Así, un modelo que OpenCode rechaza y cambia por uno gratuito no recibe el código sin que se sepa.
+
+- **Dónde:** `chat.message` decide y `chat.params` corta, también la petición del título, que lleva lo escrito
+  y sale antes que la respuesta. Un error lanzado en `chat.message` también impide el envío, pero la interfaz
+  borra el mensaje y no enseña el motivo.
+- **Comprobado en la interfaz del 1.19.6** (pseudoterminal, carpeta aislada): pidiendo
+  `opencode/glm-5.3-flash-free`, el primer mensaje se cortó con el aviso a la vista y el segundo respondió con
+  Big Pickle; pidiendo `opencode/big-pickle`, no interviene.
+- **No cubre** Konsole (sin plugin) ni los subagentes, que pueden tener modelo propio. El agente autónomo no lo
+  necesita: `opencode run` con ese mismo modelo rechazado termina con error, sin usar otro.
+
+### La barra lateral
+
+El panel no la toca (decidido el 2026-12-22): se oculta a mano con Ctrl+X y B. OpenCode la guarda como
+preferencia global (`sidebar`, por defecto `auto`, en `kv.json` de su carpeta de estado) y no se encontró un
+ajuste por sesión. Sin comprobar: que ocultarla una vez valga para las siguientes sesiones.
+
 ### Uso de las últimas 5 horas
 
 `OpenCode.uso_5h` (`gestor/herramientas/opencode.py`) lee de su base (`opencode_base.uso_desde`) los mensajes
@@ -318,7 +339,7 @@ aislados):
 - **Un modelo que `opencode models` lista y la interfaz rechaza:** con `opencode/glm-5.3-flash-free` el
   gestor lo pasó con `-m`, pero OpenCode avisó «Model opencode/glm-5.3-flash-free is not valid» y usó Big
   Pickle (vídeo `2026-12-20-detectar-modelo-que-opencode-rechaza.webm`). Comprobar el modelo con
-  `opencode models` no bastaría.
+  `opencode models` no bastaría: se frena al enviar (ver «El freno del modelo»).
 
 ## Fase 4: el agente autónomo (2026-12-21)
 

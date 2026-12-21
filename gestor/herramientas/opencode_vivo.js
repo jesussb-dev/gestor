@@ -3,13 +3,18 @@
 //
 // Es un plugin de OpenCode (formato `server()`, el que acepta la 1.19.6) que el panel carga solo en
 // su sesión, con `OPENCODE_CONFIG_CONTENT`. Si falta `GESTOR_AVISOS` no hace nada. No copia el
-// contenido de los ficheros ni lo que escribe la persona. Nunca estorba a la sesión: un fallo al
-// apuntar se descarta.
+// contenido de los ficheros ni lo que escribe la persona. Un fallo al apuntar se descarta.
+//
+// Solo estorba a la sesión en un caso: si un mensaje va a ir a un modelo que no es el que pidió el
+// panel (`GESTOR_MODELO`). La interfaz de OpenCode cambia uno que no vale por otro, que puede ser
+// gratuito y quedarse con el código del proyecto. Se corta el primer envío; el siguiente pasa.
 import { appendFileSync, existsSync } from "node:fs";
 
 const AVISOS = process.env.GESTOR_AVISOS;
 // Las herramientas de OpenCode que tocan un fichero, con el nombre que ya entiende `vivo.py`.
 const HERRAMIENTAS = { read: "Read", edit: "Edit", write: "Write" };
+
+const MODELO = process.env.GESTOR_MODELO;
 
 function apuntar(linea) {
   try {
@@ -22,13 +27,17 @@ export default {
   async server() {
     if (!AVISOS) return {};
     const contextos = new Map(); // mensaje → último contexto apuntado
+    const hijas = new Set(); // sesiones de subagentes: pueden tener su propio modelo
+    const avisados = new Set(); // modelos distintos del pedido de los que ya se avisó
+    const cortadas = new Map(); // sesión → por qué no sale su último mensaje
     return {
       event: async ({ event }) => {
         try {
           if (event.type === "session.created") {
             // La de un subagente es hija de la que se ve: no es otra conversación.
             const sesion = event.properties && event.properties.info;
-            if (sesion && !sesion.parentID) apuntar({ s: "inicio", origen: "startup", sesion: sesion.id });
+            if (sesion && sesion.parentID) hijas.add(sesion.id);
+            else if (sesion) apuntar({ s: "inicio", origen: "startup", sesion: sesion.id });
           }
           else if (event.type === "session.idle") apuntar({ s: "fin" });
           else if (event.type === "message.updated") {
@@ -42,7 +51,22 @@ export default {
           }
         } catch {}
       },
-      "chat.message": async () => apuntar({ s: "peticion" }),
+      // Salta una vez por mensaje, antes de pedir nada a ningún modelo. Aquí solo se decide: si el error
+      // sale de este gancho, la interfaz de la 1.19.6 borra el mensaje y no enseña por qué.
+      "chat.message": async (entrada, salida) => {
+        apuntar({ s: "peticion" });
+        const elegido = (salida && salida.message && salida.message.model) || entrada.model;
+        const modelo = elegido && `${elegido.providerID}/${elegido.modelID}`;
+        cortadas.delete(entrada.sessionID);
+        if (!MODELO || !modelo || modelo === MODELO || hijas.has(entrada.sessionID) || avisados.has(modelo)) return;
+        avisados.add(modelo);
+        cortadas.set(entrada.sessionID, `Gestor: no se ha enviado. Iba a ${modelo} y el panel pidió ${MODELO}. Si lo quieres así, envíalo otra vez.`);
+      },
+      // Antes de cada petición a un modelo, también la del título, que lleva lo escrito y sale primero.
+      "chat.params": async (entrada) => {
+        const motivo = cortadas.get(entrada.sessionID);
+        if (motivo) throw new Error(motivo);
+      },
       "tool.execute.before": async (entrada, salida) => {
         try {
           const herramienta = HERRAMIENTAS[entrada.tool];

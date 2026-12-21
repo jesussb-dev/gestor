@@ -195,7 +195,7 @@ class Adaptador(unittest.TestCase):
         ajustes = json.loads(orden[1].split("=", 1)[1])
         self.assertEqual(ajustes["plugin"], [GANCHO.as_uri()])
         self.assertEqual(ajustes["instructions"], ["/r.md"])
-        self.assertEqual(orden[2], "GESTOR_AVISOS=/c/avisos.jsonl")
+        self.assertEqual(orden[2:4], ["GESTOR_AVISOS=/c/avisos.jsonl", f"GESTOR_MODELO={MODELO}"])
         self.assertTrue(GANCHO.is_file())
         sin = OpenCode(MODELO).orden_de_sesion(PROYECTO, None, Path("/r.md"), "hoy")
         self.assertNotIn("plugin", json.loads(sin[1].split("=", 1)[1]))
@@ -241,6 +241,59 @@ await ganchos.event?.(asistente('m1', 500, true));
 await ganchos.event?.(asistente('m2', 0, true));
 await ganchos.event?.({ event: { type: 'session.idle', properties: {} } });
 """
+
+
+# Cada mensaje, como lo manda OpenCode 1.19.6: `chat.message` y luego `chat.params` del título y de la
+# respuesta. Imprime, por mensaje, el error de cada petición (null si sale).
+PRUEBA_DEL_FRENO = """
+const { default: plugin } = await import(process.argv[1]);
+const ganchos = await plugin.server();
+await ganchos.event({ event: { type: 'session.created', properties: { info: { id: 'hija', parentID: 'madre' } } } });
+const salidas = [];
+for (const [sessionID, providerID, modelID] of JSON.parse(process.argv[2])) {
+  await ganchos['chat.message']({ sessionID }, { message: { model: { providerID, modelID } }, parts: [] });
+  const errores = [];
+  for (const agent of ['title', 'build']) {
+    try { await ganchos['chat.params']({ sessionID, agent }, {}); errores.push(null); } catch (e) { errores.push(e.message); }
+  }
+  salidas.push(errores);
+}
+console.log(JSON.stringify(salidas));
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "hace falta node")
+class ElFrenoDelModelo(unittest.TestCase):
+    def enviar(self, *mensajes, pedido="p/bueno"):
+        with tempfile.TemporaryDirectory() as carpeta:
+            entorno = {"PATH": "/usr/bin:/bin", "GESTOR_AVISOS": str(Path(carpeta) / "a.jsonl")}
+            if pedido:
+                entorno["GESTOR_MODELO"] = pedido
+            resultado = subprocess.run(
+                ["node", "--input-type=module", "-e", PRUEBA_DEL_FRENO, GANCHO.as_uri(), json.dumps(mensajes)],
+                env=entorno, capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(resultado.returncode, 0, resultado.stderr)
+            return json.loads(resultado.stdout)
+
+    def test_corta_el_primer_envio_a_otro_modelo_tambien_el_titulo_y_deja_pasar_el_segundo(self):
+        primero, segundo = self.enviar(["madre", "p", "gratis"], ["madre", "p", "gratis"])
+        for error in primero:
+            self.assertRegex(error or "", "no se ha enviado. Iba a p/gratis y el panel pidió p/bueno")
+        self.assertEqual(segundo, [None, None])
+
+    def test_avisa_una_vez_por_cada_modelo_distinto(self):
+        salidas = self.enviar(["madre", "p", "uno"], ["madre", "p", "uno"], ["madre", "p", "dos"])
+        self.assertEqual([bool(s[1]) for s in salidas], [True, False, True])
+
+    def test_el_modelo_pedido_pasa_aunque_lleve_barras(self):
+        self.assertEqual(self.enviar(["madre", "p", "casa/bueno"], pedido="p/casa/bueno"), [[None, None]])
+
+    def test_un_subagente_puede_tener_su_modelo(self):
+        self.assertEqual(self.enviar(["hija", "p", "otro"]), [[None, None]])
+
+    def test_sin_modelo_pedido_no_corta_nada(self):
+        self.assertEqual(self.enviar(["madre", "p", "gratis"], pedido=None), [[None, None]])
 
 
 @unittest.skipUnless(shutil.which("node"), "hace falta node")
@@ -476,7 +529,7 @@ class ConOpenCode(ConServidor):
         (pedida,) = self.abiertas.pedidas
         orden = pedida["orden"]
         self.assertEqual(orden[0], "env")
-        self.assertEqual(orden[3:5], ["opencode", "-m"])
+        self.assertEqual(orden[3:6], [f"GESTOR_MODELO={MODELO}", "opencode", "-m"])
         instrucciones = json.loads(orden[1].split("=", 1)[1])["instructions"]
         self.assertIn("Una cosa de prueba.", Path(instrucciones[0]).read_text(encoding="utf-8"))
         self.assertEqual(pedida["directorio"], self.repo)

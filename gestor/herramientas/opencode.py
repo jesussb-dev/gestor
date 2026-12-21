@@ -51,14 +51,15 @@ class OpenCode:
         """Orden de OpenCode: el resumen de arranque va por `instructions` de una configuración que
         solo vive en esa sesión (`OPENCODE_CONFIG_CONTENT`), sin escribir nada en el proyecto, y el
         modelo se fija con `-m`. `reanudar` retoma esa sesión; si no, `continuar`, la última de la
-        carpeta. Con `avisos`, la sesión carga el plugin de «En vivo», que apunta ahí."""
+        carpeta. Con `avisos`, la sesión carga el plugin de «En vivo», que apunta ahí y corta el
+        primer mensaje que vaya a ir a otro modelo."""
         if reanudar is not None and not sesiones.es_id_de_opencode(reanudar):
             raise ValueError(f"identificador de sesión de OpenCode no válido: {reanudar!r}")
         ajustes = {"instructions": [str(resumen)]}
         entorno = []
         if avisos is not None:
             ajustes["plugin"] = list(PLUGINS)
-            entorno.append(f"GESTOR_AVISOS={avisos}")
+            entorno += [f"GESTOR_AVISOS={avisos}", f"GESTOR_MODELO={self.modelo}"]
         contenido = json.dumps(ajustes, ensure_ascii=False)
         orden = ["env", f"OPENCODE_CONFIG_CONTENT={contenido}", *entorno, self.ejecutable, "-m", self.modelo]
         if reanudar is not None:
