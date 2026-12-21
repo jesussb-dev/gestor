@@ -308,7 +308,9 @@ No se modifica nada dentro del repo del proyecto.
     «por revisar». Cuando un agente deja de trabajar se vuelve a leer la bóveda.
   - *Lo que el panel no hace.* Ni mezcla la rama ni borra el worktree: la rama se revisa a
     mano y la sesión se borra con `claude rm <id>`, que se niega si la rama tiene commits que
-    no están en ningún remoto y dice con qué opción descartarlos.
+    no están en ningún remoto y dice con qué opción descartarlos. (Desde el 2026-12-21 el panel
+    borra el agente, sin descartar commits que no estén ya en otra rama: ver «Conservar informes
+    y borrar conversaciones».)
   - *Comprobado el 2026-11-13, con `sonnet`.* Tarea normal lanzada desde el panel: worktree y
     rama creados, un commit en su rama, `main` y la copia principal sin tocar, entrada nueva
     en la bitácora y `#auto` → `#revisar`. Tarea imposible (un `sleep` largo, que Claude Code
@@ -398,17 +400,19 @@ agente lanzado desde el panel tiene un informe que solo dice lo que consta, y se
   con código 0 o su commit está en su rama, ✗ su orden no acabó con código 0, — sin prueba. Al final, lo
   que el informe no ve. Dice «acabó con código 0», no «salió bien»: una tubería que acaba en `tee` da 0
   aunque lo de antes falle, y Claude Code mezcla los errores con la salida (`stderr` llega vacío).
-- **Las afirmaciones.** La regla 4 pide al agente, tras el commit, un JSON en
-  `<notas>/Informes/<AAAA-MM-DD-HHMM>-<worktree>.afirmaciones.json`
+- **Las afirmaciones.** La regla 5 (la 4 hasta el 2026-12-21) pide al agente, tras el commit, un JSON en
+  `~/.local/share/gestor/agentes/<Proyecto>-<AAAA-MM-DD-HHMM>-<worktree>.afirmaciones.json` (hasta el
+  2026-12-21, en `<notas>/Informes/`; ver «Conservar informes y borrar conversaciones»)
   (`{"afirmaciones": [{"afirmacion", "orden" | "commit"}], "pendiente": [...]}`; como mucho 40). Una
   `orden` se busca en la sesión tal cual (espacios aparte) y cuenta su última ejecución; si solo se
   ejecutó dentro de otra más larga (entre `;`, `&&`, `|` o líneas; entre comillas no cuenta), sale «sin
   prueba propia» con la orden entera a la vista. Una orden con tubería que acabó con código 0 lleva el
   aviso de que ese código es el de su última parte. Un `commit` tiene que estar en su rama.
-- **El informe se guarda** en `<notas>/Informes/<AAAA-MM-DD-HHMM>-<worktree>.md` cuando el agente deja de
-  trabajar, y se rehace solo si cambia su estado o el fin de su sesión (cabecera `estado` y `fin`). No se
-  guarda mientras trabaja: entonces se calcula al vuelo. Si la transcripción desaparece, se queda el
-  guardado. Los commits posteriores al fin de la sesión (más 2 min) no se le atribuyen.
+- **El informe se guarda** como borrador en `~/.local/share/gestor/agentes/<id>.informe.md` cuando el agente
+  deja de trabajar (hasta el 2026-12-21 iba directo a `<notas>/Informes/`), y se rehace solo si cambia su
+  estado o el fin de su sesión (cabecera `estado` y `fin`). No se guarda mientras trabaja: entonces se calcula
+  al vuelo. Si la transcripción desaparece, se queda el guardado. Los commits posteriores al fin de la sesión
+  (más 2 min) no se le atribuyen. A `<notas>/Informes/<AAAA-MM-DD-HHMM>-<worktree>.md` llega al conservarlo.
 - **Lo que se apunta al lanzar** (`datos/agentes/<id>.json`, `informe.apuntar`): proyecto, herramienta,
   tarea, hora, tope, modelo y las dos rutas; «Parar» desde el panel lo anota (`anotar_parada`). Un
   agente que el gestor no lanzó no tiene informe (409).
@@ -418,8 +422,10 @@ agente lanzado desde el panel tiene un informe que solo dice lo que consta, y se
   (`system`/`turn_duration`) se pinta «Ha terminado» (`sesion_parada`). Parar desde el panel una sesión
   `done` la dejó en `done` (visto el 2026-12-20), así que no siempre pasa.
 - **Panel.** Botón «Informe» en cada agente lanzado por el gestor (en la misma ventana que «Registro»;
-  dice si está guardado y dónde) y «Ver el informe» en las tareas `#revisar` que tienen uno.
-  `GET /api/informe?nombre=&id=` (el de un agente) o `&fichero=` (uno guardado; el nombre se comprueba).
+  dice si es un borrador, si está conservado y dónde) y «Ver el informe» en las tareas `#revisar` que tienen
+  uno. `GET /api/informe?nombre=&id=` (el de un agente, también el borrador de uno que ya no está en la lista)
+  o `&fichero=` (uno de `Informes/`; el nombre se comprueba), y la respuesta trae `estado` (`trabajando`,
+  `borrador`, `conservado` o `guardado`).
 - **Claude Code 2.1.353 cambió la carpeta del agente.** La sesión de un agente lanzado con `-w` tiene por
   `cwd` su worktree, y `claude agents --cwd <repo>` ya no la devuelve: el panel no veía ningún agente.
   Ahora se piden todas y se filtran las del repo y las de `<repo>/.claude/worktrees/*`
@@ -429,7 +435,7 @@ agente lanzado desde el panel tiene un informe que solo dice lo que consta, y se
   bitácora con la línea del informe, `#revisar`; de sus dos afirmaciones, la del commit ✓ y la de la
   prueba que falla primero «sin prueba propia», porque la ejecutó junto a otras. Tarea que pide una
   decisión (la licencia): no la tomó, dejó la pregunta y su única afirmación salió igual. Ninguno de los
-  dos cargó la skill `escribir-y-verificar-codigo`. Por eso la regla 4 pide ahora ejecutar sola cada
+  dos cargó la skill `escribir-y-verificar-codigo`. Por eso la regla 4 (hoy la 5) pide ahora ejecutar sola cada
   orden que se vaya a dar como prueba. Tarea que no cabe en el tope (diez veces 20 s con 2 min): leyó
   `lento.py`, vio que no cabía, lo dijo en `pendiente` sin afirmar nada y acabó con una pregunta; su
   cronómetro falló (`bc` no está) con código 0, que es por lo que el informe ya no dice «salió bien».
@@ -439,3 +445,56 @@ agente lanzado desde el panel tiene un informe que solo dice lo que consta, y se
   resultado» y la sesión «abierta 15 s en total». Sin ver con un agente real: el tope cortando a uno
   que aún trabaja (cubierto por las pruebas y por lo comprobado el 2026-11-13).
 
+## Conservar informes y borrar conversaciones (2026-12-21)
+
+Pedido por el usuario antes de la Fase 4 de OpenCode. Plan:
+`~/.claude/plans/4d607e53-dd25-4fd9-9dc7-9d11d46a1ce7-drafts/plan-for-review.md` (fuera del repo).
+
+- **Decidido por el usuario.** Las reglas del agente le piden cargar `escribir-y-verificar-codigo` (regla 4:
+  antes de escribir código y antes del commit). «Conservar» solo guarda el informe y el registro: no marca
+  la tarea ni toca la rama. El informe llega a la bóveda solo cuando se conserva.
+- **Dónde va cada cosa.** Las afirmaciones las escribe el agente en
+  `~/.local/share/gestor/agentes/<Proyecto>-<sello>-<worktree>.afirmaciones.json` (la carpeta la crea el
+  gestor al lanzar; escribir ahí no cuenta como «fuera de sitio» en el informe); el borrador del informe,
+  en `agentes/<id>.informe.md`. Al conservar, `<notas>/Informes/<sello>-<worktree>.md` (con `conservado:` en
+  la cabecera; ya no se rehace) y a su lado `<sello>-<worktree>.registro.md`, el registro de ese momento en
+  Markdown, dentro de una valla de `~` más larga que cualquiera del texto (`informe.conservar`,
+  `leer_registro`). La entrada de la bitácora nombra el informe por su sitio definitivo aunque aún no esté.
+- **Comprobado antes de escribirlo, con Claude Code 2.1.353.** Un agente `--bg --permission-mode auto`
+  escribió con `Write` en `~/.local/share/gestor/agentes/` sin pedir permiso. Una conversación es su
+  `<id>.jsonl`, la carpeta `<id>/` a su lado (subagentes, resultados largos, título), `file-history/<id>` y
+  `session-env/<id>`; quitado eso, `claude --resume <id>` dice «No conversation found». `history.jsonl` (lo
+  tecleado) es de Claude Code y no se toca. `claude rm` sin remoto se niega siempre que la rama del agente
+  tenga commits, aunque estén mezclados en `main` («unpushed commits … exist on no remote») y dice con qué
+  `--discard-unpushed <commit>@<worktree>` descartarlos; con él borra el worktree y la rama (los commits
+  mezclados siguen en `main`) y deja la conversación.
+- **Conservar** (`POST /api/agente` con `accion: conservar`; `Panel._conservar`): solo los que lanza el
+  gestor y ya no trabajan. Botón «Conservar» en el agente; después, «Conservado». La tarea `#revisar` abre
+  el conservado si es del último lanzamiento y, si no, el borrador (`borrador`: el agente).
+- **Informes guardados.** El detalle del proyecto trae `informes` (`informe.lista`: los de `Informes/`, sin
+  los registros); en la columna izquierda, debajo de «Agentes», «Informes guardados · N», que sale aunque no
+  quede ningún agente y abre la lista en la ventana del registro; cada informe, con «Registro» si lo tiene
+  (`GET /api/informe?nombre=&fichero=&registro=1`) y vuelta a la lista. Los guardados antes de esto (el de
+  otro proyecto) salen como «Guardado sin conservar», sin registro.
+- **Borrar una conversación** (`POST /api/borrar` con `proyecto` y `sesion`; `Panel.borrar_sesion`,
+  `sesiones.borrar`): solo de la lista del proyecto, no la que el panel tiene abierta y solo de una
+  herramienta con la capacidad `borrar` (hoy, Claude Code: OpenCode no está en este equipo para ver qué deja).
+  Su coste ya está en el libro. Papelera en cada fila de «Sesiones» que confirma en la misma fila y se
+  cancela sola a los 30 s.
+- **Borrar un agente** (`accion: borrar`; `Panel._borrar_agente`, `Agentes.borrar`): no uno que trabaja; si
+  sigue vivo, se para antes. `claude rm`; si pide descartar, solo se descarta si la rama está entera en otra
+  (`git for-each-ref --contains`) y el worktree no tiene cambios sin commit (lo ignorado por git se pierde).
+  Después se borran su conversación (en la carpeta de su worktree, que se quita si queda vacía), su
+  borrador y sus afirmaciones; lo conservado y el apunte del lanzamiento se quedan. La papelera del agente
+  confirma en su tarjeta y avisa si su informe no está conservado.
+- **Arreglado de paso.** Con tres agentes o menos, el bloque «Agentes» pintaba la palabra «false» debajo de
+  la lista (`replaceChildren` no se salta un `false` como `h`). Un agente que acabó con el panel cerrado
+  no daba «Ver el informe» en su tarea hasta recargar: su borrador se escribe en la primera consulta de
+  agentes, después de leer el proyecto, y ahora esa primera consulta vuelve a leerlo (`ponerAgentes`).
+- **Comprobado en el navegador** con el `claude` de mentira y un agente de mentira ya acabado
+  (`herramientas/navegador/falso-5-conservar.mjs`, `AGENTE_DE_MENTIRA=1`; vídeo en
+  `~/Videos/pruebas/Gestor/conservar-y-borrar/`): borrador sin conservar, conservar (informe y registro en
+  `Informes/`), la lista con su informe y su registro, cancelar y borrar una conversación (su fichero ya no
+  está), y borrar el agente conservado (su conversación ya no está y lo conservado sigue). Pasada de control
+  con «Informes guardados» estropeado: falla donde debe. Sin probar con un agente de verdad: «Conservar» y
+  «Borrar» desde el panel (lo de `claude rm` sí se vio a mano, arriba).

@@ -19,6 +19,10 @@ node $H/falso-1-abrir.mjs $T        # abrir, teclas, pegado largo, tamaño, reca
 node $H/falso-2-pestanas.mjs $T     # cabina ↔ sesiones, reanudar, «Volver», pestañas, fin, cierre, Konsole
 node $H/falso-3-vivo.mjs $T         # «En vivo» y la órbita: vacía, trabajando, fin de turno, ancha, recarga, cabina
 node $H/falso-4-tareas.mjs $T       # «Tareas» en la columna, marcar desde el modo sesión, buscador en los dos modos
+# Conservar y borrar: con un agente de mentira ya acabado y una conversación de más, sobre un repo de juguete
+AGENTE_DE_MENTIRA=1 RUTA_DEL_PROYECTO=$T/repo python3 $H/lanzar.py falso 8791 $T/datos-falso > $T/gestor-falso.log 2>&1 &
+CARPETA_DE_SESIONES=$(echo $T/repo | sed 's/[^A-Za-z0-9]/-/g') node $H/falso-5-conservar.mjs $T
+                                    # borrador, «Conservar», «Informes guardados» y su registro, borrar una conversación y el agente
 node $H/detectar.mjs $T sin-opencode # «Abrir con» según lo detectado; sin-modelo y con-modelo, con un OpenCode
                                      # desechable en el PATH (ver «Variables de lanzar.py», abajo)
 
@@ -65,6 +69,8 @@ tercero y el cuarto abren la suya si no la hay.
 
 Cosas que conviene saber:
 
+- El `claude` de mentira responde a `agents`, `rm` y `stop` con la lista de `GESTOR_FALSO_AGENTES` (un JSON
+  como el de `claude agents --json`; `lanzar.py` la escribe con `AGENTE_DE_MENTIRA=1`). Sin ella, no hay agentes.
 - El `claude` de mentira trabaja con dos teclas: «v» hace un turno como el de la maqueta (lanza
   los ganchos de su `--settings` igual que Claude Code, escribe una transcripción de mentira y
   se queda con un fichero a medio escribir) y «w» lo acaba. Así se ve «En vivo» sin gastar un

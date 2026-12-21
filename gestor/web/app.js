@@ -18,6 +18,7 @@ const estado = {
   modo: 'cabina', // 'cabina' o 'sesion': las terminales abiertas dentro del panel
   sesionVista: null, // los datos de la terminal que se ve en el modo sesión: la franja de cuota sigue a su herramienta
   cuotas: [], costes: {}, // la cuota de cada herramienta y el coste acumulado por proyecto (libro)
+  borrando: null, borrandoAgente: null, // la conversación o el agente que pide confirmar su borrado
 };
 
 const barraProyectos = document.getElementById('proyectos');
@@ -47,6 +48,8 @@ const PUNTO = ['M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z'];
 const PARAR = ['M7 7h10v10H7z'];
 const AGENTE = ['M12 3v3', 'M10 3h4', 'M6 6h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z', 'M9 11v2', 'M15 11v2', 'M2 11v3', 'M22 11v3'];
 const TERMINAL = ['M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z', 'M7 9l3 3-3 3', 'M13 15h4'];
+const PAPELERA = ['M4 7h16', 'M10 11v6', 'M14 11v6', 'M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12', 'M9 7V4h6v3'];
+const ATRAS = ['M19 12H5', 'M11 18l-6-6 6-6'];
 const SERVIDOR = ['M5 4h14a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z', 'M5 13h14a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z', 'M8 7.500h.01', 'M8 16.500h.01'];
 
 // ---------- Clases que se repiten ----------
@@ -56,6 +59,7 @@ const DESPLAZA = 'cabina:min-h-0 cabina:flex-1 cabina:overflow-y-auto';
 const CHIP = 'inline-flex items-center gap-1.5 rounded-full border border-niebla/20 bg-niebla/5 px-2.5 py-0.5 text-xs text-tinta-2';
 const TARJETA = 'rounded-xl border border-niebla/12 bg-niebla/4 p-3.5';
 const BOTON = 'inline-flex items-center gap-1.5 rounded-lg border border-niebla/30 bg-niebla/8 px-3 py-1 text-sm text-tinta transition-colors hover:border-oro hover:text-oro';
+const BOTON_PELIGRO = 'inline-flex items-center gap-1.5 rounded-lg border border-coral/60 bg-coral/10 px-3 py-1 text-xs font-semibold text-coral transition-colors hover:bg-coral/20 disabled:cursor-wait disabled:opacity-50';
 const BOTON_ICONO = 'inline-flex items-center rounded-lg border border-niebla/30 bg-niebla/8 p-1.5 text-tinta-2 transition-colors hover:border-oro hover:text-oro';
 const VACIO = 'max-w-prose text-tinta-2';
 const AVISO = 'fixed bottom-6 left-1/2 z-30 max-w-[min(40rem,calc(100vw-2rem))] -translate-x-1/2 rounded-xl border px-4 py-2.5 font-semibold shadow-2xl';
@@ -79,6 +83,8 @@ const textoRegistro = h('pre', {
   clase: 'h-[min(36rem,68vh)] overflow-auto px-5 py-4 font-mono text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere text-tinta-2',
   tabindex: '0',
 });
+// Para ir de un informe guardado a su registro y volver a la lista, sin cerrar la ventana.
+const navRegistro = h('div', { clase: 'flex flex-wrap items-center gap-2 border-b border-niebla/15 px-5 py-2', hidden: true });
 // El informe de un agente es Markdown: se pinta en su lugar, en la misma ventana.
 const cuerpoInforme = h('div', { clase: 'h-[min(36rem,68vh)] overflow-auto px-5 py-4', tabindex: '0', hidden: true });
 const dialogo = h('dialog', {
@@ -88,7 +94,7 @@ const dialogo = h('dialog', {
   h('div', { clase: 'flex items-start justify-between gap-4 border-b border-niebla/15 px-5 py-3.5' },
     h('div', { clase: 'min-w-0' }, tituloRegistro, pieRegistro),
     h('button', { clase: BOTON, type: 'button', on: { click: () => dialogo.close() } }, 'Cerrar')),
-  textoRegistro, cuerpoInforme);
+  navRegistro, textoRegistro, cuerpoInforme);
 dialogo.addEventListener('close', () => { estado.registro = null; });
 dialogo.addEventListener('click', (suceso) => { if (suceso.target === dialogo) dialogo.close(); });
 document.body.append(dialogo);
@@ -440,6 +446,7 @@ function pintarIdentidad() {
       }, siguiente.pie, icono(FLECHA, 12))),
     d.servicios > 0 && bloqueServicios,
     bloqueAgentes,
+    botonDeGuardados(d),
     bloqueUltima,
     indicadores(d),
     d.notas && h('a', {
@@ -505,6 +512,37 @@ function botonesDeReanudar(sesion, abiertas = sesionesAbiertas()) {
   return h('span', { clase: 'inline-flex items-center gap-1.5' }, reanudar, fuera);
 }
 
+// Solo las de una herramienta que sabe borrarlas, y no la que está abierta en el panel.
+function botonDeBorrar(sesion, abiertas) {
+  if (!sesion.borrable || abiertas.has(sesion.id)) return null;
+  return h('button', {
+    clase: `${BOTON_ICONO} hover:border-coral hover:text-coral`, type: 'button',
+    title: 'Borrar esta conversación', 'aria-label': 'Borrar esta conversación', 'data-foco': `pedir-borrar-${sesion.id}`,
+    on: {
+      click: () => {
+        estado.borrando = sesion.id;
+        armarBorrado(() => { estado.borrando = null; pintarSesiones(); });
+        pintarSesiones();
+        panelSesiones.querySelector(`[data-foco="borrar-${sesion.id}"]`)?.focus();
+      },
+    },
+  }, icono(PAPELERA, 13));
+}
+
+async function borrarSesion(sesion) {
+  const proyecto = estado.elegido;
+  try {
+    await api('/api/borrar', { proyecto, sesion: sesion.id });
+    avisar('Conversación borrada. Su coste sigue en el libro.');
+    if (estado.sesion === sesion.id) estado.sesion = null;
+  } catch (error) {
+    fallo(error);
+  } finally {
+    estado.borrando = null;
+    if (estado.elegido === proyecto) await cargar().catch(fallo);
+  }
+}
+
 function pintarSesiones() {
   const d = estado.detalle;
   const maximo = maximoDe(d.sesiones);
@@ -548,7 +586,15 @@ function pintarSesiones() {
         pointerenter: () => escena && escena.resaltar(sesion.id),
         pointerleave: () => escena && escena.resaltar(null),
       },
-    }, elegir, botonesDeReanudar(sesion, abiertas));
+    }, elegir,
+    h('span', { clase: 'inline-flex items-center gap-1.5' }, botonesDeReanudar(sesion, abiertas), botonDeBorrar(sesion, abiertas)),
+    estado.borrando === sesion.id && confirmarBorrado({
+      clase: 'col-span-2 mb-2 ml-2.5',
+      foco: `borrar-${sesion.id}`,
+      texto: '¿Borrar esta conversación? No se puede deshacer: ya no se podrá reanudar. Su coste sigue en el libro.',
+      alBorrar: () => borrarSesion(sesion),
+      alCancelar: () => { estado.borrando = null; pintarSesiones(); panelSesiones.querySelector(`[data-foco="pedir-borrar-${sesion.id}"]`)?.focus(); },
+    }));
   };
 
   let contenido;
@@ -768,16 +814,18 @@ async function accionar(servicio, accion) {
 }
 
 // El registro de un servicio o de una sesión en segundo plano, en la misma ventana.
-function abrirRegistro({ titulo, pie, url, informe = false }) {
+function abrirRegistro({ titulo, pie, url, informe = false, nav = null }) {
   estado.registro = { url, informe, pie };
   tituloRegistro.textContent = titulo;
   pieRegistro.textContent = pie;
+  navRegistro.replaceChildren(...(nav || []));
+  navRegistro.hidden = !nav;
   textoRegistro.textContent = 'Leyendo…';
   textoRegistro.hidden = informe;
   cuerpoInforme.hidden = !informe;
   cuerpoInforme.replaceChildren(h('p', { clase: 'text-sm text-tinta-3' }, 'Leyendo…'));
   delete cuerpoInforme.dataset.texto;
-  dialogo.showModal();
+  if (!dialogo.open) dialogo.showModal();
   leerRegistro(true).catch(fallo);
   vigilar();
 }
@@ -786,7 +834,13 @@ function abrirRegistro({ titulo, pie, url, informe = false }) {
 // solo se repinta si ha cambiado, y sin mover lo que se está leyendo.
 function ponerInforme(datos) {
   const { pie } = estado.registro;
-  pieRegistro.textContent = datos.guardado ? `${pie} Guardado en ${datos.guardado}.` : `${pie} Aún no se guarda: el agente sigue trabajando.`;
+  const donde = {
+    conservado: `Conservado en ${datos.guardado}.`,
+    guardado: `Guardado en ${datos.guardado}, sin conservar.`,
+    trabajando: 'Aún no se guarda: el agente sigue trabajando.',
+    borrador: 'Sin conservar: llegará a Informes/ del proyecto cuando pulses «Conservar» en el agente.',
+  }[datos.estado];
+  pieRegistro.textContent = donde ? `${pie} ${donde}` : pie;
   if (cuerpoInforme.dataset.texto === datos.informe) return;
   const arriba = cuerpoInforme.scrollTop;
   cuerpoInforme.dataset.texto = datos.informe;
@@ -795,6 +849,7 @@ function ponerInforme(datos) {
 }
 
 async function leerRegistro(primera = false) {
+  if (!estado.registro) return; // la lista de informes guardados no se vuelve a pedir
   const { url } = estado.registro;
   const datos = await api(url);
   if (!estado.registro || estado.registro.url !== url) return;
@@ -848,6 +903,12 @@ function filaDeAgente(agente) {
     h('div', { clase: 'mt-3 flex flex-wrap items-center gap-2' },
       agente.vivo && boton('parar', PARAR, 'Parar'),
       boton('adjuntar', TERMINAL, 'Adjuntar'),
+      agente.estado !== 'trabajando' && h('button', {
+        clase: `${BOTON_ICONO} hover:border-coral hover:text-coral disabled:cursor-wait disabled:opacity-50`, type: 'button', disabled: ocupado,
+        title: 'Borrar el agente: su sesión, su worktree y su conversación', 'aria-label': 'Borrar el agente',
+        'data-foco': `pedir-borrar-${agente.id}`,
+        on: { click: () => pedirBorrarAgente(agente) },
+      }, icono(PAPELERA, 13)),
       agente.auto && h('button', {
         clase: `${BOTON} ml-auto`, type: 'button', 'data-foco': `informe-${agente.id}`,
         title: 'Lo que mide el gestor de su trabajo y lo que afirma el agente, con la marca de su prueba',
@@ -865,16 +926,136 @@ function filaDeAgente(agente) {
             url: `/api/agente?nombre=${encodeURIComponent(estado.elegido)}&id=${agente.id}`,
           }),
         },
-      }, icono(DOCUMENTO, 13), 'Registro')));
+      }, icono(DOCUMENTO, 13), 'Registro'),
+      agente.auto && agente.estado !== 'trabajando' && (agente.conservado
+        ? h('span', {
+          clase: 'inline-flex items-center gap-1 text-xs font-semibold text-verde',
+          title: 'Su informe y su registro están en Informes/ del proyecto: se abren en «Informes guardados»',
+        }, icono(HECHO, 13), 'Conservado')
+        : h('button', {
+          clase: `${BOTON} border-verde/50 disabled:cursor-wait disabled:opacity-50`, type: 'button', disabled: ocupado,
+          'data-foco': `conservar-${agente.id}`,
+          title: 'Lo das por bueno: su informe y su registro de ahora pasan a Informes/ del proyecto y ya no cambian',
+          on: { click: () => accionarAgente(agente, 'conservar') },
+        }, icono(HECHO, 13), 'Conservar'))),
+    estado.borrandoAgente === agente.id && confirmarBorrado({
+      clase: 'mt-3',
+      foco: `borrar-${agente.id}`,
+      texto: [
+        agente.auto ? '¿Borrar el agente? Se borran su sesión, su worktree y su conversación.' : '¿Borrar esta sesión en segundo plano? Se borran la sesión, su worktree y su conversación.',
+        agente.auto && (agente.conservado ? 'Su informe y su registro siguen en Informes/.' : 'Su informe y su registro no están conservados: se perderán.'),
+        agente.vivo ? 'Antes se para.' : '',
+        'Si su rama tiene commits que no están en otra rama, no se borra.',
+      ].filter(Boolean).join(' '),
+      alBorrar: () => { estado.borrandoAgente = null; accionarAgente(agente, 'borrar'); },
+      alCancelar: () => { estado.borrandoAgente = null; pintarAgentes(); bloqueAgentes.querySelector(`[data-foco="pedir-borrar-${agente.id}"]`)?.focus(); },
+    }));
 }
 
-function abrirInforme(titulo, url) {
+function pedirBorrarAgente(agente) {
+  estado.borrandoAgente = agente.id;
+  armarBorrado(() => { estado.borrandoAgente = null; pintarAgentes(); });
+  pintarAgentes();
+  bloqueAgentes.querySelector(`[data-foco="borrar-${agente.id}"]`)?.focus();
+}
+
+const PIE_DE_INFORME = 'Lo escribe el gestor con la sesión, git y la bóveda; las afirmaciones del agente llevan la marca de su prueba.';
+
+function abrirInforme(titulo, url, nav = null) {
+  abrirRegistro({ titulo: `Informe · ${titulo}`, pie: PIE_DE_INFORME, url, informe: true, nav });
+}
+
+// ---------- Informes guardados: los que se conservaron en `Informes/` del proyecto ----------
+
+const botonDeNav = (foco, trazos, texto, accion) => h('button', { clase: `${BOTON} text-xs`, type: 'button', 'data-foco': foco, on: { click: accion } }, icono(trazos, 13), texto);
+
+function abrirInformesGuardados() {
+  const d = estado.detalle;
+  estado.registro = null;
+  tituloRegistro.textContent = 'Informes guardados';
+  pieRegistro.textContent = `Los de ${d.nombre}, en Informes/ de su carpeta de la bóveda. Llegan con «Conservar», en cada agente.`;
+  navRegistro.hidden = true;
+  textoRegistro.hidden = true;
+  cuerpoInforme.hidden = false;
+  delete cuerpoInforme.dataset.texto;
+  cuerpoInforme.replaceChildren((d.informes || []).length
+    ? h('ul', { clase: 'grid gap-2' }, d.informes.map(filaDeGuardado))
+    : h('p', { clase: VACIO }, 'Todavía no hay informes guardados.'));
+  if (!dialogo.open) dialogo.showModal();
+  cuerpoInforme.querySelector('button')?.focus();
+}
+
+function filaDeGuardado(guardado) {
+  const aspecto = TRABAJOS[guardado.estado] || TRABAJOS.desconocido;
+  return h('li', {},
+    h('button', {
+      clase: `${TARJETA} block w-full text-left transition-colors hover:border-oro`, type: 'button',
+      on: { click: () => verGuardado(guardado) },
+    },
+      h('span', { clase: 'block leading-tight font-semibold wrap-anywhere' }, guardado.tarea),
+      h('span', { clase: 'mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-tinta-3' },
+        guardado.cuando && h('span', { clase: 'inline-flex items-center gap-1' }, icono(RELOJ, 12), `Lanzado el ${guardado.cuando}`),
+        h('span', { clase: `font-semibold ${aspecto.tono}` }, aspecto.nombre),
+        guardado.conservado
+          ? h('span', { clase: 'text-verde' }, `Conservado el ${guardado.conservado}`)
+          : h('span', {}, 'Guardado sin conservar'),
+        guardado.registro && h('span', { clase: 'inline-flex items-center gap-1' }, icono(DOCUMENTO, 12), 'con registro'))));
+}
+
+function verGuardado(guardado, registro = false) {
+  const url = `/api/informe?nombre=${encodeURIComponent(estado.elegido)}&fichero=${encodeURIComponent(guardado.fichero)}`;
+  const nav = [botonDeNav('nav-guardados', ATRAS, 'Informes guardados', abrirInformesGuardados)];
+  if (guardado.registro) {
+    nav.push(registro
+      ? botonDeNav('nav-informe', HECHO, 'Ver el informe', () => verGuardado(guardado))
+      : botonDeNav('nav-registro', DOCUMENTO, 'Registro', () => verGuardado(guardado, true)));
+  }
+  if (!registro) {
+    abrirInforme(guardado.tarea, url, nav);
+    return;
+  }
   abrirRegistro({
-    titulo: `Informe · ${titulo}`,
-    pie: 'Lo escribe el gestor con la sesión, git y la bóveda; las afirmaciones del agente llevan la marca de su prueba.',
-    url,
-    informe: true,
+    titulo: `Registro · ${guardado.tarea}`,
+    pie: `Lo que se le encargó, lo que fue diciendo y las herramientas que usó, tal como estaba al conservarlo${guardado.conservado ? ` (${guardado.conservado})` : ''}.`,
+    url: `${url}&registro=1`,
+    nav,
   });
+}
+
+function botonDeGuardados(d) {
+  const cuantos = (d.informes || []).length;
+  if (!cuantos) return null;
+  return h('button', {
+    clase: `${TARJETA} mt-3 flex w-full items-center gap-2 py-2.5 text-left text-sm font-semibold text-tinta-2 transition-colors hover:border-oro hover:text-oro`,
+    type: 'button', 'data-foco': 'informes-guardados',
+    title: 'Los informes y registros de los agentes que diste por buenos, en Informes/ del proyecto',
+    on: { click: abrirInformesGuardados },
+  }, icono(DOCUMENTO, 16), 'Informes guardados',
+  h('span', { clase: 'ml-auto rounded-full bg-niebla/12 px-2 text-xs font-semibold tabular-nums text-tinta-2' }, cuantos),
+  icono(FLECHA, 13));
+}
+
+// Confirmar un borrado en el sitio, sin ventana del navegador; si no se contesta, se cancela solo.
+let relojBorrado;
+function armarBorrado(cancelar) {
+  clearTimeout(relojBorrado);
+  relojBorrado = setTimeout(cancelar, 30000);
+}
+
+function confirmarBorrado({ texto, clase = '', foco, alBorrar, alCancelar }) {
+  return h('div', {
+    clase: `${clase} flex flex-wrap items-center gap-2 rounded-lg border border-coral/45 bg-coral/8 px-3 py-2 text-xs`,
+    role: 'group', 'aria-label': 'Confirmar el borrado',
+  },
+    h('p', { clase: 'min-w-0 flex-1 basis-56 leading-snug text-tinta-2' }, texto),
+    h('button', {
+      clase: BOTON_PELIGRO, type: 'button', 'data-foco': foco,
+      on: { click: (suceso) => { suceso.currentTarget.disabled = true; clearTimeout(relojBorrado); alBorrar(); } },
+    }, icono(PAPELERA, 13), 'Borrar'),
+    h('button', {
+      clase: 'px-1 text-xs text-tinta-3 underline decoration-niebla/40 underline-offset-4 hover:text-oro', type: 'button',
+      on: { click: () => { clearTimeout(relojBorrado); alCancelar(); } },
+    }, 'Cancelar'));
 }
 
 function pintarAgentes() {
@@ -892,11 +1073,12 @@ function pintarAgentes() {
       h('span', { clase: 'ml-auto text-xs font-normal tabular-nums text-tinta-3' },
         trabajando ? `${trabajando} trabajando` : plural(lista.length, 'sesión', 'sesiones'))),
     h('ul', { clase: 'mt-2.5 grid gap-2' }, visibles.map(filaDeAgente)),
-    lista.length > recientes.length && h('button', {
+    // `replaceChildren` pinta un `false` como texto: el botón va solo si hace falta.
+    ...(lista.length <= recientes.length ? [] : [h('button', {
       clase: 'mt-2 text-xs text-tinta-3 underline decoration-niebla/40 underline-offset-4 hover:text-oro',
       type: 'button', 'data-foco': 'anteriores', 'aria-expanded': String(estado.anteriores),
       on: { click: () => { estado.anteriores = !estado.anteriores; pintarAgentes(); } },
-    }, estado.anteriores ? 'Ver solo las últimas' : `Ver ${plural(lista.length - recientes.length, 'anterior', 'anteriores')}`));
+    }, estado.anteriores ? 'Ver solo las últimas' : `Ver ${plural(lista.length - recientes.length, 'anterior', 'anteriores')}`)]));
   if (foco) bloqueAgentes.querySelector(`[data-foco="${foco}"]`)?.focus();
 }
 
@@ -910,7 +1092,12 @@ function ponerAgentes(datos) {
   // Un agente que acaba deja escritas la bitácora y la tarea: se vuelve a leer la bóveda.
   const acabo = (antes || []).some((previo) => previo.estado === 'trabajando'
     && datos.agentes.some((agente) => agente.id === previo.id && agente.estado !== 'trabajando'));
-  if (acabo) cargar().catch(fallo);
+  // Un agente que acabó con el panel cerrado deja su borrador en esta primera consulta, después de
+  // leer el proyecto: la tarea que lo abre se vuelve a leer una vez.
+  const sinSuInforme = antes === null
+    && (estado.detalle?.tareas || []).some((tarea) => tarea.revisar && !tarea.informe && !tarea.borrador)
+    && datos.agentes.some((agente) => agente.auto && agente.estado !== 'trabajando');
+  if (acabo || sinSuInforme) cargar().catch(fallo);
 }
 
 async function accionarAgente(agente, accion) {
@@ -923,7 +1110,13 @@ async function accionarAgente(agente, accion) {
     if (accion === 'adjuntar') avisar('Sesión abierta en una terminal.');
     else {
       if (estado.elegido === proyecto) ponerAgentes({ agentes: datos.agentes, tope: estado.tope });
-      avisar('Sesión parada. Su conversación y su rama se conservan.');
+      avisar({
+        parar: 'Sesión parada. Su conversación y su rama se conservan.',
+        conservar: `Informe y registro conservados en ${datos.conservado}.`,
+        borrar: 'Agente borrado: su sesión, su worktree y su conversación.',
+      }[accion]);
+      // Conservar y borrar cambian los informes guardados y el informe que abre cada tarea.
+      if (accion !== 'parar' && estado.elegido === proyecto) cargar().catch(fallo);
     }
   } catch (error) {
     fallo(error);
@@ -1039,12 +1232,14 @@ function vistaTareas(d) {
               corte >= 0 && h('span', { clase: 'mt-1 flex items-start gap-1.5 text-xs text-tinta-3' },
                 icono(CARPETA, 13, 'mt-0.5'), h('span', { clase: 'min-w-0 wrap-anywhere' }, enLinea(texto.slice(corte + 3)))))),
           tarea.auto && !tarea.hecha && h('div', { clase: 'pb-1.5 pl-[4.3rem]' }, botonDeAgente(tarea)),
-          tarea.revisar && tarea.informe && h('div', { clase: 'pb-1.5 pl-[4.3rem]' },
+          tarea.revisar && (tarea.informe || tarea.borrador) && h('div', { clase: 'pb-1.5 pl-[4.3rem]' },
             h('button', {
-              clase: `${BOTON} text-xs`, type: 'button', title: 'El informe que dejó el agente al acabar',
+              clase: `${BOTON} text-xs`, type: 'button',
+              title: tarea.informe ? 'El informe conservado de su agente' : 'El informe que dejó el agente al acabar, aún sin conservar',
               on: {
-                click: () => abrirInforme(texto.split(' → ')[0],
-                  `/api/informe?nombre=${encodeURIComponent(estado.elegido)}&fichero=${encodeURIComponent(tarea.informe)}`),
+                click: () => abrirInforme(texto.split(' → ')[0], tarea.informe
+                  ? `/api/informe?nombre=${encodeURIComponent(estado.elegido)}&fichero=${encodeURIComponent(tarea.informe)}`
+                  : `/api/informe?nombre=${encodeURIComponent(estado.elegido)}&id=${encodeURIComponent(tarea.borrador)}`),
               },
             }, icono(HECHO, 13), 'Ver el informe')));
       }))));

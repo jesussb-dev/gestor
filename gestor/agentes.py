@@ -1,9 +1,10 @@
 """Agente autónomo: una sesión de Claude Code en segundo plano que toma una tarea `#auto`.
 
 Trabaja en su propio worktree (`claude --bg -w`), con las reglas del agente añadidas al resumen
-de arranque y un tope de tiempo que vigila systemd aunque se cierre el panel. El panel solo
-lanza, lista, para y enseña lo que hizo (el registro y el informe de `gestor/informe.py`, para el
-que el agente deja sus afirmaciones con su prueba): revisar la rama y borrar el worktree queda a mano.
+de arranque y un tope de tiempo que vigila systemd aunque se cierre el panel. El panel lanza,
+lista, para, enseña lo que hizo (el registro y el informe de `gestor/informe.py`, para el que el
+agente deja sus afirmaciones con su prueba) y borra (`claude rm`, sin perder commits que no estén ya
+en otra rama): revisar y mezclar la rama queda a mano.
 """
 
 import json

@@ -88,6 +88,49 @@ if modo == "falso":
     )
     # El `claude` de mentira escribe aquí su transcripción cuando hace como que trabaja.
     os.environ["GESTOR_FALSO_TRANSCRIPCIONES"] = str(registros)
+    if os.environ.get("AGENTE_DE_MENTIRA"):  # un agente que ya acabó y otra conversación que borrar (falso-5-conservar.mjs)
+        from gestor import informe
+
+        OTRA = "44444444-4444-4444-8444-444444444444"
+        DEL_AGENTE = "55555555-5555-4555-8555-555555555555"
+        (registros / f"{OTRA}.jsonl").write_text(
+            json.dumps({"type": "ai-title", "aiTitle": "Conversación que se borra"}) + "\n"
+            + json.dumps({"type": "cost-state", "totalCostUSD": 0.75}) + "\n",
+            encoding="utf-8",
+        )
+        tarea = "Añadir la prueba de la cola"
+        (notas / "Tareas.md").write_text(f"# Tareas — Gestor\n\n## Desarrollo\n\n- [ ] {tarea} #revisar\n", encoding="utf-8")
+        worktree = PROYECTO / ".claude" / "worktrees" / "auto-anadir-la-prueba-de-la-cola"
+        carpeta = sesiones.carpeta_de_sesiones(worktree, configuracion.sesiones)
+        carpeta.mkdir(parents=True, exist_ok=True)
+        orden = "python3 -m unittest tests.test_cola"
+        entradas = [
+            {"type": "user", "timestamp": "2026-12-21T09:00:00.000Z", "message": {"content": f"Tarea: «{tarea}»."}},
+            {"type": "assistant", "timestamp": "2026-12-21T09:01:00.000Z", "message": {"content": [
+                {"type": "text", "text": "Escribo la prueba de la cola."},
+                {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": orden}}]}},
+            {"type": "user", "timestamp": "2026-12-21T09:02:00.000Z", "toolUseResult": {"stdout": "Ran 3 tests\n\nOK"},
+             "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "Ran 3 tests\n\nOK", "is_error": False}]}},
+            {"type": "assistant", "timestamp": "2026-12-21T09:03:00.000Z", "message": {"content": [{"type": "text", "text": "Hecho: la cola tiene su prueba."}]}},
+            {"type": "cost-state", "totalCostUSD": 0.4, "totalDuration": 240000},
+            {"type": "system", "subtype": "turn_duration", "timestamp": "2026-12-21T09:03:30.000Z"},
+        ]
+        (carpeta / f"{DEL_AGENTE}.jsonl").write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in entradas), encoding="utf-8")
+        from datetime import datetime
+
+        afirmaciones, definitivo = informe.rutas(notas, configuracion.datos, "Gestor", worktree.name, datetime(2026, 12, 21, 9, 0))
+        afirmaciones.parent.mkdir(parents=True, exist_ok=True)
+        afirmaciones.write_text(json.dumps({"afirmaciones": [{"afirmacion": "La cola tiene su prueba y pasa", "orden": orden}]}), encoding="utf-8")
+        informe.apuntar(configuracion.datos, "cb35fa6e", {
+            "proyecto": "Gestor", "herramienta": "claude-code", "tarea": tarea, "lanzado": "2026-12-21T09:00:00+01:00",
+            "tope": 30, "modelo": "sonnet", "afirmaciones": str(afirmaciones), "informe": str(definitivo),
+        })
+        agentes_falsos = raiz / "agentes-falsos.json"
+        agentes_falsos.write_text(json.dumps([{
+            "id": "cb35fa6e", "cwd": str(worktree), "kind": "background", "startedAt": 1797843600000,
+            "sessionId": DEL_AGENTE, "name": f"auto · Gestor · {tarea}", "state": "done",
+        }]), encoding="utf-8")
+        os.environ["GESTOR_FALSO_AGENTES"] = str(agentes_falsos)
     PanelDeVerdad = servidor.Panel
     servidor.Panel = lambda configuracion, claude, detectadas: PanelDeVerdad(
         configuracion, claude=str(Path(__file__).with_name("falso-claude.py")), lanzar=apuntar, detectadas=detectadas

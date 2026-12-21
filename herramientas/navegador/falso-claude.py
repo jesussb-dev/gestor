@@ -14,8 +14,28 @@ import sys
 import time
 import tty
 
-if sys.argv[1:2] == ["agents"]:
-    print("[]")
+# Sesiones en segundo plano de mentira: las de `GESTOR_FALSO_AGENTES` (un JSON como el de
+# `claude agents --json`), que `rm` quita de la lista y `stop` deja paradas. Sin él, no hay ninguna.
+AGENTES_FALSOS = os.environ.get("GESTOR_FALSO_AGENTES")
+if sys.argv[1:2] in (["agents"], ["rm"], ["stop"]):
+    lista = json.loads(open(AGENTES_FALSOS, encoding="utf-8").read()) if AGENTES_FALSOS and os.path.exists(AGENTES_FALSOS) else []
+    if sys.argv[1] == "agents":
+        print(json.dumps(lista))
+        sys.exit(0)
+    identificador = sys.argv[2] if len(sys.argv) > 2 else ""
+    if not any(agente.get("id") == identificador for agente in lista):
+        print(f"No background session {identificador}", file=sys.stderr)
+        sys.exit(1)
+    if sys.argv[1] == "rm":
+        lista = [agente for agente in lista if agente.get("id") != identificador]
+        print(f"removed {identificador}")
+    else:
+        for agente in lista:
+            if agente.get("id") == identificador:
+                agente.pop("pid", None)
+                agente["state"] = "stopped"
+    with open(AGENTES_FALSOS, "w", encoding="utf-8") as fichero:
+        fichero.write(json.dumps(lista))
     sys.exit(0)
 
 
