@@ -39,9 +39,13 @@ export default {
             if (sesion && sesion.parentID) hijas.add(sesion.id);
             else if (sesion) apuntar({ s: "inicio", origen: "startup", sesion: sesion.id });
           }
-          else if (event.type === "session.idle") apuntar({ s: "fin" });
+          else if (event.type === "session.idle") {
+            // El fin de un subagente no es el del turno: la conversación sigue.
+            if (!hijas.has(event.properties && event.properties.sessionID)) apuntar({ s: "fin" });
+          }
           else if (event.type === "message.updated") {
             const mensaje = event.properties && event.properties.info;
+            if (mensaje && hijas.has(mensaje.sessionID)) return; // su contexto y su modelo son otros
             const total = mensaje && mensaje.tokens && mensaje.tokens.total;
             // Solo un mensaje del asistente ya acabado trae el contexto de verdad.
             if (mensaje && mensaje.role === "assistant" && mensaje.time && mensaje.time.completed && total > 0 && contextos.get(mensaje.id) !== total) {
@@ -54,11 +58,12 @@ export default {
       // Salta una vez por mensaje, antes de pedir nada a ningún modelo. Aquí solo se decide: si el error
       // sale de este gancho, la interfaz de la 1.19.6 borra el mensaje y no enseña por qué.
       "chat.message": async (entrada, salida) => {
+        if (hijas.has(entrada.sessionID)) return; // un subagente: ni es otro turno ni se frena
         apuntar({ s: "peticion" });
         const elegido = (salida && salida.message && salida.message.model) || entrada.model;
         const modelo = elegido && `${elegido.providerID}/${elegido.modelID}`;
         cortadas.delete(entrada.sessionID);
-        if (!MODELO || !modelo || modelo === MODELO || hijas.has(entrada.sessionID) || avisados.has(modelo)) return;
+        if (!MODELO || !modelo || modelo === MODELO || avisados.has(modelo)) return;
         avisados.add(modelo);
         cortadas.set(entrada.sessionID, `Gestor: no se ha enviado. Iba a ${modelo} y el panel pidió ${MODELO}. Si lo quieres así, envíalo otra vez.`);
       },

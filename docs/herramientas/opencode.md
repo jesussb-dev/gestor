@@ -174,7 +174,11 @@ abierta. Así, un modelo que OpenCode rechaza y cambia por uno gratuito no recib
 - **Comprobado en la interfaz del 1.19.6** (pseudoterminal, carpeta aislada): pidiendo
   `opencode/glm-5.3-flash-free`, el primer mensaje se cortó con el aviso a la vista y el segundo respondió con
   Big Pickle; pidiendo `opencode/big-pickle`, no interviene.
-- **No cubre** Konsole (sin plugin) ni los subagentes, que pueden tener modelo propio. El agente autónomo no lo
+- **Subagentes:** pasan sin aviso, porque pueden tener modelo propio. Comprobado con uno real (`task`, con
+  `opencode/deepseek-v4.1-flash-free` y la principal en Big Pickle): su `session.created`, con `parentID`, llega
+  antes que su mensaje. Tampoco apuntan en «En vivo» su contexto, su modelo ni su fin de turno; sí los
+  ficheros que tocan. Sin comprobar: uno que se retome tras cerrar OpenCode, que no repetiría ese suceso.
+- **No cubre** Konsole (sin plugin). El agente autónomo no lo
   necesita: `opencode run` con ese mismo modelo rechazado termina con error, sin usar otro.
 
 ### La barra lateral

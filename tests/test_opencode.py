@@ -230,6 +230,10 @@ const ruta = process.argv[2];
 await ganchos.event?.({ event: { type: 'session.created', properties: { sessionID: 'ses_d73bbef65ffeq3bCG7sgHzEyMd', info: { id: 'ses_d73bbef65ffeq3bCG7sgHzEyMd' } } } });
 await ganchos.event?.({ event: { type: 'session.created', properties: { info: { id: 'ses_hijadesubagente00', parentID: 'ses_d73bbef65ffeq3bCG7sgHzEyMd' } } } });
 await ganchos['chat.message']?.({}, { parts: [] });
+// Lo que manda el subagente, con su propio contexto y su modelo.
+await ganchos['chat.message']?.({ sessionID: 'ses_hijadesubagente00' }, { parts: [] });
+await ganchos.event?.({ event: { type: 'message.updated', properties: { info: { id: 'h1', sessionID: 'ses_hijadesubagente00', role: 'assistant', modelID: 'otro', tokens: { total: 9 }, time: { completed: 1 } } } } });
+await ganchos.event?.({ event: { type: 'session.idle', properties: { sessionID: 'ses_hijadesubagente00' } } });
 await ganchos['tool.execute.before']?.({ tool: 'read', callID: 'c1' }, { args: { filePath: ruta } });
 await ganchos['tool.execute.after']?.({ tool: 'read', callID: 'c1', args: { filePath: ruta } }, {});
 await ganchos['tool.execute.before']?.({ tool: 'write', callID: 'c2' }, { args: { filePath: ruta + '.nuevo', content: 'SECRETO' } });
@@ -316,7 +320,7 @@ class ElPluginDeEnVivo(unittest.TestCase):
             [("inicio", None, None), ("peticion", None, None), ("antes", "Read", "c1"), ("despues", "Read", "c1"),
              ("antes", "Write", "c2"), ("uso", None, None), ("fin", None, None)],
         )
-        self.assertEqual(lineas[0]["sesion"], SES)  # la hija (subagente) no apunta nada
+        self.assertEqual(lineas[0]["sesion"], SES)  # la hija (subagente) no apunta su turno, su contexto ni su fin
         self.assertTrue(lineas[4]["nuevo"])
         self.assertNotIn("nuevo", lineas[2])
         self.assertEqual((lineas[5]["contexto"], lineas[5]["modelo"]), (500, "m"))
