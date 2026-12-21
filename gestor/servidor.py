@@ -336,6 +336,8 @@ class Panel:
             herramienta.borrar_sesion(proyecto, self.configuracion, sesion)
         except OSError as error:
             raise Fallo(500, f"No se pudo borrar la conversación: {error.strerror or error}") from error
+        except FalloDeHerramienta as fallo:
+            raise Fallo(500, f"No se pudo borrar la conversación: {fallo}") from fallo
         return {"borrada": sesion}
 
     def _herramientas_de_sesion(self):

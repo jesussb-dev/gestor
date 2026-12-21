@@ -189,11 +189,15 @@ def orden_de_lanzamiento(proyecto, configuracion, tarea, fichero, claude="claude
     modelo = _modelo(configuracion, modelo)
     if modelo:
         orden += ["--model", modelo]
-    encargo = (
+    return [*orden, encargo(proyecto, tarea)]
+
+
+def encargo(proyecto, tarea):
+    """El mensaje con el que empieza la sesión del agente, sea de la herramienta que sea."""
+    return (
         f"Tarea de {proyecto.notas / 'Tareas.md'}: «{tarea.texto}». "
         "Hazla siguiendo las reglas del agente autónomo de tus instrucciones."
     )
-    return [*orden, encargo]
 
 
 def id_lanzado(salida):

@@ -319,3 +319,59 @@ aislados):
   gestor lo pasó con `-m`, pero OpenCode avisó «Model opencode/glm-5.3-flash-free is not valid» y usó Big
   Pickle (vídeo `2026-12-20-detectar-modelo-que-opencode-rechaza.webm`). Comprobar el modelo con
   `opencode models` no bastaría.
+
+## Fase 4: el agente autónomo (2026-12-21)
+
+**Comprobado con el 1.19.6 de verdad** (el último en npm ese día), instalado con `npm` en una carpeta
+desechable con `HOME` y `XDG_*` aislados, sobre un repo de juguete con un worktree por prueba y el modelo
+gratuito `opencode/big-pickle`. Solo se le enviaron los encargos de prueba («crea hola.txt», «ejecuta
+`ls /noexiste`»…) y lo que había en ese repo de juguete.
+
+- **Sin `--bg`, una unidad de systemd.** `systemd-run --user --unit=… -- opencode run --auto --format json
+  --title … --dir <worktree> -m <modelo> "<encargo>"` trabaja sin nadie delante y termina sola al acabar su
+  turno, con código 0. La unidad tiene que llevar `HOME`, `XDG_*`, `PATH` y `OPENCODE_CONFIG_CONTENT` con
+  `--setenv`: el gestor de systemd de usuario no hereda el entorno de quien lo llama.
+- **El tope en la propia unidad:** con `RuntimeMaxSec`, al vencer systemd manda SIGTERM, OpenCode no se
+  para, y a los `TimeoutStopSec` (5 s) llega SIGKILL a todo su grupo: también el `sleep 300` que estaba
+  ejecutando. La unidad queda `failed` con `Result=timeout`.
+- **Cómo acabó, por `ExecStopPost`:** una orden que escribe `$SERVICE_RESULT $EXIT_CODE $EXIT_STATUS` en un
+  fichero se ejecuta en todos los casos: al acabar bien escribió `success exited 0`; cortada por el tope,
+  `timeout killed KILL`; con `systemctl --user kill -s KILL`, `signal killed KILL` (al momento). Con
+  `systemctl stop` tarda los 5 s y da `timeout`, igual que el tope: por eso «Parar» usa `kill -s KILL`. Una
+  unidad que acaba bien desaparece; con `--collect` también la que falla, y lo que queda es ese fichero.
+- **Lo que hizo, en la tabla `part`** de su base (`message_id`, `session_id`, `time_created`, `data` en
+  JSON). Cada herramienta es una parte `{"type": "tool", "tool": …, "state": {"status", "input", …}}`:
+  - `bash`: `input.command`; acabada, `status: completed` con `metadata.output` y `metadata.exit` (`ls
+    /noexiste` dio 2); negada por una regla, `status: error` con el texto de la regla en `state.error`; la
+    que cortó el tope se queda en `status: running`.
+  - `write` y `edit`: `input.filePath` (ruta absoluta). `skill`: `input.name`.
+  - `step-finish` con `reason: "stop"` es el final del turno (`tool-calls` entre pasos), con `tokens` y
+    `cost`. En la sesión cortada por el tope, el último mensaje del asistente no tiene `time.completed`.
+  - `session.time_updated` no es lo último que hizo: hubo partes 5 s después. El final sale de las partes.
+  - Los sucesos de `--format json` son las mismas partes con su `sessionID`.
+- **Permisos, en `OPENCODE_CONFIG_CONTENT`** con la forma de 1.19.6 (`permission`, un objeto; la
+  documentación de ahora describe otra, `permissions`, una lista, que esta versión no usa):
+  - `"bash": {"*": "allow", "git push*": "deny", "git * push*": "deny", "git merge*": "deny", "git * merge*":
+    "deny", "gh pr *": "deny"}` negó `git push origin HEAD`, `cd . && git push origin HEAD` (mira cada
+    orden de una línea compuesta), `git -C . push origin HEAD`, `git -C . merge main` y `gh pr create --fill`,
+    y dejó `git log --oneline --merges`. Con solo `git push*`, `git -C . push` **se coló**.
+  - `"external_directory": {"*": "deny", "<carpeta>/*": "allow"}` dejó escribir y editar en `<carpeta>` y negó
+    escribir en otra y `cat <otra>/b.txt`; pero **`echo c > <otra>/c.txt` se coló**: no mira las
+    redirecciones. Las reglas son una primera barrera; el informe sigue buscando las órdenes prohibidas
+    por su texto (`informe.prohibidas`).
+- **Skills:** con `"skills": ["<carpeta>"]` en la configuración, el modelo cargó la de esa carpeta con su
+  herramienta `skill` (`input.name`). La regla 4 («carga la skill … con la herramienta Skill») vale tal cual.
+- **Borrar:** `opencode session delete <id>` la quitó de la base, con sus partes, desde cualquier carpeta
+  (código 0); una que no existe da código 1 y «Session not found».
+
+**Cómo lo usa el gestor** (`gestor/herramientas/opencode_agentes.py`):
+- Cada agente es la unidad `gestor-opencode-<id>`, con un id de 8 cifras hexadecimales que pone el gestor
+  (como los de Claude Code, para que sus apuntes e informes sirvan igual), y una carpeta en los datos del
+  gestor (`opencode-agentes/<id>/`) con lo que se sabe de él, el fichero de cómo acabó, sus sucesos y sus
+  errores.
+- El worktree y la rama los crea el gestor (`git worktree add`), en el mismo sitio y con el mismo nombre que
+  los de Claude Code (`.claude/worktrees/auto-…`, `worktree-auto-…`): el informe, el aviso de worktree
+  repetido y el borrado sirven igual.
+- Estado: unidad activa → trabajando; `success` → terminado; lo demás (tope, parada, fallo) → parado. No
+  hay «esperando»: con `--auto` nadie pregunta.
+- Puede escribir fuera de su worktree solo en la bóveda, en la carpeta de sus afirmaciones y en `/tmp`.

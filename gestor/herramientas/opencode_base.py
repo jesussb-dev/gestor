@@ -2,9 +2,12 @@
 
 Comprobado con 1.19.6 (`docs/herramientas/opencode.md` · «Fase 3»). `session list` solo da las del
 proyecto de la carpeta desde la que se lanza y arranca Node en cada llamada; la base tiene lo mismo
-para todas las carpetas y se lee en milisegundos. Solo se consultan las tablas `session` y `message`:
-la base guarda también cuentas y credenciales, que el Gestor no mira.
+para todas las carpetas y se lee en milisegundos. Solo se consultan las tablas `session`, `message` y
+`part` (lo que hizo cada sesión, para el informe de los agentes): la base guarda también cuentas y
+credenciales, que el Gestor no mira.
 """
+
+import json
 
 import contextlib
 import os
@@ -131,3 +134,69 @@ def uso_desde(datos, desde, hasta, tramos):
         if dolares is not None:
             coste += dolares
     return {"desde": desde, "tramo": ancho, "tramos": reparto, "tokens": sum(reparto), "coste": coste}
+
+
+# ---------- Lo que necesita el agente autónomo ----------
+
+_CARPETA_DE_SESION = "SELECT directory FROM session WHERE id = ?"
+
+_ULTIMA_DE_LA_CARPETA = """
+SELECT id FROM session WHERE directory IN (?, ?) AND parent_id IS NULL
+ORDER BY time_created DESC LIMIT 1
+"""
+
+# Las partes del hilo principal, en orden, con el papel del mensaje al que pertenecen. Las de sus
+# subagentes son de otra sesión (con madre) y no salen.
+_PARTES = """
+SELECT p.time_created, p.time_updated, p.data,
+  CASE WHEN json_valid(m.data) THEN json_extract(m.data, '$.role') END
+FROM part p LEFT JOIN message m ON m.id = p.message_id
+WHERE p.session_id = ?
+ORDER BY p.time_created, p.id
+"""
+
+_CARPETAS_BAJO = "SELECT DISTINCT directory FROM session WHERE substr(directory, 1, ?) = ?"
+
+
+def _consultar(datos, que, *consultas):
+    """Lo que dan las consultas, o None si no hay base; un esquema distinto se cuenta con el motivo."""
+    try:
+        with _abrir(datos) as conexion:
+            if conexion is None:
+                return None
+            return [conexion.execute(sql, parametros).fetchall() for sql, parametros in consultas]
+    except _ILEGIBLE as error:
+        raise FalloDeHerramienta(f"No se pudo leer {que} de OpenCode: {error}") from error
+
+
+def carpeta_de_sesion(datos, sesion):
+    """La carpeta en la que se abrió una sesión, o None si no está."""
+    filas = _consultar(datos, "la sesión", (_CARPETA_DE_SESION, (sesion,)))
+    return filas[0][0][0] if filas and filas[0] and isinstance(filas[0][0][0], str) else None
+
+
+def ultima_de_la_carpeta(datos, carpeta):
+    """La sesión de primer nivel más reciente abierta en `carpeta`, o None."""
+    filas = _consultar(datos, "la sesión", (_ULTIMA_DE_LA_CARPETA, (str(carpeta), os.path.realpath(carpeta))))
+    return filas[0][0][0] if filas and filas[0] else None
+
+
+def partes_de(datos, sesion):
+    """Lo que hizo una sesión: sus partes `(creada, actualizada, data, papel)`, en orden, con las horas
+    en milisegundos; `data` es None si no es JSON. Lista vacía si no hay base o no está."""
+    filas = _consultar(datos, "lo que hizo la sesión", (_PARTES, (sesion,)))
+    partes = []
+    for creada, actualizada, crudo, papel in filas[0] if filas else []:
+        try:
+            data = json.loads(crudo) if isinstance(crudo, str) else None
+        except ValueError:
+            data = None
+        partes.append((_numero(creada), _numero(actualizada), data, papel if isinstance(papel, str) else None))
+    return partes
+
+
+def carpetas_bajo(datos, raiz):
+    """Las carpetas, dentro de `raiz`, en las que se abrió alguna sesión (las de los worktrees)."""
+    prefijo = os.path.join(os.path.realpath(raiz), "")
+    filas = _consultar(datos, "las sesiones", (_CARPETAS_BAJO, (len(prefijo), prefijo)))
+    return sorted(fila[0] for fila in filas[0]) if filas else []

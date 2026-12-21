@@ -15,7 +15,7 @@ import json
 import os
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from gestor import boveda, servicios
@@ -251,6 +251,79 @@ def de_claude_code(entradas):
         orden = entrada.get("command") if nombre == "Bash" and isinstance(entrada, dict) else None
         if isinstance(orden, str):
             transcripcion.ordenes.append(Ejecucion(orden, EN_CURSO, None, "", transcripcion.fin))
+    return transcripcion
+
+
+# ---------- La transcripción de OpenCode ----------
+
+_ESCRITORES_DE_OPENCODE = ("write", "edit", "multiedit")
+
+
+def _hora_de_ms(milisegundos):
+    """En el formato de las horas de Claude Code, para que el resto del informe las trate igual."""
+    if not _numero(milisegundos):
+        return None
+    try:
+        momento = datetime.fromtimestamp(milisegundos / 1000, timezone.utc)
+    except (OverflowError, OSError, ValueError):
+        return None
+    return momento.strftime("%Y-%m-%dT%H:%M:%S.") + f"{int(milisegundos) % 1000:03d}Z"
+
+
+def _parte_de_opencode(transcripcion, datos, hora):
+    estado = datos.get("state")
+    if datos.get("type") != "tool" or not isinstance(estado, dict):
+        return
+    nombre, situacion = datos.get("tool"), estado.get("status")
+    entrada = estado.get("input") if isinstance(estado.get("input"), dict) else {}
+    if nombre == "bash":
+        orden = entrada.get("command")
+        if not isinstance(orden, str):
+            return
+        metadatos = estado.get("metadata") if isinstance(estado.get("metadata"), dict) else {}
+        codigo = metadatos.get("exit")
+        if situacion == "completed" and _numero(codigo):
+            resultado, numero, salida = (BIEN, 0, metadatos.get("output")) if codigo == 0 else (FALLO, int(codigo), metadatos.get("output"))
+        elif situacion in ("pending", "running"):
+            resultado, numero, salida = EN_CURSO, None, ""
+        else:  # negada, con error, o acabada sin que conste su código
+            resultado, numero, salida = ERROR, None, estado.get("error") or metadatos.get("output")
+        salida = salida if isinstance(salida, str) else ""
+        transcripcion.ordenes.append(Ejecucion(orden, resultado, numero, _trozo(salida), hora))
+    elif situacion != "completed":
+        return
+    elif nombre in _ESCRITORES_DE_OPENCODE:
+        _escrito(transcripcion, entrada.get("filePath"))
+    elif nombre == "skill":
+        skill = _cadena(entrada.get("name"))
+        if skill and skill not in transcripcion.skills:
+            transcripcion.skills.append(skill)
+
+
+def de_opencode(partes):
+    """La transcripción de una sesión de OpenCode: las partes de su base (`(creada, actualizada, data, …)`,
+    con las horas en milisegundos; `opencode_base.partes_de`), solo las de la sesión principal. La duración, el worktree y su
+    rama no están en ellas: los pone quien lanzó al agente."""
+    transcripcion = Transcripcion()
+    coste = None
+    ultima = None
+    for creada, actualizada, datos, *_ in sorted(partes, key=lambda p: p[0] if _numero(p[0]) else 0):
+        hora = _hora_de_ms(actualizada) or _hora_de_ms(creada)
+        if hora:
+            transcripcion.inicio = transcripcion.inicio or _hora_de_ms(creada) or hora
+            ultima = max(ultima or hora, hora)
+        if not isinstance(datos, dict):
+            continue
+        if datos.get("type") == "step-finish":
+            if _numero(datos.get("cost")):
+                coste = (coste or 0.0) + datos["cost"]
+            if datos.get("reason") == "stop":
+                transcripcion.fin_de_turno = hora or ""
+            continue
+        transcripcion.fin_de_turno = None
+        _parte_de_opencode(transcripcion, datos, hora)
+    transcripcion.fin = ultima
+    transcripcion.coste = coste
     return transcripcion
 
 

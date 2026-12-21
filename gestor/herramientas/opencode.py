@@ -1,8 +1,8 @@
 """OpenCode como segunda herramienta del panel: abrir, continuar la última y reanudar una sesión, su
-lista con el uso de cada una (leída de su base) y «En vivo» con un plugin.
+lista con el uso de cada una (leída de su base), «En vivo» con un plugin y el agente autónomo
+(`opencode_agentes`).
 
-Lo que sabemos de ella está en `docs/herramientas/opencode.md` (comprobado con 1.19.6). Sin agente
-autónomo: es una fase posterior.
+Lo que sabemos de ella está en `docs/herramientas/opencode.md` (comprobado con 1.19.6).
 """
 
 import json
@@ -11,7 +11,8 @@ from pathlib import Path
 from gestor import sesiones, vivo
 from gestor.config import Configuracion
 from gestor.herramientas import opencode_base
-from gestor.herramientas.base import Capacidades
+from gestor.herramientas.base import Capacidades, FalloDeHerramienta
+from gestor.herramientas.opencode_agentes import AgentesDeOpenCode
 
 GANCHO = Path(__file__).with_name("opencode_vivo.js")  # el plugin de «En vivo»
 PLUGINS = [GANCHO.as_uri()]  # lo que carga cada sesión del panel, y lo que se precalienta
@@ -20,15 +21,18 @@ PLUGINS = [GANCHO.as_uri()]  # lo que carga cada sesión del panel, y lo que se 
 class OpenCode:
     nombre = "opencode"
     capacidades = Capacidades(
-        reanudar=True, nombrar=False, listar_sesiones=True, uso=True, en_vivo=True, agente=False,
-        continuar_ultima=True,
+        reanudar=True, nombrar=False, listar_sesiones=True, uso=True, en_vivo=True, agente=True,
+        continuar_ultima=True, borrar=True,
     )
-    modelos = ()
+    modelos = ()  # el agente usa el modelo de OpenCode que se detectó, sin elegir otro
 
-    def __init__(self, modelo, ejecutable="opencode", datos=None):
+    def __init__(self, modelo, ejecutable="opencode", datos=None, agentes=None, encargado=None):
         self.modelo = modelo
         self.ejecutable = ejecutable
         self.datos = Path(datos) if datos is not None else Configuracion.opencode  # la carpeta de su base
+        # `agentes`: dónde se apunta lo de sus agentes autónomos, en los datos del gestor.
+        carpeta = Path(agentes) if agentes is not None else Configuracion.datos / "opencode-agentes"
+        self.encargado = encargado or AgentesDeOpenCode(carpeta, opencode=ejecutable, datos=self.datos)
 
     def preparar_ganchos(self, configuracion):
         """(ajustes, avisos) de «En vivo»: OpenCode no lleva ajustes, solo el fichero de avisos."""
@@ -37,6 +41,11 @@ class OpenCode:
     def listar_sesiones(self, proyecto, configuracion):
         """Las de la carpeta del proyecto que se pueden reanudar, de la más reciente a la más antigua."""
         return [s for s in opencode_base.sesiones_de(self.datos, proyecto.ruta) if sesiones.es_id_de_opencode(s.id)]
+
+    def sesiones_de_agentes(self, proyecto, configuracion):
+        """Las de los worktrees de sus agentes: no se listan para reanudar, pero lo que gastan es del proyecto."""
+        raiz = Path(proyecto.ruta) / ".claude" / "worktrees"
+        return [sesion for carpeta in opencode_base.carpetas_bajo(self.datos, raiz) for sesion in opencode_base.sesiones_de(self.datos, carpeta)]
 
     def orden_de_sesion(self, proyecto, configuracion, resumen, hoy, continuar=False, avisos=None, reanudar=None):
         """Orden de OpenCode: el resumen de arranque va por `instructions` de una configuración que
@@ -70,3 +79,35 @@ class OpenCode:
         OpenCode no tiene ventana de cuota propia: no hay un límite que llenar, así que el panel
         enseña cuándo se usó y cuánto, leído de su base."""
         return opencode_base.uso_desde(self.datos, ahora - 5 * 3600, ahora, 10)
+
+    # ---------- El agente autónomo ----------
+
+    def listar_agentes(self, proyecto):
+        return self.encargado.listar(proyecto)
+
+    def lanzar_agente(self, proyecto, configuracion, tarea, modelo=None):
+        if modelo is not None:
+            raise FalloDeHerramienta("El agente de OpenCode usa el modelo que se detectó; no se elige otro.")
+        return self.encargado.lanzar(proyecto, configuracion, tarea, self.modelo)
+
+    def parar_agente(self, proyecto, identificador):
+        return self.encargado.parar(proyecto, identificador)
+
+    def registro_de_agente(self, configuracion, sesion):
+        return self.encargado.registro(sesion)
+
+    def transcripcion_de_agente(self, configuracion, sesion):
+        return self.encargado.transcripcion(sesion)
+
+    def borrar_agente(self, proyecto, identificador, rama):
+        return self.encargado.borrar(proyecto, identificador, rama)
+
+    def borrar_sesion(self, proyecto, configuracion, sesion):
+        return self.encargado.borrar_sesion(proyecto, sesion)
+
+    def orden_de_adjuntar(self, identificador):
+        return self.encargado.orden_de_adjuntar(identificador)
+
+    def opciones_de_modelo(self, configuracion):
+        """Una sola: el modelo con el que se detectó OpenCode."""
+        return [{"id": None, "nombre": self.modelo, "nota": "El modelo de OpenCode con el que arrancó el gestor", "defecto": True}]

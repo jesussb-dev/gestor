@@ -11,12 +11,14 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from gestor import config, servidor, sesiones, vivo
+from gestor import config, servicios, servidor, sesiones, vivo
 from gestor.herramientas import Capacidades, FalloDeHerramienta, opencode_base
 from gestor.herramientas.detectar import SIN_MODELO, Detectada
 from gestor.herramientas.opencode import GANCHO, OpenCode
+from gestor.herramientas.opencode_agentes import AgentesDeOpenCode
 from tests.test_config import CarpetaTemporal
 from tests.test_precalentar import Lenta
+from tests.test_servicios import Maquina
 from tests.test_servidor import ID, ConServidor
 
 PROYECTO = SimpleNamespace(nombre="Demo")
@@ -160,8 +162,8 @@ class Adaptador(unittest.TestCase):
         self.assertEqual(
             OpenCode(MODELO).capacidades,
             Capacidades(
-                reanudar=True, nombrar=False, listar_sesiones=True, uso=True, en_vivo=True, agente=False,
-                continuar_ultima=True,
+                reanudar=True, nombrar=False, listar_sesiones=True, uso=True, en_vivo=True, agente=True,
+                continuar_ultima=True, borrar=True,
             ),
         )
 
@@ -347,7 +349,11 @@ class ConOpenCode(ConServidor):
              {"id": "ses_deotracarpeta0000", "directory": str(self.repo.parent / "SinFicha"), "title": "De otra carpeta"}],
             [(SES, respuesta(8298), 1_796_000_000_000)],
         )
-        self.panel.otras = {"opencode": OpenCode(MODELO, datos=self.datos_opencode)}
+        self.maquina = Maquina()
+        encargado = AgentesDeOpenCode(
+            self.configuracion.datos / "opencode-agentes", datos=self.datos_opencode, ejecutar=self.maquina.ejecutar, camino="/usr/bin"
+        )
+        self.panel.otras = {"opencode": OpenCode(MODELO, datos=self.datos_opencode, encargado=encargado)}
 
     def test_el_detalle_mezcla_las_dos_herramientas_por_fecha(self):
         _, datos = self.pedir("GET", "/api/proyecto?nombre=Demo")
@@ -355,13 +361,18 @@ class ConOpenCode(ConServidor):
         self.assertEqual((datos["sesiones"][0]["contexto"], datos["sesiones"][0]["coste"]), (8298, 0.42))
         self.assertEqual(datos["aviso_sesiones"], [])
 
-    def test_las_de_opencode_no_se_borran_desde_el_panel(self):
-        # Sin OpenCode en el equipo no se ha podido ver qué deja de cada una: solo se borran las de Claude Code.
+    def test_las_de_opencode_se_borran_con_opencode(self):
+        # Comprobado con la 1.19.6: `opencode session delete` la quita de su base con todo lo suyo.
         _, datos = self.pedir("GET", "/api/proyecto?nombre=Demo")
-        self.assertEqual([(s["id"], s["borrable"]) for s in datos["sesiones"]], [(SES, False), (ID, True)])
+        self.assertEqual([(s["id"], s["borrable"]) for s in datos["sesiones"]], [(SES, True), (ID, True)])
         estado, datos = self.pedir("POST", "/api/borrar", {"proyecto": "Demo", "sesion": SES})
-        self.assertEqual((estado, datos["error"]), (409, "Las conversaciones de esa herramienta no se borran desde el panel."))
-        self.assertEqual([s["id"] for s in self.pedir("GET", "/api/proyecto?nombre=Demo")[1]["sesiones"]], [SES, ID])
+        self.assertEqual((estado, datos), (200, {"borrada": SES}))
+        self.assertEqual([paso["orden"] for paso in self.maquina.lanzadas(["opencode"])], [["opencode", "session", "delete", SES]])
+
+    def test_si_opencode_no_la_borra_se_cuenta(self):
+        self.maquina.responder(["opencode", "session"], servicios.Resultado(1, "", "Error: database is locked"))
+        estado, datos = self.pedir("POST", "/api/borrar", {"proyecto": "Demo", "sesion": SES})
+        self.assertEqual((estado, datos["error"]), (500, "No se pudo borrar la conversación: Error: database is locked"))
 
     def test_la_lista_de_proyectos_cuenta_las_dos(self):
         _, datos = self.pedir("GET", "/api/proyectos")

@@ -136,6 +136,98 @@ class LaTranscripcion(unittest.TestCase):
         self.assertFalse(cortado.turno_acabado)
 
 
+# Las partes de la base de OpenCode (tabla `part`), con la forma que dejó la 1.19.6 de verdad:
+# (creada, actualizada, data) con las horas en milisegundos.
+MS = 1797870600000  # 2026-12-21T16:30:00.000Z
+
+
+def parte(datos, creada=0, actualizada=None):
+    return (MS + creada, MS + (creada if actualizada is None else actualizada), datos)
+
+
+def herramienta(nombre, entrada, estado="completed", creada=0, actualizada=None, **mas):
+    return parte({"type": "tool", "tool": nombre, "callID": f"c{creada}", "state": {"status": estado, "input": entrada, **mas}}, creada, actualizada)
+
+
+def bash(texto, salida="", codigo=0, creada=0, actualizada=None):
+    metadatos = {"output": salida, "exit": codigo, "truncated": False}
+    return herramienta("bash", {"command": texto}, metadata=metadatos, creada=creada, actualizada=actualizada)
+
+
+def paso(razon, coste=0, creada=0):
+    return parte({"type": "step-finish", "reason": razon, "cost": coste, "tokens": {"total": 7000}}, creada)
+
+
+NEGADA = "The user has specified a rule which prevents you from using this specific tool call."
+
+
+class LaTranscripcionDeOpenCode(unittest.TestCase):
+    def test_cada_orden_con_su_resultado_y_el_final_de_su_salida(self):
+        t = informe.de_opencode(
+            [
+                bash("python3 -m unittest", "Ran 3 tests\n\nOK\n", 0, 1000, 2000),
+                bash("ls /noexiste", "ls: no se puede acceder a '/noexiste'\n", 2, 3000),
+                herramienta("bash", {"command": "git push origin HEAD"}, "error", 4000, error=NEGADA),
+            ]
+        )
+        self.assertEqual(
+            [(e.orden, e.resultado, e.codigo, e.salida, e.hora) for e in t.ordenes],
+            [
+                ("python3 -m unittest", informe.BIEN, 0, "Ran 3 tests\n\nOK", "2026-12-21T16:30:02.000Z"),
+                ("ls /noexiste", informe.FALLO, 2, "ls: no se puede acceder a '/noexiste'", "2026-12-21T16:30:03.000Z"),
+                ("git push origin HEAD", informe.ERROR, None, NEGADA, "2026-12-21T16:30:04.000Z"),
+            ],
+        )
+
+    def test_una_orden_acabada_sin_codigo_no_sale_bien(self):
+        (ejecucion,) = informe.de_opencode([herramienta("bash", {"command": "make"}, metadata={"output": "…"})]).ordenes
+        self.assertEqual((ejecucion.resultado, ejecucion.codigo), (informe.ERROR, None))
+
+    def test_la_orden_que_corto_el_tope_sigue_en_curso(self):
+        t = informe.de_opencode([bash("cat lento.py", creada=1000), herramienta("bash", {"command": "sleep 300"}, "running", 2000)])
+        self.assertEqual([(e.orden, e.resultado) for e in t.ordenes], [("cat lento.py", informe.BIEN), ("sleep 300", informe.EN_CURSO)])
+
+    def test_los_ficheros_escritos_sin_repetir_y_sin_los_que_fallaron(self):
+        t = informe.de_opencode(
+            [
+                herramienta("write", {"filePath": "/repo/x.py", "content": "a"}),
+                herramienta("write", {"filePath": "/fuera/y.py", "content": "b"}, "error", error=NEGADA),
+                herramienta("edit", {"filePath": "/repo/./x.py", "oldString": "a", "newString": "b"}),
+                herramienta("multiedit", {"filePath": "/repo/z.py", "edits": []}),
+            ]
+        )
+        self.assertEqual(t.escritos, ["/repo/x.py", "/repo/z.py"])
+
+    def test_las_skills_que_cargo(self):
+        t = informe.de_opencode(
+            [herramienta("skill", {"name": "escribir-y-verificar-codigo"}), herramienta("skill", {"name": "otra"}, "error", error="no")]
+        )
+        self.assertEqual(t.skills, ["escribir-y-verificar-codigo"])
+
+    def test_cuando_empezo_y_acabo_y_cuanto_costo(self):
+        t = informe.de_opencode(
+            [
+                parte({"type": "text", "text": "Encargo"}, 0),
+                bash("ls", creada=1000, actualizada=9000),
+                paso("tool-calls", 0.25, 5000),
+                paso("stop", 0.5, 7000),
+            ]
+        )
+        self.assertEqual((t.inicio, t.fin, t.coste), ("2026-12-21T16:30:00.000Z", "2026-12-21T16:30:09.000Z", 0.75))
+
+    def test_sabe_si_lo_ultimo_que_hizo_fue_acabar_su_turno(self):
+        acabado = informe.de_opencode([bash("ls", creada=1000), paso("tool-calls", creada=2000), paso("stop", creada=3000)])
+        self.assertEqual(acabado.fin_de_turno, "2026-12-21T16:30:03.000Z")
+        a_medias = informe.de_opencode([bash("ls", creada=1000), paso("tool-calls", creada=2000)])
+        self.assertFalse(a_medias.turno_acabado)
+        siguio = informe.de_opencode([paso("stop", creada=1000), parte({"type": "step-start"}, 2000), bash("pytest", creada=3000)])
+        self.assertFalse(siguio.turno_acabado)
+
+    def test_lo_que_no_se_entiende_no_la_tumba(self):
+        t = informe.de_opencode([parte("no es un objeto"), parte({"type": "tool", "tool": "bash", "state": None}), (None, None, {})])
+        self.assertEqual((t.ordenes, t.escritos, t.inicio), ([], [], "2026-12-21T16:30:00.000Z"))
+
+
 class Cotejar(unittest.TestCase):
     def setUp(self):
         self.t = informe.de_claude_code(
