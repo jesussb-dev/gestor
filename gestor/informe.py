@@ -548,7 +548,7 @@ def como_acabo(estado, transcripcion, tope, a_mano):
     if quien:
         return f"No terminó su turno: {quien}."
     if estado == "terminado":
-        return "Claude Code lo da por terminado, pero su transcripción no dice que acabara el turno."
+        return "Su herramienta lo da por terminado, pero su transcripción no dice que acabara el turno."
     return "No se sabe cómo acabó."
 
 

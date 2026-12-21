@@ -479,11 +479,11 @@ const deOtraHerramienta = (sesion) => sesion.herramienta && sesion.herramienta !
 // Lo que mira el buscador de cada sesión: también encuentra «opencode».
 const textoDeSesion = (sesion) => `${sesion.titulo} ${sesion.rama} ${deOtraHerramienta(sesion) ? nombreDeHerramienta(sesion.herramienta) : ''}`;
 
-function etiquetaDeHerramienta(sesion) {
+function etiquetaDeHerramienta(sesion, titulo = `Sesión de ${nombreDeHerramienta(sesion.herramienta)}: «Reanudar» la abre con ella`) {
   if (!deOtraHerramienta(sesion)) return null;
   return h('span', {
     clase: 'shrink-0 rounded-full border border-violeta/40 bg-violeta/8 px-1.5 text-[0.7rem] font-semibold text-tinta-2',
-    title: `Sesión de ${nombreDeHerramienta(sesion.herramienta)}: «Reanudar» la abre con ella`,
+    title: titulo,
   }, nombreDeHerramienta(sesion.herramienta));
 }
 
@@ -889,8 +889,9 @@ function filaDeAgente(agente) {
     clase: `${ANCHO} disabled:cursor-wait disabled:opacity-50`, type: 'button', disabled: ocupado,
     'data-foco': `${accion}-${agente.id}`, on: { click: () => accionarAgente(agente, accion) },
   }, icono(trazos, 13), texto);
+  // Uno de OpenCode no se adjunta mientras trabaja: se abre su sesión cuando acaba.
   const acciones = [
-    boton('adjuntar', TERMINAL, 'Adjuntar'),
+    agente.adjuntable !== false && boton('adjuntar', TERMINAL, 'Adjuntar'),
     h('button', {
       clase: ANCHO, type: 'button', 'data-foco': `registro-${agente.id}`,
       on: {
@@ -932,7 +933,8 @@ function filaDeAgente(agente) {
         h('p', { clase: 'leading-tight font-semibold wrap-anywhere' }, agente.tarea || 'Sin nombre'),
         h('p', { clase: 'mt-0.5 flex flex-wrap items-center gap-x-2 text-xs' },
           h('span', { clase: `font-semibold ${aspecto.tono}` }, aspecto.nombre),
-          agente.desde && h('span', { clase: 'text-tinta-3' }, cuando(agente.desde))),
+          agente.desde && h('span', { clase: 'text-tinta-3' }, cuando(agente.desde)),
+          etiquetaDeHerramienta(agente, `Agente de ${nombreDeHerramienta(agente.herramienta)}`)),
         agente.estado === 'esperando' && h('p', { clase: 'mt-0.5 text-xs text-tinta-3' }, 'Adjunta la sesión para contestarle.'),
         agente.estado === 'parado' && h('p', { clase: 'mt-0.5 text-xs text-tinta-3' }, agente.auto
           ? 'La paró el tope de tiempo o alguien a mano. Cómo acabó y lo que hizo están en su informe.'
@@ -1147,7 +1149,7 @@ function botonDeAgente(tarea) {
     clearTimeout(reloj);
     const boton = h('button', {
       clase: `${BOTON} text-xs`, type: 'button', 'data-foco': foco,
-      title: 'Abre una sesión de Claude Code en segundo plano, en su propio worktree, para esta tarea',
+      title: 'Abre un agente en segundo plano, en su propio worktree, para esta tarea',
       on: { click: elegir },
     }, icono(AGENTE, 13), 'Lanzar agente');
     caja.replaceChildren(boton);
@@ -1160,10 +1162,12 @@ function botonDeAgente(tarea) {
     const proyecto = estado.elegido;
     const cuerpo = { proyecto, accion: 'lanzar', linea: tarea.linea, texto: tarea.texto };
     if (modelo.id) cuerpo.modelo = modelo.id;
+    if (modelo.herramienta) cuerpo.herramienta = modelo.herramienta;
+    const conQue = deOtraHerramienta(modelo) ? ` con ${nombreDeHerramienta(modelo.herramienta)} (${modelo.nombre})` : modelo.id ? ` con ${modelo.nombre}` : '';
     try {
       const datos = await api('/api/agente', cuerpo);
       if (estado.elegido === proyecto) ponerAgentes({ agentes: datos.agentes, tope: datos.tope });
-      avisar(`Agente lanzado${modelo.id ? ` con ${modelo.nombre}` : ''}. Trabaja en su rama y se parará solo a los ${datos.tope} minutos.`);
+      avisar(`Agente lanzado${conQue}. Trabaja en su rama y se parará solo a los ${datos.tope} minutos.`);
     } catch (error) {
       fallo(error);
       if (error.estado === 409) cargar().catch(fallo);
@@ -1175,13 +1179,18 @@ function botonDeAgente(tarea) {
 
   function elegir() {
     const modelos = estado.modelos || [{ id: null, nombre: 'Lanzar', nota: '', defecto: true }];
+    // Los de otra herramienta llevan su nombre delante: «OpenCode · su modelo».
     const opciones = modelos.map((modelo) => h('button', {
       clase: `${BOTON} text-xs disabled:cursor-wait disabled:opacity-50 ${modelo.defecto ? 'border-violeta bg-violeta/15' : ''}`,
-      type: 'button', title: modelo.nota, 'data-defecto': String(modelo.defecto), on: { click: () => lanzar(modelo) },
-    }, modelo.nombre, modelo.defecto && modelos.length > 1 && h('span', { clase: 'text-[0.68rem] text-tinta-3' }, 'por defecto')));
+      type: 'button', title: modelo.nota, 'data-defecto': String(modelo.defecto),
+      'data-herramienta': modelo.herramienta || 'claude-code', on: { click: () => lanzar(modelo) },
+    }, deOtraHerramienta(modelo) && h('span', { clase: 'font-semibold text-violeta' }, `${nombreDeHerramienta(modelo.herramienta)} ·`),
+    modelo.nombre, modelo.defecto && modelos.length > 1 && h('span', { clase: 'text-[0.68rem] text-tinta-3' }, 'por defecto')));
+    const varias = new Set(modelos.map((modelo) => modelo.herramienta || 'claude-code')).size > 1;
+    const pregunta = varias ? '¿Con qué herramienta y modelo?' : '¿Con qué modelo?';
     caja.replaceChildren(
       h('p', { clase: 'w-full text-xs text-tinta-2' },
-        estado.tope ? `Trabajará solo hasta ${estado.tope} min. ¿Con qué modelo?` : 'Trabajará solo. ¿Con qué modelo?'),
+        estado.tope ? `Trabajará solo hasta ${estado.tope} min. ${pregunta}` : `Trabajará solo. ${pregunta}`),
       h('div', { clase: 'flex flex-wrap items-center gap-1.5', role: 'group', 'aria-label': 'Modelo del agente' }, opciones),
       h('button', {
         clase: 'px-1 text-xs text-tinta-3 underline decoration-niebla/40 underline-offset-4 hover:text-oro disabled:opacity-50',

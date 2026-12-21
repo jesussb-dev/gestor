@@ -143,18 +143,25 @@ class Panel:
         pudo leer. De paso, su coste y el de los agentes autónomos pasan al libro, que no se pierde al
         borrarlas."""
         las_sesiones = list(self.herramienta.listar_sesiones(proyecto, self.configuracion))
-        avisos = []
+        avisos, ilegibles = [], set()
         for otra in self.otras.values():
             if otra.capacidades.listar_sesiones:
                 try:
                     las_sesiones.extend(otra.listar_sesiones(proyecto, self.configuracion))
                 except FalloDeHerramienta as error:
                     avisos.append(str(error))
+                    ilegibles.add(otra.nombre)
         las_sesiones.sort(key=lambda sesion: sesion.fecha, reverse=True)
         self.volcar(proyecto, las_sesiones)
-        de_agentes = getattr(self.herramienta, "sesiones_de_agentes", None)
-        if de_agentes:  # los agentes autónomos no se reanudan desde la lista, pero su coste es del proyecto
-            self.volcar(proyecto, de_agentes(proyecto, self.configuracion))
+        for herramienta in self._con_agentes():
+            de_agentes = getattr(herramienta, "sesiones_de_agentes", None)
+            # Los agentes autónomos no se reanudan desde la lista, pero su coste es del proyecto. Si ya no
+            # se pudo leer su lista, lo de sus agentes tampoco: el aviso ya está.
+            if de_agentes and herramienta.nombre not in ilegibles:
+                try:
+                    self.volcar(proyecto, de_agentes(proyecto, self.configuracion))
+                except FalloDeHerramienta as error:
+                    avisos.append(str(error))
         return las_sesiones, avisos
 
     def _sesiones(self, proyecto):
@@ -610,13 +617,31 @@ class Panel:
         except servicios.Fallo as fallo:
             raise Fallo(500, f"No se pudo leer el registro de «{servicio.nombre}»: {fallo}") from fallo
 
+    def _con_agentes(self):
+        """Las herramientas que lanzan agentes autónomos; la de siempre, la primera."""
+        return [h for h in (self.herramienta, *self.otras.values()) if h.capacidades.agente]
+
+    def _de_agentes(self, nombre):
+        """La herramienta de un agente, por su nombre (el que lleva cada agente de la lista)."""
+        for herramienta in self._con_agentes():
+            if herramienta.nombre == nombre:
+                return herramienta
+        raise Fallo(400, "Esa herramienta no lanza agentes en este equipo.")
+
     def _agentes(self, proyecto):
         if not proyecto.existe:
             return []
-        try:
-            lista = self.herramienta.listar_agentes(proyecto)
-        except FalloDeHerramienta as fallo:
-            raise Fallo(500, f"No se pudo preguntar por las sesiones en segundo plano: {fallo}") from fallo
+        lista = []
+        for herramienta in self._con_agentes():
+            try:
+                suyos = herramienta.listar_agentes(proyecto)
+            except FalloDeHerramienta as fallo:
+                raise Fallo(500, f"No se pudo preguntar por las sesiones en segundo plano: {fallo}") from fallo
+            for agente in suyos:
+                agente["herramienta"] = herramienta.nombre
+                agente.setdefault("adjuntable", True)
+            lista.extend(suyos)
+        lista.sort(key=lambda agente: agente["desde"], reverse=True)
         for agente in lista:
             # Una sesión que ya había acabado su turno y se paró después (el tope llega aunque no
             # trabaje) no está «parada sin acabar»: Claude Code la da por parada igual.
@@ -627,7 +652,7 @@ class Panel:
         return lista
 
     def _transcripcion(self, agente):
-        leer = getattr(self.herramienta, "transcripcion_de_agente", None)
+        leer = getattr(self._de_agentes(agente["herramienta"]), "transcripcion_de_agente", None)
         if not (leer and agente.get("sesion")):
             return None
         try:
@@ -657,15 +682,23 @@ class Panel:
                     self._informes[agente["id"]] = clave
                 except OSError as error:  # que no se pueda guardar no tumba la lista
                     print(f"gestor: no se pudo guardar el informe del agente {agente['id']}: {error}", file=sys.stderr)
-        return {
-            "agentes": lista,
-            "tope": self.configuracion.tope_agente,
-            "modelos": self.herramienta.opciones_de_modelo(self.configuracion),
-        }
+        return {"agentes": lista, "tope": self.configuracion.tope_agente, "modelos": self._opciones_de_agente()}
 
-    def lanzar_agente(self, nombre, linea, texto, modelo=None):
-        """Lanza el agente autónomo sobre una tarea `#auto`, que se lee de la bóveda."""
-        if modelo is not None and modelo not in self.herramienta.modelos:
+    def _opciones_de_agente(self):
+        """Con qué se puede lanzar: los modelos de cada herramienta, cada uno con la suya. Por defecto,
+        el de la herramienta de siempre."""
+        opciones = []
+        for herramienta in self._con_agentes():
+            for opcion in herramienta.opciones_de_modelo(self.configuracion):
+                defecto = opcion["defecto"] and herramienta is self.herramienta
+                opciones.append({**opcion, "herramienta": herramienta.nombre, "defecto": defecto})
+        return opciones
+
+    def lanzar_agente(self, nombre, linea, texto, modelo=None, herramienta=None):
+        """Lanza el agente autónomo sobre una tarea `#auto`, que se lee de la bóveda; con la herramienta
+        de siempre si no se dice otra."""
+        herramienta = self.herramienta if herramienta is None else self._de_agentes(herramienta)
+        if modelo is not None and modelo not in herramienta.modelos:
             raise Fallo(400, "Ese modelo no está entre los que puede usar el agente.")
         proyecto = self._con_ficha(nombre)
         if not proyecto.existe:
@@ -680,7 +713,7 @@ class Panel:
         if tarea.hecha or not tarea.auto:
             raise Fallo(409, "El agente solo toma tareas abiertas marcadas con #auto.")
         try:
-            lanzado = self.herramienta.lanzar_agente(proyecto, self.configuracion, tarea, modelo=modelo)
+            lanzado = herramienta.lanzar_agente(proyecto, self.configuracion, tarea, modelo=modelo)
         except FalloDeHerramienta as fallo:
             raise Fallo(500, f"No se pudo lanzar el agente: {fallo}") from fallo
         # Qué ficheros son de este lanzamiento: con eso se encuentra después su informe.
@@ -689,7 +722,7 @@ class Panel:
             lanzado["id"],
             {
                 "proyecto": proyecto.nombre,
-                "herramienta": self.herramienta.nombre,
+                "herramienta": herramienta.nombre,
                 "tarea": agentes.titulo(tarea.texto),
                 "lanzado": datetime.now().astimezone().isoformat(timespec="seconds"),
                 "tope": lanzado["tope"],
@@ -709,13 +742,14 @@ class Panel:
             return self._conservar(proyecto, agente)
         if accion == "borrar":
             return self._borrar_agente(proyecto, agente)
+        herramienta = self._de_agentes(agente["herramienta"])
         try:
             if accion == "parar":
-                self.herramienta.parar_agente(proyecto, agente["id"])
+                herramienta.parar_agente(proyecto, agente["id"])
                 momento = datetime.now().astimezone().isoformat(timespec="seconds")
                 informe.anotar_parada(self.configuracion.datos, agente["id"], momento)
                 return {"agentes": self._agentes(proyecto)}
-            orden = self.herramienta.orden_de_adjuntar(agente["id"])
+            orden = herramienta.orden_de_adjuntar(agente["id"])
         except FalloDeHerramienta as fallo:
             raise Fallo(500, f"No se pudo {accion} la sesión: {fallo}") from fallo
         return self._abrir(proyecto, orden)
@@ -726,24 +760,25 @@ class Panel:
         se para antes; uno que trabaja, no se toca."""
         if agente["estado"] == "trabajando":
             raise Fallo(409, "El agente sigue trabajando: páralo antes de borrarlo.")
-        de_agentes = getattr(self.herramienta, "sesiones_de_agentes", None)
+        herramienta = self._de_agentes(agente["herramienta"])
+        de_agentes = getattr(herramienta, "sesiones_de_agentes", None)
         if de_agentes:  # que su coste quede en el libro antes de que desaparezca su conversación
             self.volcar(proyecto, de_agentes(proyecto, self.configuracion))
         try:
             if agente["vivo"]:
-                self.herramienta.parar_agente(proyecto, agente["id"])
-            self.herramienta.borrar_agente(proyecto, agente["id"], agente.get("rama"))
+                herramienta.parar_agente(proyecto, agente["id"])
+            herramienta.borrar_agente(proyecto, agente["id"], agente.get("rama"))
         except FalloDeHerramienta as fallo:
             raise Fallo(409, f"No se pudo borrar el agente: {fallo}") from fallo
         apunte = informe.leer_apunte(self.configuracion.datos, agente["id"]) or {}
         try:
             if agente.get("sesion"):
-                self.herramienta.borrar_sesion(proyecto, self.configuracion, agente["sesion"])
+                herramienta.borrar_sesion(proyecto, self.configuracion, agente["sesion"])
             informe.borrador(self.configuracion.datos, agente["id"]).unlink(missing_ok=True)
             if apunte.get("afirmaciones"):
                 Path(apunte["afirmaciones"]).unlink(missing_ok=True)
-        except OSError as error:
-            raise Fallo(500, f"Se quitó el agente, pero no su conversación: {error.strerror or error}") from error
+        except (OSError, FalloDeHerramienta) as error:
+            raise Fallo(500, f"Se quitó el agente, pero no su conversación: {getattr(error, 'strerror', None) or error}") from error
         self._informes.pop(agente["id"], None)
         return {"agentes": self._agentes(proyecto)}
 
@@ -914,7 +949,8 @@ class Panel:
         if not agente["sesion"]:
             return {"registro": ""}
         try:
-            return {"registro": self.herramienta.registro_de_agente(self.configuracion, agente["sesion"])}
+            herramienta = self._de_agentes(agente["herramienta"])
+            return {"registro": herramienta.registro_de_agente(self.configuracion, agente["sesion"])}
         except FalloDeHerramienta as fallo:
             raise Fallo(500, f"No se pudo leer lo que hizo la sesión: {fallo}") from fallo
 
@@ -1044,8 +1080,9 @@ class Manejador(BaseHTTPRequestHandler):
         if partes.path == "/api/agente":
             if _campo(datos, "accion", str) == "lanzar":
                 modelo = _campo(datos, "modelo", str) if datos.get("modelo") is not None else None
+                herramienta = _campo(datos, "herramienta", str) if datos.get("herramienta") is not None else None
                 return panel.lanzar_agente(
-                    proyecto, _campo(datos, "linea", int), _campo(datos, "texto", str), modelo=modelo
+                    proyecto, _campo(datos, "linea", int), _campo(datos, "texto", str), modelo=modelo, herramienta=herramienta
                 )
             return panel.actuar_sobre_agente(proyecto, _campo(datos, "id", str), datos["accion"])
         raise Fallo(404, "No existe.")

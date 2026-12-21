@@ -15,8 +15,10 @@ from pathlib import Path
 from gestor import agentes, boveda, config, informe, servicios
 from gestor.herramientas import FalloDeHerramienta
 from gestor.herramientas import opencode_agentes as oa
+from gestor.herramientas.opencode import OpenCode
 from tests.test_opencode import ESQUEMA_1_19_6, crear_base
 from tests.test_servicios import Maquina
+from tests.test_servidor import ID, TAREAS, ConServidor
 
 FICHA = "---\nproyecto: Demo\nresumen: De qué va\nruta: {ruta}\n---\n\n# Demo\n\nUna cosa de prueba.\n"
 TEXTO = "Añadir prueba de la cola #auto → `tests/test_cola.py`"
@@ -442,6 +444,140 @@ class Adjuntar(Base):
         self.activos("active")
         with self.assertRaisesRegex(FalloDeHerramienta, "Sigue trabajando: su sesión se puede abrir cuando acabe"):
             self.agentes.orden_de_adjuntar("0a1b2c3d")
+
+
+class ElPanel(ConServidor):
+    """El panel con agentes de Claude Code y de OpenCode a la vez."""
+
+    AUTO = "Tercera, para el agente #auto"
+    CORTO = "cb35fa6e"
+    WORKTREE = "auto-tercera-para-el-agente"
+
+    def setUp(self):
+        super().setUp()
+        (self.notas / "Tareas.md").write_text(TAREAS + f"- [ ] {self.AUTO}\n", encoding="utf-8")
+        self.linea = (self.notas / "Tareas.md").read_text(encoding="utf-8").splitlines().index(f"- [ ] {self.AUTO}")
+        de_claude = {
+            "pid": 20831, "id": self.CORTO, "cwd": str(self.repo / ".claude" / "worktrees" / "otra"), "kind": "background",
+            "startedAt": 1794520737284, "sessionId": ID, "name": "auto · Demo · Otra", "status": "busy", "state": "working",
+        }
+        self.maquina.responder(["claude", "agents"], servicios.Resultado(0, json.dumps([de_claude]), ""))
+        self.maquina.responder(["claude", "--bg"], servicios.Resultado(0, f"backgrounded · {self.CORTO} · auto · Demo · x\n", ""))
+        self.worktree = self.repo / ".claude" / "worktrees" / self.WORKTREE
+        self.datos_opencode = self.configuracion.datos.parent / "opencode"
+        crear_base(self.datos_opencode, [{"id": SES, "directory": str(self.worktree), "cost": 0.3}], esquema=ESQUEMA_1_19_6 + PARTES)
+        self.carpeta = self.configuracion.datos / "opencode-agentes"
+        encargado = oa.AgentesDeOpenCode(
+            self.carpeta, datos=self.datos_opencode, ejecutar=self.maquina.ejecutar, entorno={}, camino="/usr/bin",
+            reloj=lambda: DESDE, nuevo_id=lambda: "0a1b2c3d", dormir=lambda segundos: None,
+        )
+        self.panel.otras = {"opencode": OpenCode(MODELO, datos=self.datos_opencode, encargado=encargado)}
+
+    def de_opencode(self, estado="inactive", fin="success exited 0\n"):
+        """Un agente de OpenCode ya lanzado sobre la tarea `#auto`."""
+        suya = self.carpeta / "0a1b2c3d"
+        suya.mkdir(parents=True)
+        apunte = {
+            "id": "0a1b2c3d", "proyecto": "Demo", "ruta": str(self.repo), "worktree": str(self.worktree),
+            "rama": f"worktree-{self.WORKTREE}", "base": BASE, "rama_original": "main",
+            "nombre": "auto · Demo · Tercera, para el agente", "tarea": "Tercera, para el agente", "modelo": MODELO,
+            "tope": 30, "desde": DESDE,
+        }
+        (suya / "agente.json").write_text(json.dumps(apunte), encoding="utf-8")
+        if fin:
+            (suya / "fin").write_text(fin, encoding="utf-8")
+        self.maquina.responder(["systemctl", "--user", "is-active"], servicios.Resultado(0 if estado == "active" else 3, f"{estado}\n", ""))
+
+    def lanzar(self, **cambios):
+        return self.pedir("POST", "/api/agente", {"proyecto": "Demo", "accion": "lanzar", "linea": self.linea, "texto": self.AUTO, **cambios})
+
+    def test_la_lista_trae_los_de_las_dos_cada_uno_con_su_herramienta(self):
+        self.de_opencode()
+        _, datos = self.pedir("GET", "/api/agentes?nombre=Demo")
+        self.assertEqual(
+            [(a["id"], a["herramienta"], a["estado"], a["adjuntable"]) for a in datos["agentes"]],
+            [("0a1b2c3d", "opencode", "terminado", True), (self.CORTO, "claude-code", "trabajando", True)],
+        )
+
+    def test_se_elige_la_herramienta_con_el_modelo_y_por_defecto_la_de_siempre(self):
+        _, datos = self.pedir("GET", "/api/agentes?nombre=Demo")
+        self.assertEqual(
+            [(m["id"], m["herramienta"], m["defecto"]) for m in datos["modelos"]],
+            [(None, "claude-code", True), ("fable", "claude-code", False), ("opus", "claude-code", False),
+             ("sonnet", "claude-code", False), ("haiku", "claude-code", False), (None, "opencode", False)],
+        )
+        self.assertEqual(datos["modelos"][-1]["nombre"], MODELO)
+
+    def test_lanzar_con_opencode_lo_lanza_opencode_y_lo_apunta(self):
+        self.maquina.responder(["systemctl", "--user", "is-active"], servicios.Resultado(0, "active\n", ""))
+        estado, datos = self.lanzar(herramienta="opencode")
+        self.assertEqual((estado, datos["id"], datos["modelo"]), (200, "0a1b2c3d", MODELO))
+        (orden,) = [paso["orden"] for paso in self.maquina.lanzadas(["systemd-run"])]
+        self.assertIn("--unit=gestor-opencode-0a1b2c3d", orden)
+        self.assertEqual(self.maquina.lanzadas(["claude", "--bg"]), [])
+        apunte = informe.leer_apunte(self.configuracion.datos, "0a1b2c3d")
+        self.assertEqual((apunte["herramienta"], apunte["modelo"], apunte["tarea"]), ("opencode", MODELO, "Tercera, para el agente"))
+        self.assertEqual([a["herramienta"] for a in datos["agentes"]], ["opencode", "claude-code"])
+
+    def test_sin_decir_herramienta_lo_lanza_la_de_siempre(self):
+        estado, _ = self.lanzar()
+        self.assertEqual(estado, 200)
+        self.assertEqual(len(self.maquina.lanzadas(["claude", "--bg"])), 1)
+        # El único `systemd-run` es el tope de Claude Code.
+        self.assertEqual([p["orden"][4] for p in self.maquina.lanzadas(["systemd-run"])], [f"--unit=gestor-tope-{self.CORTO}"])
+
+    def test_con_opencode_no_se_elige_otro_modelo(self):
+        estado, datos = self.lanzar(herramienta="opencode", modelo="sonnet")
+        self.assertEqual((estado, datos["error"]), (400, "Ese modelo no está entre los que puede usar el agente."))
+        self.assertEqual(self.maquina.lanzadas(["systemd-run"]), [])
+
+    def test_una_herramienta_que_no_lanza_agentes_no(self):
+        estado, datos = self.lanzar(herramienta="codex")
+        self.assertEqual((estado, datos["error"]), (400, "Esa herramienta no lanza agentes en este equipo."))
+
+    def test_parar_uno_de_opencode_lo_para_su_unidad(self):
+        self.de_opencode(estado="active", fin=None)
+        estado, _ = self.pedir("POST", "/api/agente", {"proyecto": "Demo", "accion": "parar", "id": "0a1b2c3d"})
+        self.assertEqual(estado, 200)
+        self.assertEqual(len(self.maquina.lanzadas(["systemctl", "--user", "kill", "--signal=KILL", "gestor-opencode-0a1b2c3d"])), 1)
+        self.assertEqual(self.maquina.lanzadas(["claude", "stop"]), [])
+        self.assertTrue(informe.leer_apunte(self.configuracion.datos, "0a1b2c3d")["parado_a_mano"])
+
+    def test_su_registro_y_su_informe_salen_de_su_base(self):
+        self.de_opencode()
+        ms = int(DESDE * 1000)
+        poner_partes(self.datos_opencode, [
+            ("msg_1", "assistant", ms + 1000, ms + 1000, {"type": "tool", "tool": "skill", "state": {"status": "completed", "input": {"name": "escribir-y-verificar-codigo"}}}),
+            ("msg_1", "assistant", ms + 2000, ms + 3000,
+             {"type": "tool", "tool": "bash", "state": {"status": "completed", "input": {"command": "python3 -m unittest"}, "metadata": {"output": "OK", "exit": 0}}}),
+            ("msg_1", "assistant", ms + 4000, ms + 4000, {"type": "step-finish", "reason": "stop", "cost": 0.3}),
+        ])
+        _, datos = self.pedir("GET", "/api/agente?nombre=Demo&id=0a1b2c3d")
+        self.assertIn("▸ bash: python3 -m unittest", datos["registro"])
+        _, datos = self.pedir("GET", "/api/informe?nombre=Demo&id=0a1b2c3d")
+        self.assertIn("- **Skills que cargó:** `escribir-y-verificar-codigo`", datos["informe"])
+        self.assertIn("- **Órdenes:** 1; todas acabaron con código 0.", datos["informe"])
+        self.assertIn("Terminó su turno solo.", datos["informe"])
+
+    def test_borrar_uno_de_opencode_quita_su_worktree_y_su_conversacion(self):
+        self.de_opencode()
+        self.worktree.mkdir(parents=True)
+        refs = f"refs/heads/worktree-{self.WORKTREE}\nrefs/heads/main\n"
+        self.maquina.responder(["git", "-C", str(self.repo), "for-each-ref"], servicios.Resultado(0, refs, ""))
+        estado, _ = self.pedir("POST", "/api/agente", {"proyecto": "Demo", "accion": "borrar", "id": "0a1b2c3d"})
+        self.assertEqual(estado, 200)
+        self.assertEqual(len(self.maquina.lanzadas(["git", "-C", str(self.repo), "worktree", "remove"])), 1)
+        self.assertEqual([p["orden"] for p in self.maquina.lanzadas(["opencode"])], [["opencode", "session", "delete", SES]])
+        self.assertEqual(self.maquina.lanzadas(["claude", "rm"]), [])
+        self.assertFalse((self.carpeta / "0a1b2c3d").exists())
+        libro = (self.configuracion.datos / "libro.jsonl").read_text(encoding="utf-8").splitlines()
+        self.assertIn(("Demo", "opencode", SES, 0.3), [(l["p"], l["h"], l["s"], l["c"]) for l in map(json.loads, libro)])
+
+    def test_el_coste_de_sus_agentes_va_al_libro_sin_salir_en_la_lista(self):
+        _, datos = self.pedir("GET", "/api/proyecto?nombre=Demo")
+        self.assertNotIn(SES, [s["id"] for s in datos["sesiones"]])
+        libro = (self.configuracion.datos / "libro.jsonl").read_text(encoding="utf-8").splitlines()
+        self.assertIn(("Demo", "opencode", SES, 0.3), [(l["p"], l["h"], l["s"], l["c"]) for l in map(json.loads, libro)])
 
 
 if __name__ == "__main__":
