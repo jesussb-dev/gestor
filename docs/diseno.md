@@ -298,6 +298,26 @@ guarda en el repo: el panel no compila nada al arrancar. La tipografía es Outfi
 legibilidad a tamaños pequeños y por encajar con la escena; se agranda un 8 % porque sus minúsculas son
 bajas.
 
+## Idiomas
+
+El Gestor está en español y en inglés. Hay un solo idioma para todo: la página, los errores, la terminal,
+las notas nuevas, los encargos a los agentes y sus informes. Al arrancar es el del sistema (como gettext:
+`LC_ALL`, `LC_MESSAGES`, `LANG` y `LANGUAGE`) o el inglés si no hay textos en ese; si se elige otro en la
+cabecera, queda en `~/.local/share/gestor/idioma` y manda en los siguientes arranques.
+
+- **El texto en español es la clave.** En el código se escribe `t('Nueva sesión')`, igual en Python y en la
+  página, y `gestor/textos/en.json` da su traducción. Los textos largos (plantillas de notas, encargos)
+  están enteros en `gestor/textos/<idioma>/`. Una prueba saca los textos del código y falla si a un idioma le
+  falta uno, le sobra o no tiene los mismos huecos.
+- **La página recibe el catálogo antes de pintar**, en `/textos.js`. Cambiar de idioma la recarga: las
+  terminales viven en el servidor y siguen abiertas.
+- **Lo que el Gestor busca no se traduce**: los nombres de los ficheros de la bóveda, las claves de sus
+  cabeceras, `#auto`, `#revisar` y las claves de `config.json`. Los campos de la bitácora sí («Seguir por»,
+  «Next step»), y al leerlos valen los de cualquier idioma: cambiarlo no deja atrás las notas de antes.
+- **Un informe en borrador se rehace** si se abre en otro idioma; uno conservado ya no cambia.
+
+Añadir otro es su línea en `gestor/idioma.py`, su catálogo, sus textos largos y su demostración.
+
 ## Seguridad
 
 - El servidor escucha solo en `127.0.0.1`.
@@ -314,7 +334,7 @@ bajas.
 
 ## API
 
-Todas las rutas exigen la llave. Las de la terminal están en el documento de la sesión.
+Todas las rutas de `/api/` exigen la llave. Las de la terminal están en el documento de la sesión.
 
 | Ruta | Para qué |
 |---|---|
@@ -328,12 +348,13 @@ Todas las rutas exigen la llave. Las de la terminal están en el documento de la
 | `POST /api/agente` | `lanzar`, `parar`, `adjuntar`, `conservar` o `borrar` |
 | `GET /api/informe?nombre=&id=` (o `&fichero=`) | Informe de un agente, o uno guardado |
 | `GET /api/cuota`, `GET /api/coste` | Cuota restante; coste por proyecto |
+| `POST /api/idioma` | Cambiar el idioma y recordarlo |
 
 ## Configuración y ficheros
 
 `~/.config/gestor/config.json` es opcional. Una clave desconocida o mal escrita impide arrancar y el
 mensaje dice cuál es. Hay un ejemplo en
-[`gestor/ejemplo/config.json`](../gestor/ejemplo/config.json).
+[`gestor/ejemplo/es/config.json`](../gestor/ejemplo/es/config.json).
 
 | Clave | Qué es | Por defecto |
 |---|---|---|
@@ -351,8 +372,8 @@ mensaje dice cuál es. Hay un ejemplo en
 ## Distribución
 
 **Instalación.** El paquete se instala con pipx y no tiene dependencias. Necesita Python 3.11, la
-primera versión con `termios.tcsetwinsize`, que usa la terminal del panel. La web, la demostración y el
-plugin de OpenCode van dentro como datos; una prueba comprueba que no se quede fuera ningún fichero.
+primera versión con `termios.tcsetwinsize`, que usa la terminal del panel. La web, la demostración, los
+textos de cada idioma y el plugin de OpenCode van dentro como datos; una prueba comprueba que no se quede fuera ningún fichero.
 
 **Demostración.** `gestor --demo` monta en una carpeta temporal una bóveda, sesiones, costes y cuota
 inventados. En lugar de Claude Code abre un programa que simula un turno, así que no gasta tokens ni
@@ -361,7 +382,7 @@ las pruebas fallan. Al salir para sus servicios y borra la carpeta.
 
 **Integración continua.** GitHub Actions pasa las pruebas con Python 3.11 a 3.14 e instala el paquete
 con pipx en la primera y la última. Después arranca la demostración instalada y compara con el repo cada
-fichero de la web que sirve. Las acciones van fijadas por commit y el flujo solo tiene permiso de
+fichero de la web que sirve, y mira la página en los dos idiomas. Las acciones van fijadas por commit y el flujo solo tiene permiso de
 lectura.
 
 **Animaciones del README.** Se graban con la demostración

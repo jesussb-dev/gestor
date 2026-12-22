@@ -20,6 +20,33 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 RAIZ = Path(os.environ.get("GESTOR_DEMO_RAIZ", "/no-existe"))
+# Lo que dice y escribe el agente, en el idioma de las reglas que recibe.
+TEXTOS = {
+    "es": {
+        "patrones": (r"escribe en `([^`]+)`", r"añade en `([^`]+)`", r"Informe → `([^`]+)`", r"en `([^`]+)` cambia"),
+        "miro": "Miro la página y escribo primero la prueba.",
+        "falla": "Falla, como debe: la hora aún no está. La añado.",
+        "lectura": "Última lectura",
+        "commit": "Página: hora de la última lectura",
+        "afirmaciones": ("La página enseña la hora de la última lectura", "El cambio y su prueba están en la rama", "La hora se lee bien en el móvil"),
+        "pendiente": "Tomar la hora de la lectura real: ahora es fija",
+        "entrada": "## {hoy} · Agente · {titulo}\n\n- Hecho: la página enseña la hora de la última lectura, con su prueba.\n"
+                   "- Informe → `{informe}`\n- Rama y commit: `{rama}` · `{commit}`\n\n",
+        "hecho": "Hecho: la prueba pasa y el cambio está en mi rama.",
+    },
+    "en": {
+        "patrones": (r"achieved in `([^`]+)`", r"Then add to `([^`]+)`", r"Report → `([^`]+)`", r"in `([^`]+)` change"),
+        "miro": "I look at the page and write the test first.",
+        "falla": "It fails, as it should: the time is not there yet. I add it.",
+        "lectura": "Latest reading",
+        "commit": "Page: time of the latest reading",
+        "afirmaciones": ("The page shows the time of the latest reading", "The change and its test are on the branch", "The time reads well on a phone"),
+        "pendiente": "Take the time from the real reading: it is fixed for now",
+        "entrada": "## {hoy} · Agent · {titulo}\n\n- Done: the page shows the time of the latest reading, with its test.\n"
+                   "- Report → `{informe}`\n- Branch and commit: `{rama}` · `{commit}`\n\n",
+        "hecho": "Done: the test passes and the change is on my branch.",
+    },
+}
 PRUEBA = '''import pathlib
 import unittest
 
@@ -79,8 +106,8 @@ def trabajar(instrucciones, encargo):
     agente = json.loads((RAIZ / "agente.json").read_text(encoding="utf-8"))[0]
     worktree, repo = Path(agente["cwd"]), Path.cwd()
     reglas = Path(instrucciones).read_text(encoding="utf-8")
-    afirmaciones, bitacora, informe, tareas = (Path(re.search(patron, reglas)[1]) for patron in (
-        r"escribe en `([^`]+)`", r"añade en `([^`]+)`", r"Informe → `([^`]+)`", r"en `([^`]+)` cambia"))
+    textos = TEXTOS["en" if "## Autonomous agent" in reglas else "es"]
+    afirmaciones, bitacora, informe, tareas = (Path(re.search(patron, reglas)[1]) for patron in textos["patrones"])
     base = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
     rama = f"worktree-{worktree.name}"
     subprocess.run(["git", "worktree", "add", "-q", "-b", rama, str(worktree)], check=True)
@@ -120,30 +147,29 @@ def trabajar(instrucciones, encargo):
 
     apunta("worktree-state", worktreeSession={"originalHeadCommit": base, "worktreeBranch": rama, "worktreePath": str(worktree), "originalBranch": "main"})
     apunta("user", message={"content": encargo})
-    dice("Miro la página y escribo primero la prueba.")
+    dice(textos["miro"])
     usa("Read", {"file_path": str(worktree / "index.html")})
     escribe("Write", "tests/test_pagina.py", PRUEBA)
     probar = "python3 -m unittest tests/test_pagina.py"
     ejecuta(probar)
-    dice("Falla, como debe: la hora aún no está. La añado.")
+    dice(textos["falla"])
     pagina = (worktree / "index.html").read_text(encoding="utf-8")
-    escribe("Edit", "index.html", pagina.replace("</p></html>", '</p><p>Última lectura: <time datetime="08:40">08:40</time></p></html>'))
+    escribe("Edit", "index.html", pagina.replace("</p></html>", f'</p><p>{textos["lectura"]}: <time datetime="08:40">08:40</time></p></html>'))
     ejecuta(probar)
-    ejecuta("git add index.html tests/test_pagina.py && git commit -q -m 'Página: hora de la última lectura'")
+    ejecuta(f"git add index.html tests/test_pagina.py && git commit -q -m '{textos['commit']}'")
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=worktree, capture_output=True, text=True, check=True).stdout.strip()
     afirmaciones.write_text(json.dumps({"afirmaciones": [
-        {"afirmacion": "La página enseña la hora de la última lectura", "orden": probar},
-        {"afirmacion": "El cambio y su prueba están en la rama", "commit": commit},
-        {"afirmacion": "La hora se lee bien en el móvil"},
-    ], "pendiente": ["Tomar la hora de la lectura real: ahora es fija"]}, ensure_ascii=False), encoding="utf-8")
+        {"afirmacion": textos["afirmaciones"][0], "orden": probar},
+        {"afirmacion": textos["afirmaciones"][1], "commit": commit},
+        {"afirmacion": textos["afirmaciones"][2]},
+    ], "pendiente": [textos["pendiente"]]}, ensure_ascii=False), encoding="utf-8")
     titulo = agente["name"].split(" · ")[-1]
-    entrada = (f"## {date.today().isoformat()} · Agente · {titulo}\n\n- Hecho: la página enseña la hora de la última lectura, con su prueba.\n"
-               f"- Informe → `{informe}`\n- Rama y commit: `{rama}` · `{commit}`\n\n")
+    entrada = textos["entrada"].format(hoy=date.today().isoformat(), titulo=titulo, informe=informe, rama=rama, commit=commit)
     bitacora.write_text(re.sub(r"(?m)^## ", lambda _: entrada + "## ", bitacora.read_text(encoding="utf-8"), count=1), encoding="utf-8")
     tareas.write_text("".join(
         linea.replace("#auto", "#revisar") if titulo in linea else linea
         for linea in tareas.read_text(encoding="utf-8").splitlines(keepends=True)), encoding="utf-8")
-    dice("Hecho: la prueba pasa y el cambio está en mi rama.")
+    dice(textos["hecho"])
     apunta("cost-state", totalCostUSD=0.18, totalDuration=int((time.time() - inicio) * 1000))
     apunta("system", subtype="turn_duration")
     agente.pop("pid")

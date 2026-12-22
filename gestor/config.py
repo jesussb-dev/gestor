@@ -88,7 +88,9 @@ def cargar(ruta=RUTA):
     por_defecto = datos.get("herramienta", "claude-code")
     if por_defecto not in ("claude-code", *HERRAMIENTAS_ADMITIDAS):
         raise ConfiguracionInvalida(
-            t("{ruta}: «herramienta» es «{por_defecto}», que no se conoce. Valen: {validas}", ruta=ruta, por_defecto=por_defecto, validas=', '.join(('claude-code', *HERRAMIENTAS_ADMITIDAS)))
+            t(
+                "{ruta}: «herramienta» es «{por_defecto}», que no se conoce. Valen: {validas}",
+                ruta=ruta, por_defecto=por_defecto, validas=', '.join(('claude-code', *HERRAMIENTAS_ADMITIDAS)))
         )
     if "servicios" in datos:
         try:
@@ -110,7 +112,9 @@ def _herramientas(ruta, crudo):
     for nombre, valor in crudo.items():
         if nombre not in HERRAMIENTAS_ADMITIDAS:
             raise ConfiguracionInvalida(
-                t("{ruta}: herramienta desconocida «{nombre}». Claude Code siempre está; además valen: {validas}", ruta=ruta, nombre=nombre, validas=', '.join(HERRAMIENTAS_ADMITIDAS))
+                t(
+                    "{ruta}: herramienta desconocida «{nombre}». Claude Code siempre está; además valen: {validas}",
+                    ruta=ruta, nombre=nombre, validas=', '.join(HERRAMIENTAS_ADMITIDAS))
             )
         if not isinstance(valor, dict) or set(valor) - {"modelo", "ejecutable"}:
             raise ConfiguracionInvalida(t("{ruta}: «{nombre}» solo admite «modelo» y «ejecutable»", ruta=ruta, nombre=nombre))

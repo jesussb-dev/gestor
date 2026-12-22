@@ -236,7 +236,9 @@ def construir_resumen(nombre, carpeta, reglas, tope=TOPE_RESUMEN, lecciones=""):
     entradas = leer_bitacora(leer(carpeta / "Bitacora.md"), 1)
 
     entrada = (
-        t("Resumen de arranque de {nombre}, sacado de la bóveda (`{carpeta}`). Ya está cargado: no vuelvas a leer estas notas.\n", nombre=nombre, carpeta=carpeta)
+        t(
+            "Resumen de arranque de {nombre}, sacado de la bóveda (`{carpeta}`). Ya está cargado: no vuelvas a leer "
+            "estas notas.\n", nombre=nombre, carpeta=carpeta)
     )
 
     if abiertas:

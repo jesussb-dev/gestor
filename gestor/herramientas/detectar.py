@@ -80,5 +80,7 @@ def modelo_de_opencode(ejecutable, ejecutar=subprocess.run):
 
 def _ilegible(detalle):
     return (
-        t("No se pudo leer el modelo de la configuración de OpenCode ({detalle}). Ponlo en «herramientas.opencode.modelo» de ~/.config/gestor/config.json.", detalle=detalle)
+        t(
+            "No se pudo leer el modelo de la configuración de OpenCode ({detalle}). Ponlo en "
+            "«herramientas.opencode.modelo» de ~/.config/gestor/config.json.", detalle=detalle)
     )

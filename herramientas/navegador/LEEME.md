@@ -113,8 +113,18 @@ Con un Chrome sin ventana en el 9333 (o en `PUERTO_CHROME`) y la demostración, 
 
 ```bash
 T=$(mktemp -d)
-PYTHONUNBUFFERED=1 bin/gestor --demo --no-abrir > $T/demo.log 2>&1 &
+PYTHONUNBUFFERED=1 LC_ALL=es_ES.UTF-8 bin/gestor --demo --no-abrir > $T/demo.log 2>&1 &
 node herramientas/navegador/proyecto-nuevo.mjs $T     # capturas en $T
+```
+
+## Los idiomas
+
+Igual, con la demostración en inglés. Recorre la página, avisa de cualquier texto que siga en español teniendo
+traducción, mira que la cabecera quepa de 1920 a 400 px y cambia de idioma con una sesión abierta:
+
+```bash
+PYTHONUNBUFFERED=1 LC_ALL=en_US.UTF-8 LANGUAGE= bin/gestor --demo --no-abrir > $T/demo.log 2>&1 &
+node herramientas/navegador/idiomas.mjs $T            # capturas en $T
 ```
 
 ## Rehacer las animaciones del README
@@ -131,11 +141,14 @@ demostración recién arrancada, porque deja su rastro (tareas archivadas, sesio
 E=agente; T=$(mktemp -d)
 google-chrome-stable --headless=new --remote-debugging-port=9333 --user-data-dir=$T/perfil \
   --use-angle=gl --enable-gpu --ignore-gpu-blocklist --window-size=1280,800 --no-first-run about:blank > $T/chrome.log 2>&1 &
-python3 herramientas/navegador/demo-con-agente.py > $T/demo.log 2>&1 &
+LC_ALL=es_ES.UTF-8 python3 herramientas/navegador/demo-con-agente.py > $T/demo.log 2>&1 &
 node herramientas/navegador/grabar-readme.mjs $T $E     # $T/$E.webm
 ffmpeg -y -i $T/$E.webm -vf "fps=12,scale=1000:-2:flags=lanczos" -c:v libwebp_anim -quality 60 -loop 0 docs/imagenes/$E.webp
 kill %1 %2
 ```
+
+Las del README en inglés van en `docs/imagenes/en/`: `LC_ALL=en_US.UTF-8 LANGUAGE=` en la demostración e
+`IDIOMA=en` en `grabar-readme.mjs`.
 
 Se pueden grabar varias a la vez con otro puerto (`PUERTO_CHROME`), menos `servicios`: arranca una web de
 verdad en el 8765 y las demás la verían en marcha.

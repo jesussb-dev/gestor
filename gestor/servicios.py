@@ -191,7 +191,8 @@ def estado_de_compose(salida):
         estado = "arrancando" if verde else "en_marcha"
     return {
         "estado": estado,
-        "detalle": t("{arriba} de {total} contenedores en marcha", arriba=arriba, total=len(contenedores)) if contenedores else "",
+        "detalle": t("{arriba} de {total} contenedores en marcha",
+        arriba=arriba, total=len(contenedores)) if contenedores else "",
         "contenedores": [{clave: c[clave] for clave in ("servicio", "estado", "salud")} for c in contenedores],
     }
 

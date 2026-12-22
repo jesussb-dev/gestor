@@ -373,7 +373,9 @@ def de_git(repo, base, rama, worktree=None, hasta=None, ejecutar=servicios.ejecu
                     if len(partes) == 3:
                         hechos.ficheros.append(tuple(partes))
                 if registro.codigo != 0 or cambios.codigo != 0:
-                    hechos.fallo = t("git no pudo comparar la rama con su base {base}: {motivo}", base=base[:8], motivo=servicios.motivo(registro if registro.codigo else cambios))
+                    hechos.fallo = t(
+                        "git no pudo comparar la rama con su base {base}: {motivo}",
+                        base=base[:8], motivo=servicios.motivo(registro if registro.codigo else cambios))
             else:
                 hechos.fallo = t("No se sabe de qué commit salió la rama: no se pueden contar sus commits.")
         if worktree and Path(worktree).is_dir():
@@ -476,7 +478,9 @@ def _por_orden(afirmacion, transcripcion):
             return Cotejo(
                 afirmacion,
                 SIN_PRUEBA,
-                t("Sin prueba propia: esa orden no se ejecutó sola, solo dentro de otra más larga, que {final}; ese resultado es el de toda ella.", final=_final_de(dentro[-1])),
+                t(
+                    "Sin prueba propia: esa orden no se ejecutó sola, solo dentro de otra más larga, que {final}; ese "
+                    "resultado es el de toda ella.", final=_final_de(dentro[-1])),
                 dentro[-1],
             )
         return Cotejo(afirmacion, SIN_PRUEBA, t("Sin prueba: esa orden no se ejecutó en la sesión."))
@@ -833,7 +837,9 @@ def componer(datos):
     lineas += [
         t("# Informe del agente · {tarea}", tarea=datos.tarea),
         "",
-        t("Lo escribe el gestor con lo que dejaron la sesión, git y la bóveda. Del agente solo salen sus afirmaciones, y cada una lleva la marca de lo que el gestor encontró al buscar su prueba."),
+        t(
+            "Lo escribe el gestor con lo que dejaron la sesión, git y la bóveda. Del agente solo salen sus "
+            "afirmaciones, y cada una lleva la marca de lo que el gestor encontró al buscar su prueba."),
         "",
         t("## Lo que mide el gestor"),
         "",

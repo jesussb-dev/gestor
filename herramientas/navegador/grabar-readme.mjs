@@ -1,10 +1,12 @@
 // Graba las animaciones del README sobre la demostración (ver LEEME.md): todo lo que sale es inventado.
-//   node grabar-readme.mjs <carpeta con demo.log> [escena…]   → <escena>.webm en esa carpeta; sin decir cuáles, todas
+//   [IDIOMA=en] node grabar-readme.mjs <carpeta con demo.log> [escena…]   → <escena>.webm en esa carpeta; sin decir cuáles, todas
+// `IDIOMA` es el de la demostración que se graba (el de su `LC_ALL`).
 import { readFileSync } from 'node:fs';
 import { conectar } from './cdp.mjs';
 
 const [P, ...pedidas] = process.argv.slice(2);
 const [, direccion] = readFileSync(`${P}/demo.log`, 'utf8').match(/(http:\/\/\S+)/);
+const di = (es, en) => (process.env.IDIOMA === 'en' ? en : es);
 const c = await conectar(Number(process.env.PUERTO_CHROME || 9333));
 
 // `movimiento`: con la escena 3D animada. Sin él se queda quieta, y el fichero pesa mucho menos.
@@ -26,7 +28,7 @@ const proyecto = async (nombre) => {
 
 await parte('cabina', async () => {
   await c.dormir(2500);
-  await c.clic('Contexto');
+  await c.clic(di('Contexto', 'Context'));
   await c.dormir(1500);
   await proyecto('Marea');
   await c.dormir(3000);
@@ -36,10 +38,10 @@ await parte('cabina', async () => {
 
 await parte('sesion', async () => {
   await c.dormir(500);
-  await c.clic('Nueva sesión');
+  await c.clic(di('Nueva sesión', 'New session'));
   await c.hasta(`[...document.querySelectorAll('.xterm')].some((x) => x.offsetParent)`);
   await c.dormir(2000);
-  for (const letra of 'guarda un umbral de viento para cada puerto') {
+  for (const letra of di('guarda un umbral de viento para cada puerto', 'store a wind threshold for each harbour')) {
     await c.teclear(letra);
     await c.dormir(35);
   }
@@ -116,18 +118,19 @@ await parte('servicios', async () => {
   await c.dormir(1500);
 });
 
-const LATERAL = 'section[aria-label="Notas del proyecto"]';
+const LATERAL = `section[aria-label="${di('Notas del proyecto', 'Project notes')}"]`;
+const AGENTES = `[aria-label="${di('Agentes', 'Agents')}"]`;
 const pestana = (texto) => c.evaluar(`[...document.querySelectorAll('${LATERAL} [role="tab"]')].forEach((b) => { if (b.innerText.includes('${texto}')) b.dataset.grabar = '${texto}'; })`)
   .then(() => pulsar(`[data-grabar="${texto}"]`, 2200));
 
 await parte('notas', async () => {
   await c.dormir(800);
-  await pestana('Bitácora');
-  await pestana('Ficha');
-  await pestana('Tareas');
+  await pestana(di('Bitácora', 'Journal'));
+  await pestana(di('Ficha', 'Overview'));
+  await pestana(di('Tareas', 'Tasks'));
   await pulsar('#buscar', 200);
   await c.evaluar(`document.getElementById('buscar').focus()`);
-  await escribir('viento', 110);
+  await escribir(di('viento', 'wind'), 110);
   await c.dormir(2500);
   await c.tecla('Escape', 'Escape', 27);
   await c.dormir(900);
@@ -139,16 +142,16 @@ const abierta = (cuantas) => c.hasta(`document.querySelectorAll('#sesiones-abier
 
 await parte('varias-sesiones', async () => {
   await c.dormir(500);
-  await pulsar('Nueva sesión', 200);
+  await pulsar(di('Nueva sesión', 'New session'), 200);
   await abierta(1);
   await c.dormir(1200);
-  await escribir('guarda un umbral para cada puerto', 30);
+  await escribir(di('guarda un umbral para cada puerto', 'store a threshold for each harbour'), 30);
   await c.tecla('Enter', 'Enter', 13, { text: '\r' });
   await c.dormir(2500);
-  await pulsar('Cabina', 1500);
+  await pulsar(di('Cabina', 'Cockpit'), 1500);
   await c.evaluar(`[...document.querySelectorAll('#proyectos button')].find((b) => b.textContent.includes('Marea')).dataset.grabar = 'marea'`);
   await pulsar('[data-grabar="marea"]', 1500);
-  await pulsar('Reanudar', 200);
+  await pulsar(di('Reanudar', 'Resume'), 200);
   await abierta(2);
   await c.dormir(1500);
   await c.evaluar(`[...document.querySelectorAll('aside [role="tab"]')][1].dataset.grabar = 'tareas'`);
@@ -159,26 +162,26 @@ await parte('varias-sesiones', async () => {
 
 await parte('agente', async () => {
   await c.dormir(1000);
-  await c.evaluar(`[...document.querySelectorAll('${LATERAL} li')].find((l) => l.innerText.includes('última lectura')).querySelector('button').dataset.grabar = 'lanzar'`);
+  await c.evaluar(`[...document.querySelectorAll('${LATERAL} li')].find((l) => l.innerText.includes('${di('última lectura', 'latest reading')}')).querySelector('button').dataset.grabar = 'lanzar'`);
   await pulsar('[data-grabar="lanzar"]', 1500);
   await pulsar('Sonnet', 300);
-  await c.hasta(`document.querySelector('[aria-label="Agentes"]').innerText.includes('Trabajando')`, 15000, 'agente en marcha');
+  await c.hasta(`document.querySelector('${AGENTES}').innerText.includes('${di('Trabajando', 'Working')}')`, 15000, 'agente en marcha');
   await c.dormir(1200);
-  await pulsar('[aria-label="Agentes"] [data-foco^="registro-"]', 500);
-  await c.hasta(`document.querySelector('dialog[open]').innerText.includes('está en mi rama')`, 40000, 'agente acabado');
+  await pulsar(`${AGENTES} [data-foco^="registro-"]`, 500);
+  await c.hasta(`document.querySelector('dialog[open]').innerText.includes('${di('está en mi rama', 'is on my branch')}')`, 40000, 'agente acabado');
   await c.dormir(1500);
   await cerrarVentana();
-  await c.hasta(`document.querySelector('[aria-label="Agentes"]').innerText.includes('Ha terminado')`, 20000, 'ha terminado');
+  await c.hasta(`document.querySelector('${AGENTES}').innerText.includes('${di('Ha terminado', 'Finished')}')`, 20000, 'ha terminado');
   await c.dormir(1000);
-  await pulsar('[aria-label="Agentes"] [data-foco^="informe-"]', 3000);
+  await pulsar(`${AGENTES} [data-foco^="informe-"]`, 3000);
   await c.evaluar(`(() => { const v = document.querySelector('dialog[open]'); [v, ...v.querySelectorAll('*')].find((n) => n.scrollHeight > n.clientHeight + 40 && getComputedStyle(n).overflowY !== 'visible').dataset.grabar = 'informe'; })()`);
   for (let i = 0; i < 3; i += 1) {
     await bajar('[data-grabar="informe"]', 330);
     await c.dormir(2600);
   }
   await cerrarVentana();
-  await pulsar('[aria-label="Agentes"] [data-foco^="conservar-"]', 1500);
-  await c.evaluar(`document.querySelector('[aria-label="Agentes"] li').scrollIntoView({ block: 'end', behavior: 'smooth' })`);
+  await pulsar(`${AGENTES} [data-foco^="conservar-"]`, 1500);
+  await c.evaluar(`document.querySelector('${AGENTES} li').scrollIntoView({ block: 'end', behavior: 'smooth' })`);
   await c.dormir(2500);
 });
 if (c.consola.length) console.log(c.consola.join('\n'));

@@ -1,250 +1,289 @@
 # Gestor
 
-Panel web local para llevar varios proyectos con agentes de programación en la terminal, como
-[Claude Code](https://claude.com/claude-code) y [OpenCode](https://opencode.ai). Reúne en una pantalla
-de qué trata cada proyecto, sus tareas, sus sesiones, sus servicios y los **agentes autónomos** que
-trabajan en él.
+[Español](README.es.md)
 
-![La cabina: proyectos, sesiones según su contexto, tareas y servicios](docs/imagenes/cabina.webp)
+Local web panel to run several projects with terminal coding agents such as
+[Claude Code](https://claude.com/claude-code) and [OpenCode](https://opencode.ai). On one screen it shows
+what each project is about, its tasks, its sessions, its services and the **autonomous agents** working
+on it. In English and Spanish.
 
-*La cabina. Cada planeta es una sesión: cuanto más lejos del astro, más contexto arrastra.*
+![The cockpit: projects, sessions by context, tasks and services](docs/imagenes/en/cabina.webp)
 
-## Por qué
+*The cockpit. Each planet is a session: the further from the star, the more context it carries.*
 
-Una sesión larga con un agente gasta mucho: en un proyecto grande puede pasar de 500.000 tokens de
-contexto, y reanudarla vuelve a enviarlos todos. El Gestor propone sesiones cortas que no empiezan de
-cero:
+## Why
 
-1. **Abres una sesión** desde el panel y arranca con un resumen corto del proyecto: qué es, las tareas
-   abiertas y por dónde seguir.
-2. **Trabajas** en ella dentro del navegador, viendo cuánto contexto lleva.
-3. **La cierras** con `/bitacora`, que apunta lo hecho y el siguiente paso.
-4. **Otro día abres una nueva**, en lugar de cargar con toda la conversación anterior.
+A long session with an agent is expensive: on a large project it can go over 500,000 tokens of context,
+and resuming it sends all of them again. Gestor suggests short sessions that do not start from scratch:
 
-El estado de cada proyecto se guarda en la **bóveda**, una carpeta de notas en Markdown que puedes abrir y
-editar con Obsidian. Las notas son tuyas y se leen sin el Gestor.
+1. **You open a session** from the panel and it starts with a short summary of the project: what it is,
+   the open tasks and where to pick up.
+2. **You work** in it inside the browser, seeing how much context it carries.
+3. **You close it** with `/bitacora`, which writes down what was done and the next step.
+4. **Another day you open a new one**, instead of dragging the whole previous conversation along.
 
-## Qué hace
+The state of each project is kept in the **vault**, a folder of Markdown notes that you can open and edit
+with Obsidian. The notes are yours and can be read without Gestor.
 
-- **Proyectos y tareas.** Enseña la ficha, las tareas y la bitácora de cada proyecto, y por dónde seguir.
-  Las casillas se marcan desde el panel.
-- **Proyectos nuevos.** Con «+» creas la carpeta con git y sus notas. Si quieres, Claude te pregunta y
-  completa la ficha y las primeras tareas.
-- **Sesiones.** Lista las que ya tienes con su contexto y su coste, y avisa de las que pesan demasiado.
-  Las abre y reanuda en una pestaña del panel o en tu terminal.
-- **En vivo.** Junto a la sesión, enseña el contexto, los archivos y las skills que está usando.
-- **Agentes autónomos.** Les encargas una tarea y trabajan solos, con límites y un informe de lo que
-  hicieron.
-- **Servicios.** Arranca, para y enseña el registro de lo que el proyecto necesita: docker compose o
-  procesos como un backend o un frontend.
-- **Coste y cuota.** Guarda lo gastado por proyecto, aunque borres las conversaciones, y enseña cuánta
-  cuota llevas usada.
+## What it does
 
-![Una sesión dentro del panel, con los archivos y las skills que usa en vivo](docs/imagenes/sesion.webp)
+- **Projects and tasks.** Shows each project's overview, tasks and journal, and where to pick up. Boxes
+  are ticked from the panel.
+- **New projects.** “+” creates the folder with git and its notes. If you like, Claude asks you questions
+  and fills in the overview and the first tasks.
+- **Sessions.** Lists the ones you already have with their context and cost, and warns about the ones
+  that are too heavy. Opens and resumes them in a tab of the panel or in your terminal.
+- **Live.** Next to the session, it shows the context, the files and the skills it is using.
+- **Autonomous agents.** You give them a task and they work alone, with limits and a report of what they
+  did.
+- **Services.** Starts, stops and shows the log of whatever the project needs: docker compose, or
+  processes such as a backend or a frontend.
+- **Cost and quota.** Keeps what was spent per project, even if you delete the conversations, and shows
+  how much of your quota is used.
 
-*Una sesión en el panel. A la derecha, el contexto, las skills y los archivos que va tocando.*
+![A session inside the panel, with the files and skills it uses live](docs/imagenes/en/sesion.webp)
 
-### Las notas del proyecto
+*A session in the panel. On the right, the context, the skills and the files as it touches them.*
 
-![La bitácora, la ficha y las tareas de un proyecto, el buscador y el archivado de tareas hechas](docs/imagenes/notas.webp)
+### The project's notes
 
-*La bitácora, la ficha y las tareas salen de la bóveda. El buscador filtra tareas y sesiones, y lo que
-marcas se guarda en tus notas.*
+![A project's journal, overview and tasks, the search box and archiving done tasks](docs/imagenes/en/notas.webp)
 
-### Varias sesiones a la vez
+*The journal, the overview and the tasks come from the vault. The search box filters tasks and sessions,
+and what you tick is saved in your notes.*
 
-![Dos sesiones de proyectos distintos abiertas en pestañas, con las tareas de cada una](docs/imagenes/varias-sesiones.webp)
+### Several sessions at once
 
-*Una pestaña por sesión, de cualquier proyecto. Mientras una trabaja puedes volver a la cabina o abrir
-otra, y tener al lado las tareas del proyecto.*
+![Two sessions from different projects open in tabs, with each one's tasks](docs/imagenes/en/varias-sesiones.webp)
 
-### Los servicios
+*One tab per session, from any project. While one works you can go back to the cockpit or open another,
+and keep the project's tasks beside it.*
 
-![Arrancar la web de un proyecto, ver su registro y pararla](docs/imagenes/servicios.webp)
+### Services
 
-*Arrancar la web de un proyecto, ver su registro en directo y pararla.*
+![Starting a project's website, reading its log and stopping it](docs/imagenes/en/servicios.webp)
 
-Las imágenes están grabadas sobre la demostración (`gestor --demo`): los proyectos son inventados y los
-modelos, simulados.
+*Starting a project's website, reading its log live and stopping it.*
 
-El panel escucha solo en tu equipo (`127.0.0.1`) y no llama a ningún modelo: navegar por él no gasta
-tokens. Los gastan las sesiones y los agentes que abras.
+The images were recorded on the demo (`gestor --demo`): the projects are made up and the models are
+simulated.
 
-## Agentes autónomos
+The panel only listens on your computer (`127.0.0.1`) and calls no model: browsing it spends no tokens.
+The sessions and agents you open do.
 
-Un agente autónomo toma una tarea y trabaja en ella sin que estés delante.
+## Autonomous agents
 
-![Lanzar un agente sobre una tarea, seguir su registro, leer su informe y conservarlo](docs/imagenes/agente.webp)
+An autonomous agent takes a task and works on it without you being there.
 
-*Lanzar un agente, seguir su registro, leer el informe y conservarlo. El modelo está simulado; el informe
-lo escribe el Gestor.*
+![Launching an agent on a task, following its log, reading its report and keeping it](docs/imagenes/en/agente.webp)
 
-Para usarlo:
+*Launching an agent, following its log, reading the report and keeping it. The model is simulated; the
+report is written by Gestor.*
 
-1. **Marca la tarea** con `#auto` en `Tareas.md`. Van bien las pequeñas y cerradas, que se puedan
-   comprobar y no necesiten una decisión tuya:
+To use one:
+
+1. **Mark the task** with `#auto` in `Tareas.md`. Small, closed tasks work well: ones that can be checked
+   and do not need a decision from you:
 
    ```markdown
-   - [ ] Añadir una prueba para las fechas vacías del importador #auto
+   - [ ] Add a test for the importer's empty dates #auto
    ```
 
-2. **Pulsa «Lanzar agente»** en esa tarea y elige con qué modelo.
-3. **Lee su informe** cuando termine. La tarea habrá pasado de `#auto` a `#revisar`.
-4. **Revisa su rama** y mézclala tú, si te convence.
+2. **Press “Launch agent”** on that task and choose the model.
+3. **Read its report** when it finishes. The task will have gone from `#auto` to `#revisar` (to review).
+4. **Review its branch** and merge it yourself, if it convinces you.
 
-Con Claude Code, abre antes `claude` una vez en la carpeta del proyecto y otra en la de la bóveda, y acepta
-el aviso de confianza: sin eso se niega a lanzar el agente.
+With Claude Code, first open `claude` once in the project's folder and once in the vault's, and accept the
+trust prompt: otherwise it refuses to launch the agent.
 
-Cada agente trabaja con estos límites:
+Each agent works within these limits:
 
-- Tiene su propio *worktree* de git y su rama, sin tocar tu copia de trabajo.
-- Tiene instrucciones de no hacer `git push`, ni mezclar, ni abrir una PR.
-- Se para al llegar a su tope de tiempo, 30 minutos por defecto, aunque cierres el panel.
-- Si le falta una decisión, la deja escrita en la bitácora y termina.
+- It has its own git *worktree* and branch, and does not touch your working copy.
+- It is instructed not to `git push`, merge or open a PR.
+- It stops when it reaches its time limit, 30 minutes by default, even if you close the panel.
+- If it needs a decision, it leaves the question in the journal and finishes.
 
-El **informe** no es lo que cuenta el agente, sino lo que el Gestor comprueba en su sesión y en git: órdenes
-que ejecutó y cuáles fallaron, commits, ficheros, duración y coste. Cada afirmación del agente sale marcada
-según se haya encontrado o no su prueba. Con «Conservar» lo guardas en la bóveda.
+The **report** is not what the agent says, but what Gestor checks in its session and in git: commands it
+ran and which ones failed, commits, files, duration and cost. Each of the agent's claims is marked
+according to whether its proof was found. “Keep” saves it in the vault.
 
-Estos límites evitan descuidos, pero no son un entorno aislado: el agente ejecuta órdenes en tu equipo
-con tu usuario. Con OpenCode, además, systemd deja en solo lectura el disco que no necesita.
+These limits prevent slips, but they are not a sandbox: the agent runs commands on your computer as your
+user. With OpenCode, systemd also makes the disk it does not need read-only.
 
-## Compatibilidad
+## Compatibility
 
-### Herramientas de agentes
+### Agent tools
 
 | | Claude Code | OpenCode | Codex |
 |---|---|---|---|
-| Abrir y reanudar sesiones | Sí | Sí | No |
-| Lista con contexto y coste | Sí | Sí | No |
-| En vivo | Contexto, archivos y skills | Contexto y archivos | No |
-| Agentes autónomos | Sí, eligiendo modelo | Sí, con el modelo configurado | No |
-| Cuota | 5 horas y semanal (Pro o Max) | Uso de las últimas 5 horas | 5 horas y semanal ¹ |
-| Libro de coste | Sí | Sí | Solo tokens ¹ |
-| Última versión probada | 2.1.354 | 1.19.6 | Ninguna con cuenta |
+| Open and resume sessions | Yes | Yes | No |
+| List with context and cost | Yes | Yes | No |
+| Live | Context, files and skills | Context and files | No |
+| Autonomous agents | Yes, choosing the model | Yes, with the configured model | No |
+| Quota | 5 hours and weekly (Pro or Max) | Usage in the last 5 hours | 5 hours and weekly ¹ |
+| Cost ledger | Yes | Yes | Tokens only ¹ |
+| Latest version tested | 2.1.354 | 1.19.6 | None with an account |
 
-¹ Se leen de los registros locales de Codex. El formato no se ha podido comprobar con una cuenta real.
+¹ Read from Codex's local logs. The format has not been checked with a real account.
 
-OpenCode se detecta al arrancar y necesita un modelo fijado en su configuración. El Gestor depende de
-opciones y formatos que estas herramientas cambian a menudo: con otra versión, algo puede dejar de
-funcionar.
+OpenCode is detected on start and needs a model set in its configuration. Gestor depends on options and
+formats that these tools change often: with another version, something may stop working.
 
-### Sistema y programas
+### System and programs
 
-| Programa | ¿Hace falta? | Para qué |
+| Program | Needed? | What for |
 |---|---|---|
-| Linux | Sí | No se ha probado en macOS ni en Windows (tampoco con WSL) |
-| Python 3.11 o posterior | Sí | Probado de 3.11 a 3.14 |
-| Un navegador | Sí | Probado en Chrome y Firefox. La escena 3D usa WebGL; sin él, el resto funciona |
-| Claude Code u OpenCode | Para las sesiones | «Crear ficha» y «Definirlo con Claude» usan siempre Claude Code |
-| git | Para los agentes | Sus worktrees y ramas; también lo usa `/bitacora` |
-| systemd de usuario | Para agentes y servicios de tipo `proceso` | El tope de tiempo y los procesos en segundo plano |
-| Docker con Compose v2 | Opcional | Los servicios de tipo `compose` |
-| Konsole u otra terminal | Opcional | Abrir sesiones fuera del panel y «Adjuntar» a un agente. Konsole es la de por defecto; se cambia con `terminal` en la configuración |
-| Obsidian | Opcional | Leer y editar la bóveda con comodidad; vale cualquier editor |
+| Linux | Yes | Not tested on macOS or Windows (nor with WSL) |
+| Python 3.11 or later | Yes | Tested from 3.11 to 3.14 |
+| A browser | Yes | Tested on Chrome and Firefox. The 3D scene uses WebGL; without it, the rest works |
+| Claude Code or OpenCode | For sessions | “Create overview” and “Define it with Claude” always use Claude Code |
+| git | For agents | Their worktrees and branches; `/bitacora` uses it too |
+| User-level systemd | For agents and `proceso` services | The time limit and the background processes |
+| Docker with Compose v2 | Optional | `compose` services |
+| Konsole or another terminal | Optional | Opening sessions outside the panel and “Attach” on an agent. Konsole is the default; change it with `terminal` in the configuration |
+| Obsidian | Optional | Reading and editing the vault comfortably; any editor will do |
 
-## Instalación
+## Installation
 
-Con [pipx](https://pipx.pypa.io):
+With [pipx](https://pipx.pypa.io):
 
 ```bash
-pipx install git+https://github.com/jesussb-dev/gestor    # deja la orden `gestor` en ~/.local/bin
+pipx install git+https://github.com/jesussb-dev/gestor    # puts the `gestor` command in ~/.local/bin
 ```
 
-No instala dependencias de Python. Las bibliotecas de la web (three.js, xterm.js) y la tipografía (Outfit)
-van incluidas, sin CDN.
+It installs no Python dependencies. The web libraries (three.js, xterm.js) and the typeface (Outfit) are
+included, with no CDN.
 
-Para desarrollarlo, basta con un enlace: `ln -s "$PWD/bin/gestor" ~/.local/bin/gestor`. Usa una
-forma o la otra, porque las dos ocupan el mismo sitio.
+To work on it, a link is enough: `ln -s "$PWD/bin/gestor" ~/.local/bin/gestor`. Use one way or the other,
+because both take the same place.
 
-## Primeros pasos
+## Getting started
 
-Pruébalo antes con proyectos inventados:
+Try it first with made-up projects:
 
 ```bash
 gestor --demo
 ```
 
-La demostración vive en una carpeta temporal que se borra al salir. No lee ni toca tus proyectos, no
-gasta tokens y no necesita Claude Code: abre en su lugar un programa que simula un turno cuando le
-escribes algo.
+The demo lives in a temporary folder that is deleted on exit. It does not read or touch your projects,
+spends no tokens and does not need Claude Code: it opens a program in its place that simulates a turn when
+you type something.
 
-Para usarlo con los tuyos:
+To use it with your own:
 
-1. **Crea la bóveda** en `~/Boveda`, con [`gestor/ejemplo/Boveda`](gestor/ejemplo/Boveda) como modelo.
-   Copia al menos `Agente/`, `Plantillas/` e `Inicio.md`; los proyectos de ejemplo te enseñan el formato
-   (`{{proyectos}}` y `{{hace:N}}` son huecos que rellena la demostración).
-2. **Arranca `gestor`.** Abre el navegador con un enlace que lleva la llave de ese arranque. Se para con
+1. **Create the vault** in `~/Boveda`, using [`gestor/ejemplo/en/Boveda`](gestor/ejemplo/en/Boveda) as a
+   model. Copy at least `Agente/`, `Plantillas/` and `Inicio.md`; the example projects show you the format
+   (`{{proyectos}}` and `{{hace:N}}` are placeholders that the demo fills in).
+2. **Start `gestor`.** It opens the browser with a link that carries the key for that run. Stop it with
    Ctrl+C.
-3. **Elige un proyecto.** Salen todas las carpetas de `~/Projects`. En las que no tienen ficha, «Crear
-   ficha» abre una sesión que la redacta a partir del repo. Para empezar uno de cero, pulsa «+».
-4. **Pulsa «Nueva sesión»** y trabaja. Al acabar, escribe `/bitacora` (se instala aparte, ver abajo).
+3. **Choose a project.** Every folder in `~/Projects` is listed. In those with no overview, “Create
+   overview” opens a session that writes it from the repo. To start one from scratch, press “+”.
+4. **Press “New session”** and work. When you finish, type `/bitacora` (installed separately, see below).
 
 ```bash
-gestor                 # arranca en un puerto libre y abre el navegador
-gestor --no-abrir      # solo imprime el enlace
-gestor --puerto 8800   # en un puerto fijo
+gestor                 # starts on a free port and opens the browser
+gestor --no-open       # only prints the link
+gestor --port 8800     # on a fixed port
 ```
 
-La configuración es opcional y va en `~/.config/gestor/config.json`: otras carpetas, los servicios de cada
-proyecto, el tope de los agentes o la terminal. Hay un
-[ejemplo](gestor/ejemplo/config.json) y una [tabla con todas las claves](docs/diseno.md#configuración-y-ficheros).
+### Language
 
-## La skill `/bitacora`
+Gestor starts in your system's language, or in English if it has no texts in it. The round button in the
+header changes it, keeps open sessions running and remembers your choice. New notes, the agents'
+instructions and their reports are written in that language; the notes you already have are not touched.
 
-El resumen con el que arranca cada sesión sale de la bóveda, así que alguien tiene que ponerla al
-día. De eso se encarga [`skills/bitacora`](skills/bitacora/SKILL.md), una skill de Claude Code: al
-acabar de trabajar escribes `/bitacora` (o «cerramos») y Claude deja apuntado lo necesario para
-seguir otro día en una sesión nueva, en lugar de reanudar la anterior con todo su contexto.
+Names inside the vault stay in Spanish in every language, because Gestor looks for them:
 
-En la carpeta del proyecto dentro de la bóveda:
-
-| Nota | Qué hace |
+| Name | What it is |
 |---|---|
-| `Bitacora.md` | Añade arriba una entrada de 8 líneas como máximo: qué se hizo, qué se comprobó, qué queda, por dónde seguir y en qué rama y commit |
-| `Tareas.md` | Pasa las terminadas a `Tareas-hechas.md` y añade las nuevas, con las urgentes primero |
-| `Mapa.md` | Apunta dónde está lo que costó encontrar en el repo |
-| `Ficha.md` | Actualiza el estado, solo si ha cambiado |
+| `Boveda/` | The vault |
+| `Ficha.md` | The project's overview. Its header has `proyecto` (name), `resumen` (summary), `ruta` (path of the repo), `estado` (status) and `actualizada` (updated) |
+| `Tareas.md`, `Tareas-hechas.md` | Open tasks and done tasks |
+| `Bitacora.md` | The journal |
+| `Mapa.md` | The map: where each thing is in the repo |
+| `Informes/` | The agents' reports you kept |
+| `Plantillas/`, `Agente/` | Templates; rules and lessons for the agent |
+| `#auto`, `#revisar` | A task an agent can take; one it left for you to review |
 
-Si ha salido una lección que sirva para otros proyectos, te la propone y solo la guarda si aceptas.
-Al final hace un commit en el repo de la bóveda; el del proyecto no lo toca.
+### Configuration
 
-El panel enseña lo que escribe: «Seguir por» sale en la cabina como «Por dónde seguir», y la última
-entrada y las cinco primeras tareas entran en el resumen de la sesión siguiente.
+Optional, in `~/.config/gestor/config.json`. There is an [example](gestor/ejemplo/en/config.json). The keys
+are in Spanish too:
 
-La instalación con pipx no la incluye. Para tenerla en todos tus proyectos:
+| Key | What it is | Default |
+|---|---|---|
+| `boveda`, `proyectos` | Folders of the notes and of the repos | `~/Boveda`, `~/Projects` |
+| `sesiones`, `codex`, `opencode` | Where each tool keeps its data | Their usual places |
+| `cache`, `datos` | What can be regenerated and what is kept | `~/.cache/gestor`, `~/.local/share/gestor` |
+| `terminal` | Command that opens the external terminal; `{dir}` is the project | Konsole |
+| `aviso_contexto` | Tokens from which a session counts as heavy | 150000 |
+| `tope_resumen` | Characters of the startup summary | 7000 |
+| `servicios` | Services of each project | None |
+| `tope_agente` | Minutes an agent can work | 30 |
+| `modelo_agente` | Model preselected when launching an agent | None |
+| `herramienta`, `herramientas` | Default tool; OpenCode's model and executable | `claude-code`; whatever is detected |
+
+## The `/bitacora` skill
+
+The summary each session starts with comes from the vault, so someone has to keep it up to date. That is
+the job of [`skills/en/bitacora`](skills/en/bitacora/SKILL.md), a Claude Code skill (*bitácora* is Spanish
+for logbook): when you finish working you type `/bitacora` (or “let's wrap up”) and Claude writes down what
+is needed to carry on another day in a new session, instead of resuming the previous one with all its
+context.
+
+In the project's folder inside the vault:
+
+| Note | What it does |
+|---|---|
+| `Bitacora.md` | Adds an entry of 8 lines at most at the top: what was done, what was checked, what is left, the next step, and the branch and commit |
+| `Tareas.md` | Moves the finished tasks to `Tareas-hechas.md` and adds the new ones, most urgent first |
+| `Mapa.md` | Writes down where the things that were hard to find in the repo are |
+| `Ficha.md` | Updates the status, only if it changed |
+
+If a lesson came up that is useful for other projects, it suggests it and only saves it if you accept.
+At the end it commits in the vault's repo; it does not touch the project's.
+
+The panel shows what it writes: “Next step” appears in the cockpit as “Where to pick up”, and the latest
+entry and the first five tasks go into the summary of the next session.
+
+Installing with pipx does not include it. To have it in all your projects:
 
 ```bash
 mkdir -p ~/.claude/skills/bitacora
-curl -fsSL https://raw.githubusercontent.com/jesussb-dev/gestor/main/skills/bitacora/SKILL.md \
+curl -fsSL https://raw.githubusercontent.com/jesussb-dev/gestor/main/skills/en/bitacora/SKILL.md \
   -o ~/.claude/skills/bitacora/SKILL.md
 ```
 
-Da por hecho que la bóveda está en `~/Boveda` y que es un repo de git (`git init`). Si la tuya está
-en otro sitio, cambia la ruta en ese fichero.
+It assumes that the vault is in `~/Boveda` and is a git repo (`git init`). If yours is somewhere else,
+change the path in that file.
 
-## Desarrollo
+## Development
 
 ```bash
 python3 -m unittest discover -s tests -t .
 ```
 
-Los estilos son de Tailwind y ya están compilados en `gestor/web/estilo.css`. Solo si cambias
-clases de la interfaz o `estilos/entrada.css`:
+The code and its comments are in Spanish. Each text on screen is written in Spanish in the code and
+translated in `gestor/textos/en.json`; a test fails if one is missing. To add a language, see the start of
+[`gestor/idioma.py`](gestor/idioma.py).
+
+The styles use Tailwind and are already compiled in `gestor/web/estilo.css`. Only if you change classes in
+the interface or `estilos/entrada.css`:
 
 ```bash
-npm install            # una vez: instala Tailwind como herramienta de desarrollo
-npm run css            # vuelve a generar gestor/web/estilo.css
+npm install            # once: installs Tailwind as a development tool
+npm run css            # generates gestor/web/estilo.css again
 ```
 
-## Documentación
+## Documentation
 
-- [Diseño](docs/diseno.md): cómo está hecho y por qué, la API y la configuración.
-- [La sesión en el navegador](docs/diseno-sesion-en-navegador.md): la terminal, «En vivo» y la órbita.
-- [Claude Code](docs/herramientas/claude-code.md), [OpenCode](docs/herramientas/opencode.md) y
-  [Codex](docs/herramientas/codex.md): cómo se integra cada una y qué límites tiene.
+In Spanish:
 
-## Licencia
+- [Design](docs/diseno.md): how it is made and why, the API and the configuration.
+- [The session in the browser](docs/diseno-sesion-en-navegador.md): the terminal, “Live” and the orbit.
+- [Claude Code](docs/herramientas/claude-code.md), [OpenCode](docs/herramientas/opencode.md) and
+  [Codex](docs/herramientas/codex.md): how each one is integrated and what its limits are.
 
-[MIT](LICENSE). Lo que hay en `gestor/web/vendor/` conserva la suya, en los `LICENSE-*.txt` de esa
-carpeta.
+## Licence
+
+[MIT](LICENSE). What is in `gestor/web/vendor/` keeps its own, in the `LICENSE-*.txt` files in that folder.

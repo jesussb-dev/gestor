@@ -15,7 +15,7 @@ REPO = Path(__file__).resolve().parents[2]
 PROYECTO = Path(os.environ.get("RUTA_DEL_PROYECTO", REPO))
 sys.path.insert(0, str(REPO))
 
-from gestor import config, servidor, sesiones  # noqa: E402
+from gestor import config, idioma, servidor, sesiones  # noqa: E402
 
 modo, puerto, raiz = sys.argv[1], sys.argv[2], Path(sys.argv[3])
 ID = "11111111-1111-4111-8111-111111111111"
@@ -136,4 +136,6 @@ if modo == "falso":
         configuracion, claude=str(Path(__file__).with_name("falso-claude.py")), lanzar=apuntar, detectadas=detectadas
     )
 
+# Los guiones pulsan por el texto en español, sea cual sea el idioma del sistema.
+idioma.elegir(configuracion.datos, "es")
 servidor.main(["--no-abrir", "--puerto", puerto])

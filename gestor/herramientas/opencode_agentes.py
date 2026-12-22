@@ -291,7 +291,9 @@ class AgentesDeOpenCode:
         rama = f"worktree-{nombre}"
         if worktree.exists():
             raise Fallo(
-                t("Esa tarea ya tiene el worktree de un agente anterior ({worktree}). Revisa su rama y borra ese agente antes de lanzar otro.", worktree=worktree)
+                t(
+                    "Esa tarea ya tiene el worktree de un agente anterior ({worktree}). Revisa su rama y borra ese agente "
+                    "antes de lanzar otro.", worktree=worktree)
             )
         identificador = self.nuevo_id()
         while self._suya(identificador).exists() or informe.leer_apunte(configuracion.datos, identificador):
@@ -415,7 +417,9 @@ class AgentesDeOpenCode:
             otras = self._git("for-each-ref", "--contains", rama, "--format=%(refname)", "refs/heads", "refs/remotes", donde=repo)
             if otras.codigo != 0 or not [ref for ref in otras.salida.split() if ref != f"refs/heads/{rama}"]:
                 raise Fallo(
-                    t("Su rama `{rama}` tiene commits que no están en ninguna otra rama: mézclala (o bórrala a mano) antes de borrar el agente, o se perderían.", rama=rama)
+                    t(
+                        "Su rama `{rama}` tiene commits que no están en ninguna otra rama: mézclala (o bórrala a mano) antes de "
+                        "borrar el agente, o se perderían.", rama=rama)
                 )
         if apunte.get("worktree") and worktree.is_dir():
             cambios = self._git("status", "--porcelain", "--untracked-files=all", donde=worktree)

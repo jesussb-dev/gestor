@@ -56,9 +56,10 @@ def explicar(resultado):
     sin_confianza = _CARPETA_SIN_CONFIANZA.search(texto)
     if sin_confianza:
         carpeta = sin_confianza.group(1)
-        return (
-            t("Claude Code no se fía todavía de la carpeta {carpeta}, y el agente la necesita para escribir la bitácora y las tareas. Ábrela una vez a mano y acepta el aviso de confianza: `cd {carpeta} && claude`, acepta, sal con /exit y vuelve a lanzar el agente.", carpeta=carpeta)
-        )
+        return t(
+            "Claude Code no se fía todavía de la carpeta {carpeta}, y el agente la necesita para escribir la bitácora "
+            "y las tareas. Ábrela una vez a mano y acepta el aviso de confianza: `cd {carpeta} && claude`, acepta, "
+            "sal con /exit y vuelve a lanzar el agente.", carpeta=carpeta)
     return servicios.motivo(resultado)
 
 
@@ -163,7 +164,9 @@ def orden_de_lanzamiento(proyecto, configuracion, tarea, fichero, claude="claude
 def encargo(proyecto, tarea):
     """El mensaje con el que empieza la sesión del agente, sea de la herramienta que sea."""
     return (
-        t("Tarea de {fichero}: «{texto}». Hazla siguiendo las reglas del agente autónomo de tus instrucciones.", fichero=proyecto.notas / "Tareas.md", texto=tarea.texto)
+        t(
+            "Tarea de {fichero}: «{texto}». Hazla siguiendo las reglas del agente autónomo de tus instrucciones.",
+            fichero=proyecto.notas / "Tareas.md", texto=tarea.texto)
     )
 
 
@@ -374,7 +377,9 @@ class Agentes:
         carpeta = Path(proyecto.ruta) / ".claude" / "worktrees" / nombre
         if carpeta.exists():
             raise Fallo(
-                t("Esa tarea ya tiene el worktree de un agente anterior ({carpeta}). Revisa su rama y bórralo con `claude rm` antes de lanzar otro.", carpeta=carpeta)
+                t(
+                    "Esa tarea ya tiene el worktree de un agente anterior ({carpeta}). Revisa su rama y bórralo con `claude "
+                    "rm` antes de lanzar otro.", carpeta=carpeta)
             )
         afirmaciones, guardado = informe.rutas(proyecto.notas, configuracion.datos, proyecto.nombre, nombre, self.ahora())
         afirmaciones.parent.mkdir(parents=True, exist_ok=True)
@@ -441,7 +446,9 @@ class Agentes:
         )
         if otras.codigo != 0 or not [ref for ref in otras.salida.split() if ref != f"refs/heads/{rama}"]:
             raise Fallo(
-                t("Su rama `{rama}` tiene commits que no están en ninguna otra rama: mézclala (o bórrala a mano) antes de borrar el agente, o se perderían.", rama=rama)
+                t(
+                    "Su rama `{rama}` tiene commits que no están en ninguna otra rama: mézclala (o bórrala a mano) antes de "
+                    "borrar el agente, o se perderían.", rama=rama)
             )
         carpeta = Path(proyecto.ruta) / ".claude" / "worktrees" / rama.removeprefix("worktree-")
         # Si su worktree ya no está, no queda nada sin commit que perder.
