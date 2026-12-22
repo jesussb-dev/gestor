@@ -1,11 +1,19 @@
-# Gestor
+<h1 align="center"><img src="docs/imagenes/cabecera.svg" alt="Gestor" width="100%"></h1>
 
-[English](README.md)
+<p align="center"><strong>Todos tus proyectos y sus agentes de programación, en una pantalla</strong></p>
+
+<p align="center">
+  <a href="README.md"><img src="docs/imagenes/idiomas/en.svg" alt="English" height="32"></a>
+  <a href="README.es.md"><img src="docs/imagenes/idiomas/es-actual.svg" alt="Español" height="32"></a>
+  <a href="README.fr.md"><img src="docs/imagenes/idiomas/fr.svg" alt="Français" height="32"></a>
+  <a href="README.de.md"><img src="docs/imagenes/idiomas/de.svg" alt="Deutsch" height="32"></a>
+  <a href="README.pt.md"><img src="docs/imagenes/idiomas/pt.svg" alt="Português" height="32"></a>
+</p>
 
 Panel web local para llevar varios proyectos con agentes de programación en la terminal, como
 [Claude Code](https://claude.com/claude-code) y [OpenCode](https://opencode.ai). Reúne en una pantalla
 de qué trata cada proyecto, sus tareas, sus sesiones, sus servicios y los **agentes autónomos** que
-trabajan en él. En español y en inglés.
+trabajan en él. El panel está en español y en inglés.
 
 ![La cabina: proyectos, sesiones según su contexto, tareas y servicios](docs/imagenes/cabina.webp)
 

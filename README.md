@@ -1,11 +1,19 @@
-# Gestor
+<h1 align="center"><img src="docs/imagenes/cabecera.svg" alt="Gestor" width="100%"></h1>
 
-[Español](README.es.md)
+<p align="center"><strong>All your projects and their coding agents, on one screen</strong></p>
+
+<p align="center">
+  <a href="README.md"><img src="docs/imagenes/idiomas/en-actual.svg" alt="English" height="32"></a>
+  <a href="README.es.md"><img src="docs/imagenes/idiomas/es.svg" alt="Español" height="32"></a>
+  <a href="README.fr.md"><img src="docs/imagenes/idiomas/fr.svg" alt="Français" height="32"></a>
+  <a href="README.de.md"><img src="docs/imagenes/idiomas/de.svg" alt="Deutsch" height="32"></a>
+  <a href="README.pt.md"><img src="docs/imagenes/idiomas/pt.svg" alt="Português" height="32"></a>
+</p>
 
 Local web panel to run several projects with terminal coding agents such as
 [Claude Code](https://claude.com/claude-code) and [OpenCode](https://opencode.ai). On one screen it shows
 what each project is about, its tasks, its sessions, its services and the **autonomous agents** working
-on it. In English and Spanish.
+on it. The panel is in English and Spanish.
 
 ![The cockpit: projects, sessions by context, tasks and services](docs/imagenes/en/cabina.webp)
 

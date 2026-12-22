@@ -147,7 +147,7 @@ ffmpeg -y -i $T/$E.webm -vf "fps=12,scale=1000:-2:flags=lanczos" -c:v libwebp_an
 kill %1 %2
 ```
 
-Las del README en inglés van en `docs/imagenes/en/`: `LC_ALL=en_US.UTF-8 LANGUAGE=` en la demostración e
+Las del README en inglés, que usan también los demás idiomas menos el español, van en `docs/imagenes/en/`: `LC_ALL=en_US.UTF-8 LANGUAGE=` en la demostración e
 `IDIOMA=en` en `grabar-readme.mjs`.
 
 Se pueden grabar varias a la vez con otro puerto (`PUERTO_CHROME`), menos `servicios`: arranca una web de

@@ -1,0 +1,296 @@
+<h1 align="center"><img src="docs/imagenes/cabecera.svg" alt="Gestor" width="100%"></h1>
+
+<p align="center"><strong>Todos os seus projetos e seus agentes de programação, em uma tela</strong></p>
+
+<p align="center">
+  <a href="README.md"><img src="docs/imagenes/idiomas/en.svg" alt="English" height="32"></a>
+  <a href="README.es.md"><img src="docs/imagenes/idiomas/es.svg" alt="Español" height="32"></a>
+  <a href="README.fr.md"><img src="docs/imagenes/idiomas/fr.svg" alt="Français" height="32"></a>
+  <a href="README.de.md"><img src="docs/imagenes/idiomas/de.svg" alt="Deutsch" height="32"></a>
+  <a href="README.pt.md"><img src="docs/imagenes/idiomas/pt-actual.svg" alt="Português" height="32"></a>
+</p>
+
+Painel web local para tocar vários projetos com agentes de programação no terminal, como
+[Claude Code](https://claude.com/claude-code) e [OpenCode](https://opencode.ai). Reúne em uma tela do que
+trata cada projeto, suas tarefas, suas sessões, seus serviços e os **agentes autônomos** que trabalham nele.
+O painel está em inglês e em espanhol; este guia cita os botões em inglês.
+
+![A cabine: projetos, sessões conforme o contexto, tarefas e serviços](docs/imagenes/en/cabina.webp)
+
+*A cabine. Cada planeta é uma sessão: quanto mais longe da estrela, mais contexto ela carrega.*
+
+## Por quê
+
+Uma sessão longa com um agente custa caro: em um projeto grande, pode passar de 500.000 tokens de contexto, e
+retomá-la envia todos de novo. O Gestor propõe sessões curtas que não começam do zero:
+
+1. **Você abre uma sessão** pelo painel e ela começa com um resumo curto do projeto: o que é, as tarefas
+   abertas e por onde continuar.
+2. **Você trabalha** nela dentro do navegador, vendo quanto contexto ela carrega.
+3. **Você a encerra** com `/bitacora`, que anota o que foi feito e o próximo passo.
+4. **Em outro dia você abre uma nova**, em vez de carregar toda a conversa anterior.
+
+O estado de cada projeto fica no **cofre** (*vault*), uma pasta de notas em Markdown que você pode abrir e
+editar com o Obsidian. As notas são suas e podem ser lidas sem o Gestor.
+
+## O que ele faz
+
+- **Projetos e tarefas.** Mostra a ficha, as tarefas e o diário de cada projeto, e por onde continuar. As
+  caixas são marcadas pelo painel.
+- **Projetos novos.** “+” cria a pasta com git e suas notas. Se você quiser, o Claude faz perguntas e
+  preenche a ficha e as primeiras tarefas.
+- **Sessões.** Lista as que você já tem, com contexto e custo, e avisa sobre as pesadas demais. Abre e retoma
+  sessões em uma aba do painel ou no seu terminal.
+- **Ao vivo.** Ao lado da sessão, mostra o contexto, os arquivos e as skills que ela está usando.
+- **Agentes autônomos.** Você passa uma tarefa e eles trabalham sozinhos, com limites e um relatório do que
+  fizeram.
+- **Serviços.** Inicia, para e mostra o log do que o projeto precisa: docker compose, ou processos como um
+  backend ou um frontend.
+- **Custo e cota.** Guarda o que foi gasto por projeto, mesmo que você apague as conversas, e mostra quanto da
+  sua cota já foi usado.
+
+![Uma sessão dentro do painel, com os arquivos e as skills que ela usa ao vivo](docs/imagenes/en/sesion.webp)
+
+*Uma sessão no painel. À direita, o contexto, as skills e os arquivos conforme ela mexe neles.*
+
+### As notas do projeto
+
+![O diário, a ficha e as tarefas de um projeto, a busca e o arquivamento das tarefas concluídas](docs/imagenes/en/notas.webp)
+
+*O diário, a ficha e as tarefas vêm do cofre. A busca filtra tarefas e sessões, e o que você marca fica salvo
+nas suas notas.*
+
+### Várias sessões ao mesmo tempo
+
+![Duas sessões de projetos diferentes abertas em abas, com as tarefas de cada uma](docs/imagenes/en/varias-sesiones.webp)
+
+*Uma aba por sessão, de qualquer projeto. Enquanto uma trabalha, você pode voltar à cabine ou abrir outra, e
+manter ao lado as tarefas do projeto.*
+
+### Os serviços
+
+![Iniciar o site de um projeto, ver seu log e pará-lo](docs/imagenes/en/servicios.webp)
+
+*Iniciar o site de um projeto, ver seu log ao vivo e pará-lo.*
+
+As imagens foram gravadas na demonstração (`gestor --demo`): os projetos são inventados e os modelos,
+simulados.
+
+O painel só escuta no seu computador (`127.0.0.1`) e não chama nenhum modelo: navegar por ele não gasta
+tokens. As sessões e os agentes que você abre, sim.
+
+## Agentes autônomos
+
+Um agente autônomo pega uma tarefa e trabalha nela sem você estar presente.
+
+![Lançar um agente em uma tarefa, acompanhar seu log, ler seu relatório e guardá-lo](docs/imagenes/en/agente.webp)
+
+*Lançar um agente, acompanhar seu log, ler o relatório e guardá-lo. O modelo é simulado; o relatório é escrito
+pelo Gestor.*
+
+Para usar um:
+
+1. **Marque a tarefa** com `#auto` em `Tareas.md`. Funcionam bem as pequenas e fechadas, que possam ser
+   verificadas e não precisem de uma decisão sua:
+
+   ```markdown
+   - [ ] Adicionar um teste para as datas vazias do importador #auto
+   ```
+
+2. **Clique em “Launch agent”** nessa tarefa e escolha o modelo.
+3. **Leia o relatório** quando ele terminar. A tarefa terá passado de `#auto` para `#revisar`.
+4. **Revise a branch dele** e faça o merge você mesmo, se ela convencer você.
+
+Com o Claude Code, abra antes `claude` uma vez na pasta do projeto e outra na do cofre, e aceite o aviso de
+confiança: sem isso, ele se recusa a lançar o agente.
+
+Cada agente trabalha dentro destes limites:
+
+- Tem seu próprio *worktree* do git e sua branch, e não mexe na sua cópia de trabalho.
+- Tem instruções para não fazer `git push`, nem merge, nem abrir um PR.
+- Para ao atingir seu limite de tempo, 30 minutos por padrão, mesmo que você feche o painel.
+- Se faltar uma decisão, deixa a pergunta no diário e termina.
+
+O **relatório** não é o que o agente conta, mas o que o Gestor verifica na sessão dele e no git: comandos
+executados e quais falharam, commits, arquivos, duração e custo. Cada afirmação do agente aparece marcada
+conforme sua prova tenha sido encontrada ou não. “Keep” o guarda no cofre.
+
+Esses limites evitam descuidos, mas não são um ambiente isolado: o agente executa comandos no seu computador
+com o seu usuário. Com o OpenCode, o systemd também deixa somente para leitura o disco de que ele não precisa.
+
+## Compatibilidade
+
+### Ferramentas de agentes
+
+| | Claude Code | OpenCode | Codex |
+|---|---|---|---|
+| Abrir e retomar sessões | Sim | Sim | Não |
+| Lista com contexto e custo | Sim | Sim | Não |
+| Ao vivo | Contexto, arquivos e skills | Contexto e arquivos | Não |
+| Agentes autônomos | Sim, escolhendo o modelo | Sim, com o modelo configurado | Não |
+| Cota | 5 horas e semanal (Pro ou Max) | Uso das últimas 5 horas | 5 horas e semanal ¹ |
+| Registro de custos | Sim | Sim | Só tokens ¹ |
+| Última versão testada | 2.1.354 | 1.19.6 | Nenhuma com conta |
+
+¹ Lido dos logs locais do Codex. O formato não foi verificado com uma conta real.
+
+O OpenCode é detectado ao iniciar e precisa de um modelo definido na sua configuração. O Gestor depende de
+opções e formatos que essas ferramentas mudam com frequência: com outra versão, algo pode deixar de funcionar.
+
+### Sistema e programas
+
+| Programa | É necessário? | Para quê |
+|---|---|---|
+| Linux | Sim | Não testado no macOS nem no Windows (nem com WSL) |
+| Python 3.11 ou posterior | Sim | Testado de 3.11 a 3.14 |
+| Um navegador | Sim | Testado no Chrome e no Firefox. A cena 3D usa WebGL; sem ele, o resto funciona |
+| Claude Code ou OpenCode | Para as sessões | “Create overview” e “Define it with Claude” usam sempre o Claude Code |
+| git | Para os agentes | Seus worktrees e branches; `/bitacora` também o usa |
+| systemd de usuário | Para agentes e serviços `proceso` | O limite de tempo e os processos em segundo plano |
+| Docker com Compose v2 | Opcional | Os serviços `compose` |
+| Konsole ou outro terminal | Opcional | Abrir sessões fora do painel e “Attach” em um agente. O Konsole é o padrão; muda-se com `terminal` na configuração |
+| Obsidian | Opcional | Ler e editar o cofre com conforto; serve qualquer editor |
+
+## Instalação
+
+Com [pipx](https://pipx.pypa.io):
+
+```bash
+pipx install git+https://github.com/jesussb-dev/gestor    # instala o comando `gestor` em ~/.local/bin
+```
+
+Não instala dependências de Python. As bibliotecas da web (three.js, xterm.js) e a fonte (Outfit) vêm
+incluídas, sem CDN.
+
+Para desenvolver, basta um link: `ln -s "$PWD/bin/gestor" ~/.local/bin/gestor`. Use uma forma ou a outra,
+porque as duas ocupam o mesmo lugar.
+
+## Primeiros passos
+
+Experimente antes com projetos inventados:
+
+```bash
+gestor --demo
+```
+
+A demonstração vive em uma pasta temporária que é apagada ao sair. Não lê nem mexe nos seus projetos, não gasta
+tokens e não precisa do Claude Code: abre no lugar dele um programa que simula um turno quando você escreve
+algo.
+
+Para usá-lo com os seus:
+
+1. **Crie o cofre** em `~/Boveda`, com [`gestor/ejemplo/en/Boveda`](gestor/ejemplo/en/Boveda) (em inglês) como
+   modelo. Copie pelo menos `Agente/`, `Plantillas/` e `Inicio.md`; os projetos de exemplo mostram o formato
+   (`{{proyectos}}` e `{{hace:N}}` são espaços que a demonstração preenche).
+2. **Inicie o `gestor`.** Ele abre o navegador com um link que leva a chave dessa execução. Para encerrar,
+   Ctrl+C.
+3. **Escolha um projeto.** Aparecem todas as pastas de `~/Projects`. Nas que não têm ficha, “Create overview”
+   abre uma sessão que a escreve a partir do repositório. Para começar um do zero, clique em “+”.
+4. **Clique em “New session”** e trabalhe. Ao terminar, digite `/bitacora` (instalada à parte, veja abaixo).
+
+```bash
+gestor                 # inicia em uma porta livre e abre o navegador
+gestor --no-open       # só imprime o link
+gestor --port 8800     # em uma porta fixa
+```
+
+### Idioma
+
+O Gestor inicia no idioma do sistema, ou em inglês se não tiver textos nele, como é o caso do português. O
+botão redondo do cabeçalho muda o idioma, mantém as sessões abertas e lembra a sua escolha. As notas novas, as
+instruções dos agentes e seus relatórios são escritos nesse idioma; as notas que você já tem não são alteradas.
+
+Os nomes dentro do cofre ficam em espanhol em todos os idiomas, porque o Gestor os procura:
+
+| Nome | O que é |
+|---|---|
+| `Boveda/` | O cofre |
+| `Ficha.md` | A ficha do projeto. Seu cabeçalho tem `proyecto` (nome), `resumen` (resumo), `ruta` (caminho do repositório), `estado` (estado) e `actualizada` (atualizada) |
+| `Tareas.md`, `Tareas-hechas.md` | Tarefas abertas e tarefas concluídas |
+| `Bitacora.md` | O diário |
+| `Mapa.md` | O mapa: onde está cada coisa no repositório |
+| `Informes/` | Os relatórios dos agentes que você guardou |
+| `Plantillas/`, `Agente/` | Modelos; regras e lições para o agente |
+| `#auto`, `#revisar` | Uma tarefa que um agente pode pegar; uma que ele deixou para você revisar |
+
+### Configuração
+
+Opcional, em `~/.config/gestor/config.json`. Há um [exemplo](gestor/ejemplo/en/config.json). As chaves também
+são em espanhol:
+
+| Chave | O que é | Padrão |
+|---|---|---|
+| `boveda`, `proyectos` | Pastas das notas e dos repositórios | `~/Boveda`, `~/Projects` |
+| `sesiones`, `codex`, `opencode` | Onde cada ferramenta guarda seus dados | Seus lugares de sempre |
+| `cache`, `datos` | O que pode ser regenerado e o que é guardado | `~/.cache/gestor`, `~/.local/share/gestor` |
+| `terminal` | Comando que abre o terminal externo; `{dir}` é o projeto | Konsole |
+| `aviso_contexto` | Tokens a partir dos quais uma sessão é considerada pesada | 150000 |
+| `tope_resumen` | Caracteres do resumo inicial | 7000 |
+| `servicios` | Serviços de cada projeto | Nenhum |
+| `tope_agente` | Minutos que um agente pode trabalhar | 30 |
+| `modelo_agente` | Modelo pré-selecionado ao lançar um agente | Nenhum |
+| `herramienta`, `herramientas` | Ferramenta padrão; modelo e executável do OpenCode | `claude-code`; o que for detectado |
+
+## A skill `/bitacora`
+
+O resumo com que cada sessão começa sai do cofre, então alguém precisa mantê-lo em dia. Disso cuida
+[`skills/en/bitacora`](skills/en/bitacora/SKILL.md), uma skill do Claude Code (*bitácora* é “diário de bordo”
+em espanhol): ao terminar de trabalhar você digita `/bitacora` e o Claude anota o necessário para continuar
+outro dia em uma sessão nova, em vez de retomar a anterior com todo o seu contexto.
+
+Na pasta do projeto dentro do cofre:
+
+| Nota | O que ela faz |
+|---|---|
+| `Bitacora.md` | Adiciona no topo uma entrada de no máximo 8 linhas: o que foi feito, o que foi verificado, o que falta, o próximo passo, a branch e o commit |
+| `Tareas.md` | Move as tarefas concluídas para `Tareas-hechas.md` e adiciona as novas, as mais urgentes primeiro |
+| `Mapa.md` | Anota onde está o que foi difícil de encontrar no repositório |
+| `Ficha.md` | Atualiza o estado, só se tiver mudado |
+
+Se surgiu uma lição útil para outros projetos, ela a propõe e só a salva se você aceitar. No final, faz um
+commit no repositório do cofre; no do projeto ela não mexe.
+
+O painel mostra o que ela escreve: “Next step” aparece na cabine como “Where to pick up”, e a última entrada e
+as cinco primeiras tarefas entram no resumo da sessão seguinte.
+
+A instalação com pipx não a inclui. Para tê-la em todos os seus projetos:
+
+```bash
+mkdir -p ~/.claude/skills/bitacora
+curl -fsSL https://raw.githubusercontent.com/jesussb-dev/gestor/main/skills/en/bitacora/SKILL.md \
+  -o ~/.claude/skills/bitacora/SKILL.md
+```
+
+Ela supõe que o cofre está em `~/Boveda` e que é um repositório git (`git init`). Se o seu estiver em outro
+lugar, mude o caminho nesse arquivo.
+
+## Desenvolvimento
+
+```bash
+python3 -m unittest discover -s tests -t .
+```
+
+O código e seus comentários estão em espanhol. Cada texto da tela está em espanhol no código e traduzido em
+`gestor/textos/en.json`; um teste falha se faltar algum. Para adicionar um idioma ao painel, veja o começo de
+[`gestor/idioma.py`](gestor/idioma.py).
+
+Os estilos usam Tailwind e já estão compilados em `gestor/web/estilo.css`. Só se você mudar classes da
+interface ou `estilos/entrada.css`:
+
+```bash
+npm install            # uma vez: instala o Tailwind como ferramenta de desenvolvimento
+npm run css            # gera gestor/web/estilo.css de novo
+```
+
+## Documentação
+
+Em espanhol:
+
+- [Projeto](docs/diseno.md): como é feito e por quê, a API e a configuração.
+- [A sessão no navegador](docs/diseno-sesion-en-navegador.md): o terminal, “Live” e a órbita.
+- [Claude Code](docs/herramientas/claude-code.md), [OpenCode](docs/herramientas/opencode.md) e
+  [Codex](docs/herramientas/codex.md): como cada um é integrado e quais são seus limites.
+
+## Licença
+
+[MIT](LICENSE). O que está em `gestor/web/vendor/` mantém a sua, nos arquivos `LICENSE-*.txt` dessa pasta.

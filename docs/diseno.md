@@ -389,6 +389,10 @@ lectura.
 ([receta](../herramientas/navegador/LEEME.md)). Son WebP animados: GitHub no reproduce en el README un
 vídeo guardado en el repo, y en GIF pesarían el triple.
 
+**Cabecera e idiomas del README.** Está en más idiomas que el panel: los que no son español ni inglés citan los
+botones en inglés. El rótulo y las píldoras de idioma son SVG que dibuja `herramientas/readme/cabecera.py`, que
+explica cómo añadir otro.
+
 ## Limitaciones
 
 - Solo se ha probado en Linux. Los servicios y el tope de los agentes necesitan systemd de usuario.

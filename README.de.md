@@ -1,0 +1,306 @@
+<h1 align="center"><img src="docs/imagenes/cabecera.svg" alt="Gestor" width="100%"></h1>
+
+<p align="center"><strong>Alle deine Projekte und ihre Coding-Agenten auf einem Bildschirm</strong></p>
+
+<p align="center">
+  <a href="README.md"><img src="docs/imagenes/idiomas/en.svg" alt="English" height="32"></a>
+  <a href="README.es.md"><img src="docs/imagenes/idiomas/es.svg" alt="Español" height="32"></a>
+  <a href="README.fr.md"><img src="docs/imagenes/idiomas/fr.svg" alt="Français" height="32"></a>
+  <a href="README.de.md"><img src="docs/imagenes/idiomas/de-actual.svg" alt="Deutsch" height="32"></a>
+  <a href="README.pt.md"><img src="docs/imagenes/idiomas/pt.svg" alt="Português" height="32"></a>
+</p>
+
+Lokales Web-Panel, um mehrere Projekte mit Coding-Agenten im Terminal zu führen, etwa mit
+[Claude Code](https://claude.com/claude-code) und [OpenCode](https://opencode.ai). Auf einem Bildschirm zeigt
+es, worum es in jedem Projekt geht, seine Aufgaben, Sitzungen und Dienste und die **autonomen Agenten**, die
+daran arbeiten. Das Panel gibt es auf Englisch und Spanisch; diese Anleitung nennt die Schaltflächen auf
+Englisch.
+
+![Das Cockpit: Projekte, Sitzungen nach Kontext, Aufgaben und Dienste](docs/imagenes/en/cabina.webp)
+
+*Das Cockpit. Jeder Planet ist eine Sitzung: je weiter vom Stern entfernt, desto mehr Kontext schleppt sie
+mit.*
+
+## Warum
+
+Eine lange Sitzung mit einem Agenten ist teuer: In einem großen Projekt kann sie 500.000 Tokens Kontext
+überschreiten, und beim Fortsetzen werden alle erneut gesendet. Gestor setzt auf kurze Sitzungen, die nicht
+bei null anfangen:
+
+1. **Du öffnest eine Sitzung** im Panel, und sie startet mit einer kurzen Zusammenfassung des Projekts:
+   worum es geht, welche Aufgaben offen sind und wo es weitergeht.
+2. **Du arbeitest** darin im Browser und siehst, wie viel Kontext sie trägt.
+3. **Du schließt sie ab** mit `/bitacora`, das festhält, was erledigt wurde und was als Nächstes kommt.
+4. **An einem anderen Tag öffnest du eine neue**, statt das ganze bisherige Gespräch mitzuschleppen.
+
+Der Stand jedes Projekts liegt im **Vault**, einem Ordner mit Markdown-Notizen, den du mit Obsidian öffnen
+und bearbeiten kannst. Die Notizen gehören dir und sind auch ohne Gestor lesbar.
+
+## Was es kann
+
+- **Projekte und Aufgaben.** Zeigt Übersicht, Aufgaben und Logbuch jedes Projekts und wo es weitergeht.
+  Kästchen werden direkt im Panel abgehakt.
+- **Neue Projekte.** „+“ legt den Ordner mit git und seinen Notizen an. Wenn du willst, stellt Claude dir
+  Fragen und füllt die Übersicht und die ersten Aufgaben aus.
+- **Sitzungen.** Listet die vorhandenen mit Kontext und Kosten auf und warnt vor zu schweren. Öffnet sie und
+  setzt sie fort, in einem Tab des Panels oder in deinem Terminal.
+- **Live.** Zeigt neben der Sitzung den Kontext, die Dateien und die Skills, die sie gerade nutzt.
+- **Autonome Agenten.** Du gibst ihnen eine Aufgabe, und sie arbeiten allein, mit Grenzen und einem Bericht
+  über das Erledigte.
+- **Dienste.** Startet und stoppt, was das Projekt braucht, und zeigt das Protokoll: docker compose oder
+  Prozesse wie ein Backend oder Frontend.
+- **Kosten und Kontingent.** Bewahrt die Ausgaben pro Projekt auf, auch wenn du die Gespräche löschst, und
+  zeigt, wie viel deines Kontingents verbraucht ist.
+
+![Eine Sitzung im Panel, mit den Dateien und Skills, die sie live nutzt](docs/imagenes/en/sesion.webp)
+
+*Eine Sitzung im Panel. Rechts der Kontext, die Skills und die Dateien, sobald sie angefasst werden.*
+
+### Die Notizen des Projekts
+
+![Logbuch, Übersicht und Aufgaben eines Projekts, die Suche und das Archivieren erledigter Aufgaben](docs/imagenes/en/notas.webp)
+
+*Logbuch, Übersicht und Aufgaben kommen aus dem Vault. Die Suche filtert Aufgaben und Sitzungen, und was du
+abhakst, wird in deinen Notizen gespeichert.*
+
+### Mehrere Sitzungen gleichzeitig
+
+![Zwei Sitzungen aus verschiedenen Projekten in Tabs, jeweils mit ihren Aufgaben](docs/imagenes/en/varias-sesiones.webp)
+
+*Ein Tab pro Sitzung, aus jedem Projekt. Während eine arbeitet, kannst du zum Cockpit zurück oder eine
+weitere öffnen und die Aufgaben des Projekts daneben behalten.*
+
+### Dienste
+
+![Die Website eines Projekts starten, ihr Protokoll lesen und sie stoppen](docs/imagenes/en/servicios.webp)
+
+*Die Website eines Projekts starten, ihr Protokoll live lesen und sie stoppen.*
+
+Die Bilder wurden mit der Demo (`gestor --demo`) aufgenommen: Die Projekte sind erfunden, die Modelle
+simuliert.
+
+Das Panel lauscht nur auf deinem Rechner (`127.0.0.1`) und ruft kein Modell auf: Darin zu navigieren
+verbraucht keine Tokens. Die Sitzungen und Agenten, die du öffnest, schon.
+
+## Autonome Agenten
+
+Ein autonomer Agent übernimmt eine Aufgabe und arbeitet daran, ohne dass du dabei bist.
+
+![Einen Agenten auf eine Aufgabe ansetzen, sein Protokoll verfolgen, seinen Bericht lesen und behalten](docs/imagenes/en/agente.webp)
+
+*Einen Agenten starten, sein Protokoll verfolgen, den Bericht lesen und behalten. Das Modell ist simuliert;
+den Bericht schreibt Gestor.*
+
+So geht es:
+
+1. **Markiere die Aufgabe** mit `#auto` in `Tareas.md`. Gut geeignet sind kleine, abgeschlossene Aufgaben,
+   die sich prüfen lassen und keine Entscheidung von dir brauchen:
+
+   ```markdown
+   - [ ] Einen Test für leere Datumswerte im Importer hinzufügen #auto
+   ```
+
+2. **Klicke auf „Launch agent“** bei dieser Aufgabe und wähle das Modell.
+3. **Lies seinen Bericht**, wenn er fertig ist. Die Aufgabe ist dann von `#auto` zu `#revisar` (zu prüfen)
+   gewechselt.
+4. **Prüfe seinen Branch** und führe ihn selbst zusammen, wenn er dich überzeugt.
+
+Öffne bei Claude Code vorher `claude` einmal im Ordner des Projekts und einmal in dem des Vaults und bestätige
+die Vertrauensabfrage: Sonst weigert es sich, den Agenten zu starten.
+
+Jeder Agent arbeitet innerhalb dieser Grenzen:
+
+- Er hat einen eigenen git-*Worktree* und Branch und fasst deine Arbeitskopie nicht an.
+- Er ist angewiesen, weder `git push` auszuführen noch zu mergen oder einen PR zu öffnen.
+- Er stoppt bei Erreichen seines Zeitlimits, standardmäßig 30 Minuten, auch wenn du das Panel schließt.
+- Fehlt ihm eine Entscheidung, hinterlässt er die Frage im Logbuch und beendet die Arbeit.
+
+Der **Bericht** ist nicht das, was der Agent erzählt, sondern das, was Gestor in seiner Sitzung und in git
+prüft: ausgeführte Befehle und welche davon fehlschlugen, Commits, Dateien, Dauer und Kosten. Jede Aussage des
+Agenten ist danach markiert, ob ihr Beleg gefunden wurde. „Keep“ speichert ihn im Vault.
+
+Diese Grenzen verhindern Versehen, sind aber keine Sandbox: Der Agent führt Befehle auf deinem Rechner mit
+deinem Benutzer aus. Bei OpenCode macht systemd zusätzlich den nicht benötigten Teil der Festplatte
+schreibgeschützt.
+
+## Kompatibilität
+
+### Agenten-Werkzeuge
+
+| | Claude Code | OpenCode | Codex |
+|---|---|---|---|
+| Sitzungen öffnen und fortsetzen | Ja | Ja | Nein |
+| Liste mit Kontext und Kosten | Ja | Ja | Nein |
+| Live | Kontext, Dateien und Skills | Kontext und Dateien | Nein |
+| Autonome Agenten | Ja, mit Modellwahl | Ja, mit dem konfigurierten Modell | Nein |
+| Kontingent | 5 Stunden und wöchentlich (Pro oder Max) | Nutzung der letzten 5 Stunden | 5 Stunden und wöchentlich ¹ |
+| Kostenbuch | Ja | Ja | Nur Tokens ¹ |
+| Zuletzt getestete Version | 2.1.354 | 1.19.6 | Keine mit Konto |
+
+¹ Aus den lokalen Protokollen von Codex gelesen. Das Format wurde nicht mit einem echten Konto geprüft.
+
+OpenCode wird beim Start erkannt und braucht ein in seiner Konfiguration festgelegtes Modell. Gestor hängt von
+Optionen und Formaten ab, die diese Werkzeuge oft ändern: Mit einer anderen Version kann etwas nicht mehr
+funktionieren.
+
+### System und Programme
+
+| Programm | Nötig? | Wofür |
+|---|---|---|
+| Linux | Ja | Nicht unter macOS oder Windows getestet (auch nicht mit WSL) |
+| Python 3.11 oder neuer | Ja | Getestet von 3.11 bis 3.14 |
+| Ein Browser | Ja | Getestet mit Chrome und Firefox. Die 3D-Szene nutzt WebGL; ohne funktioniert der Rest |
+| Claude Code oder OpenCode | Für Sitzungen | „Create overview“ und „Define it with Claude“ nutzen immer Claude Code |
+| git | Für Agenten | Ihre Worktrees und Branches; `/bitacora` nutzt es ebenfalls |
+| systemd auf Benutzerebene | Für Agenten und `proceso`-Dienste | Das Zeitlimit und die Hintergrundprozesse |
+| Docker mit Compose v2 | Optional | `compose`-Dienste |
+| Konsole oder ein anderes Terminal | Optional | Sitzungen außerhalb des Panels öffnen und „Attach“ bei einem Agenten. Standard ist Konsole; änderbar mit `terminal` in der Konfiguration |
+| Obsidian | Optional | Den Vault bequem lesen und bearbeiten; jeder Editor geht |
+
+## Installation
+
+Mit [pipx](https://pipx.pypa.io):
+
+```bash
+pipx install git+https://github.com/jesussb-dev/gestor    # legt den Befehl `gestor` in ~/.local/bin ab
+```
+
+Es werden keine Python-Abhängigkeiten installiert. Die Web-Bibliotheken (three.js, xterm.js) und die Schrift
+(Outfit) sind enthalten, ohne CDN.
+
+Zum Entwickeln genügt ein Link: `ln -s "$PWD/bin/gestor" ~/.local/bin/gestor`. Nimm entweder das eine oder das
+andere, denn beide belegen denselben Platz.
+
+## Erste Schritte
+
+Probier es zuerst mit erfundenen Projekten aus:
+
+```bash
+gestor --demo
+```
+
+Die Demo lebt in einem temporären Ordner, der beim Beenden gelöscht wird. Sie liest und berührt deine Projekte
+nicht, verbraucht keine Tokens und braucht kein Claude Code: Stattdessen öffnet sie ein Programm, das eine
+Antwort simuliert, wenn du etwas eingibst.
+
+Mit deinen eigenen Projekten:
+
+1. **Leg den Vault an** in `~/Boveda`, mit [`gestor/ejemplo/en/Boveda`](gestor/ejemplo/en/Boveda) (auf
+   Englisch) als Vorlage. Kopiere mindestens `Agente/`, `Plantillas/` und `Inicio.md`; die Beispielprojekte
+   zeigen das Format (`{{proyectos}}` und `{{hace:N}}` sind Platzhalter, die die Demo ausfüllt).
+2. **Starte `gestor`.** Es öffnet den Browser mit einem Link, der den Schlüssel dieses Starts enthält. Beenden
+   mit Strg+C.
+3. **Wähle ein Projekt.** Alle Ordner in `~/Projects` werden aufgelistet. Bei denen ohne Übersicht öffnet
+   „Create overview“ eine Sitzung, die sie anhand des Repos schreibt. Um eines neu anzufangen, klicke auf „+“.
+4. **Klicke auf „New session“** und arbeite. Gib am Ende `/bitacora` ein (wird separat installiert, siehe
+   unten).
+
+```bash
+gestor                 # startet auf einem freien Port und öffnet den Browser
+gestor --no-open       # gibt nur den Link aus
+gestor --port 8800     # auf einem festen Port
+```
+
+### Sprache
+
+Gestor startet in der Sprache deines Systems oder auf Englisch, wenn es dafür keine Texte hat; das gilt für
+Deutsch. Der runde Knopf in der Kopfzeile wechselt sie, lässt offene Sitzungen weiterlaufen und merkt sich
+deine Wahl. Neue Notizen, die Anweisungen an die Agenten und ihre Berichte werden in dieser Sprache
+geschrieben; vorhandene Notizen bleiben unberührt.
+
+Die Namen im Vault bleiben in jeder Sprache spanisch, weil Gestor nach ihnen sucht:
+
+| Name | Was es ist |
+|---|---|
+| `Boveda/` | Der Vault |
+| `Ficha.md` | Die Übersicht des Projekts. Ihr Kopf enthält `proyecto` (Name), `resumen` (Zusammenfassung), `ruta` (Pfad des Repos), `estado` (Status) und `actualizada` (aktualisiert) |
+| `Tareas.md`, `Tareas-hechas.md` | Offene und erledigte Aufgaben |
+| `Bitacora.md` | Das Logbuch |
+| `Mapa.md` | Die Karte: wo was im Repo liegt |
+| `Informes/` | Die Berichte der Agenten, die du behalten hast |
+| `Plantillas/`, `Agente/` | Vorlagen; Regeln und Lektionen für den Agenten |
+| `#auto`, `#revisar` | Eine Aufgabe, die ein Agent übernehmen kann; eine, die er dir zum Prüfen hinterlassen hat |
+
+### Konfiguration
+
+Optional, in `~/.config/gestor/config.json`. Es gibt ein [Beispiel](gestor/ejemplo/en/config.json). Auch die
+Schlüssel sind spanisch:
+
+| Schlüssel | Was es ist | Standard |
+|---|---|---|
+| `boveda`, `proyectos` | Ordner der Notizen und der Repos | `~/Boveda`, `~/Projects` |
+| `sesiones`, `codex`, `opencode` | Wo jedes Werkzeug seine Daten ablegt | Ihre üblichen Orte |
+| `cache`, `datos` | Was neu erzeugt werden kann und was aufbewahrt wird | `~/.cache/gestor`, `~/.local/share/gestor` |
+| `terminal` | Befehl, der das externe Terminal öffnet; `{dir}` ist das Projekt | Konsole |
+| `aviso_contexto` | Tokens, ab denen eine Sitzung als schwer gilt | 150000 |
+| `tope_resumen` | Zeichen der Startzusammenfassung | 7000 |
+| `servicios` | Dienste jedes Projekts | Keine |
+| `tope_agente` | Minuten, die ein Agent arbeiten darf | 30 |
+| `modelo_agente` | Vorausgewähltes Modell beim Start eines Agenten | Keines |
+| `herramienta`, `herramientas` | Standardwerkzeug; Modell und Programm von OpenCode | `claude-code`; was erkannt wird |
+
+## Der Skill `/bitacora`
+
+Die Zusammenfassung, mit der jede Sitzung startet, kommt aus dem Vault, also muss ihn jemand aktuell halten.
+Das übernimmt [`skills/en/bitacora`](skills/en/bitacora/SKILL.md), ein Skill für Claude Code (*bitácora* ist
+Spanisch für Logbuch): Wenn du mit der Arbeit fertig bist, gibst du `/bitacora` ein, und Claude hält fest, was
+nötig ist, um an einem anderen Tag in einer neuen Sitzung weiterzumachen, statt die vorige mit ihrem ganzen
+Kontext fortzusetzen.
+
+Im Ordner des Projekts innerhalb des Vaults:
+
+| Notiz | Was er tut |
+|---|---|
+| `Bitacora.md` | Fügt oben einen Eintrag mit höchstens 8 Zeilen hinzu: was erledigt und was geprüft wurde, was offen ist, der nächste Schritt sowie Branch und Commit |
+| `Tareas.md` | Verschiebt erledigte Aufgaben nach `Tareas-hechas.md` und ergänzt neue, die dringendsten zuerst |
+| `Mapa.md` | Notiert, wo im Repo liegt, was schwer zu finden war |
+| `Ficha.md` | Aktualisiert den Status, nur wenn er sich geändert hat |
+
+Hat sich eine Lektion ergeben, die auch anderen Projekten nützt, schlägt er sie vor und speichert sie nur,
+wenn du zustimmst. Am Ende macht er einen Commit im Repo des Vaults; das des Projekts rührt er nicht an.
+
+Das Panel zeigt, was er schreibt: „Next step“ erscheint im Cockpit als „Where to pick up“, und der letzte
+Eintrag und die ersten fünf Aufgaben gehen in die Zusammenfassung der nächsten Sitzung ein.
+
+Die Installation mit pipx enthält ihn nicht. So hast du ihn in allen Projekten:
+
+```bash
+mkdir -p ~/.claude/skills/bitacora
+curl -fsSL https://raw.githubusercontent.com/jesussb-dev/gestor/main/skills/en/bitacora/SKILL.md \
+  -o ~/.claude/skills/bitacora/SKILL.md
+```
+
+Er setzt voraus, dass der Vault in `~/Boveda` liegt und ein git-Repo ist (`git init`). Liegt deiner woanders,
+ändere den Pfad in dieser Datei.
+
+## Entwicklung
+
+```bash
+python3 -m unittest discover -s tests -t .
+```
+
+Der Code und seine Kommentare sind auf Spanisch. Jeder Text auf dem Bildschirm steht auf Spanisch im Code und
+ist in `gestor/textos/en.json` übersetzt; ein Test schlägt fehl, wenn einer fehlt. Wie man dem Panel eine
+Sprache hinzufügt, steht am Anfang von [`gestor/idioma.py`](gestor/idioma.py).
+
+Die Styles nutzen Tailwind und liegen fertig kompiliert in `gestor/web/estilo.css`. Nur wenn du Klassen der
+Oberfläche oder `estilos/entrada.css` änderst:
+
+```bash
+npm install            # einmalig: installiert Tailwind als Entwicklungswerkzeug
+npm run css            # erzeugt gestor/web/estilo.css neu
+```
+
+## Dokumentation
+
+Auf Spanisch:
+
+- [Entwurf](docs/diseno.md): wie es gebaut ist und warum, die API und die Konfiguration.
+- [Die Sitzung im Browser](docs/diseno-sesion-en-navegador.md): das Terminal, „Live“ und die Umlaufbahn.
+- [Claude Code](docs/herramientas/claude-code.md), [OpenCode](docs/herramientas/opencode.md) und
+  [Codex](docs/herramientas/codex.md): wie jedes eingebunden ist und wo seine Grenzen liegen.
+
+## Lizenz
+
+[MIT](LICENSE). Was in `gestor/web/vendor/` liegt, behält seine eigene, in den Dateien `LICENSE-*.txt` in
+diesem Ordner.
