@@ -22,11 +22,10 @@ compilación al arrancar). No llama a ningún modelo: navegar por él no gasta t
 
 ## Instalación
 
-Hace falta Linux y Python 3.11 o posterior. Con [pipx](https://pipx.pypa.io), desde una copia del
-repo:
+Hace falta Linux y Python 3.11 o posterior. Con [pipx](https://pipx.pypa.io):
 
 ```bash
-pipx install .         # deja la orden `gestor` en ~/.local/bin
+pipx install git+https://github.com/jesussb-dev/gestor    # deja la orden `gestor` en ~/.local/bin
 ```
 
 Para desarrollarlo, basta con un enlace: `ln -s "$PWD/bin/gestor" ~/.local/bin/gestor`. Usa una
