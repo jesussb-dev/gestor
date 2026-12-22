@@ -26,8 +26,9 @@ const PESTANA = 'inline-flex shrink-0 items-center rounded-full border border-tr
 const ELEGIR = 'inline-flex max-w-64 items-center gap-2 rounded-l-full py-1 pr-1 pl-3 font-semibold whitespace-nowrap';
 const CIERRE = 'mr-1 grid h-6 min-w-6 place-items-center rounded-full px-1 text-tinta-3 transition-colors hover:bg-niebla/15 hover:text-tinta';
 const CIERRE_SEGURO = 'mr-1 grid h-6 place-items-center rounded-full bg-coral/20 px-2 text-xs font-bold text-coral transition-colors hover:bg-coral/30';
-const VOLVER = 'inline-flex shrink-0 items-center gap-1.5 rounded-full border border-niebla/30 bg-niebla/8 py-1 pr-3 pl-2 text-sm font-semibold text-tinta transition-colors hover:border-oro hover:text-oro';
-const OTRA = 'grid size-7 shrink-0 place-items-center self-center rounded-full border border-dashed border-niebla/30 text-tinta-2 transition-colors hover:border-oro hover:text-oro';
+// «Cabina» y «+» se quedan a los lados cuando la barra se desplaza: por eso su fondo es opaco.
+const VOLVER = 'sticky left-0 z-10 inline-flex shrink-0 items-center gap-1.5 rounded-full border border-niebla/30 bg-abismo py-1 pr-3 pl-2 text-sm font-semibold text-tinta transition-colors hover:border-oro hover:text-oro';
+const OTRA = 'sticky right-0 z-10 grid size-7 shrink-0 place-items-center self-center rounded-full border border-dashed border-niebla/30 bg-abismo text-tinta-2 transition-colors hover:border-oro hover:text-oro';
 const LUZ_VIVA = 'size-2 shrink-0 rounded-full bg-verde shadow-[0_0_9px_rgba(92,200,184,0.95)]';
 const LUZ_APAGADA = 'size-2 shrink-0 rounded-full bg-tinta-3';
 const LUZ_CAIDA = 'size-2 shrink-0 rounded-full bg-coral shadow-[0_0_9px_rgba(255,107,74,0.95)]';
@@ -186,6 +187,15 @@ export function crearModoSesion({
     if (dentro && actual) actual.terminal.enfocar();
   }
 
+  // Con muchas pestañas la barra se desplaza: la activa se lleva a la vista al cambiar de una a otra y
+  // cuando la barra aparece o cambia de ancho, no en cada pintado (desharía el desplazamiento a mano).
+  let aLaVistaEn = null;
+  function traerLaActiva() {
+    const ficha = pestanas.querySelector('[data-activa="true"]');
+    if (ficha) ficha.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  new ResizeObserver(traerLaActiva).observe(pestanas);
+
   function pintarPestanas() {
     const conFoco = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.foco : null;
     const volver = h('button', { clase: VOLVER, type: 'button', 'data-foco': 'volver', on: { click: () => alVolver() } },
@@ -218,6 +228,10 @@ export function crearModoSesion({
     });
 
     pestanas.replaceChildren(volver, ...fichas, otra);
+    if (activa !== aLaVistaEn && terminales.has(activa)) {
+      aLaVistaEn = activa;
+      traerLaActiva();
+    }
     if (conFoco) {
       const mismo = [...pestanas.querySelectorAll('[data-foco]')].find((nodo) => nodo.dataset.foco === conFoco);
       if (mismo) mismo.focus();

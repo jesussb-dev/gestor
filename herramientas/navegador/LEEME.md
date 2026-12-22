@@ -19,6 +19,8 @@ node $H/falso-1-abrir.mjs $T        # abrir, teclas, pegado largo, tamaño, reca
 node $H/falso-2-pestanas.mjs $T     # cabina ↔ sesiones, reanudar, «Volver», pestañas, fin, cierre, Konsole
 node $H/falso-3-vivo.mjs $T         # «En vivo» y la órbita: vacía, trabajando, fin de turno, ancha, recarga, cabina
 node $H/falso-4-tareas.mjs $T       # «Tareas» en la columna, marcar desde el modo sesión, buscador en los dos modos
+node $H/cabecera.mjs $T 2           # filas de la cabecera de 1920 a 400 px, con N pestañas; la cuota sale si antes de
+                                    # `lanzar.py` hay un datos-falso/cache/cuota/claude-code.json
 # Conservar y borrar: con un agente de mentira ya acabado y una conversación de más, sobre un repo de juguete
 AGENTE_DE_MENTIRA=1 RUTA_DEL_PROYECTO=$T/repo python3 $H/lanzar.py falso 8791 $T/datos-falso > $T/gestor-falso.log 2>&1 &
 CARPETA_DE_SESIONES=$(echo $T/repo | sed 's/[^A-Za-z0-9]/-/g') node $H/falso-5-conservar.mjs $T

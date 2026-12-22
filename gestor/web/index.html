@@ -19,20 +19,20 @@
       </svg>
       Gestor
     </p>
-    <nav id="proyectos" aria-label="Proyectos" class="order-3 flex min-w-0 basis-full gap-1.5 overflow-x-auto md:order-none md:flex-1 md:basis-auto"></nav>
-    <nav id="sesiones-abiertas" aria-label="Sesiones abiertas" hidden class="order-3 flex min-w-0 basis-full items-center gap-1.5 overflow-x-auto md:order-none md:flex-1 md:basis-auto"></nav>
+    <nav id="proyectos" aria-label="Proyectos" class="order-3 flex min-w-0 basis-full gap-1.5 overflow-x-auto md:order-none md:flex-1 md:basis-32"></nav>
+    <nav id="sesiones-abiertas" aria-label="Sesiones abiertas" hidden class="order-3 flex min-w-0 basis-full items-center gap-1.5 overflow-x-auto scroll-pr-10 scroll-pl-26 md:order-none md:flex-1 md:basis-80"></nav>
     <div class="ml-auto flex items-center gap-2.5">
       <div id="cuota" hidden aria-label="Cuota ya gastada de la herramienta en uso" class="flex items-center gap-5 text-xs text-tinta-2"></div>
       <button id="ir-a-sesiones" type="button" hidden title="Ir a las sesiones abiertas en el panel"
               class="inline-flex items-center gap-2 rounded-full border border-verde/45 bg-verde/8 py-1.5 pr-3.5 pl-3 text-sm font-semibold whitespace-nowrap text-tinta transition-colors hover:border-verde hover:bg-verde/15">
         <span class="size-2 rounded-full bg-verde"></span><span></span>
       </button>
-      <label class="flex w-44 items-center gap-2 rounded-full border border-niebla/15 bg-niebla/5 py-1.5 pr-2 pl-3 text-tinta-3 transition-colors focus-within:border-oro focus-within:text-tinta sm:w-80">
+      <label class="flex w-44 items-center gap-2 rounded-full border border-niebla/15 bg-niebla/5 py-1.5 pr-2 pl-3 text-tinta-3 transition-colors focus-within:border-oro focus-within:text-tinta sm:w-64 2xl:w-80">
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" class="shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
           <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z"/><path d="M20 20l-4-4"/>
         </svg>
         <span class="sr-only">Buscar tareas y sesiones</span>
-        <input id="buscar" type="search" placeholder="Buscar tareas y sesiones" autocomplete="off" spellcheck="false"
+        <input id="buscar" type="search" placeholder="Tareas y sesiones" autocomplete="off" spellcheck="false"
                class="min-w-0 flex-1 bg-transparent text-tinta outline-none placeholder:text-tinta-3">
         <kbd title="Pulsa / para buscar" class="hidden rounded-md border border-niebla/30 px-1.5 font-mono text-xs text-tinta-3 sm:block">/</kbd>
       </label>
