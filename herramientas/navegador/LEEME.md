@@ -63,7 +63,8 @@ vez de abrir Konsole.
 Variables de `lanzar.py` para otras pruebas: OpenCode se detecta como en el gestor de verdad (en el `PATH`, con
 el `model` de su configuración: para una instalación desechable, su `bin` en `PATH` y `XDG_CONFIG_HOME` a su
 carpeta); `OPENCODE=<ejecutable>` (y `OPENCODE_MODELO=proveedor/modelo`) lo fija en la configuración y
-`OPENCODE_DATOS=<carpeta>` dice de qué base (`opencode.db`) salen sus sesiones;
+`OPENCODE_DATOS=<carpeta>` dice de qué base (`opencode.db`) salen sus sesiones (**sin él se lee la del
+usuario**, `~/.local/share/opencode`, en solo lectura);
 `RUTA_DEL_PROYECTO=<carpeta>` pone la ficha desechable sobre otra carpeta (para que
 un agente que edita no toque este repo); `SESIONES_REALES=1` lee el contexto de `~/.claude/projects` y
 `BOVEDA_REAL=1` usa `~/Boveda` (solo lectura) para que el `claude` real no pregunte por confiar en una carpeta

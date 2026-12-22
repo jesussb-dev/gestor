@@ -38,19 +38,19 @@ FROM session s WHERE s.id IN (SELECT raiz FROM familia)
 ORDER BY s.time_updated DESC
 """
 
-# El contexto de cada respuesta acabada del asistente. El CASE evita leer un `data` que no es JSON:
-# un mensaje roto no debe tumbar la consulta de los demás.
+# El contexto de cada sesión: el de su última respuesta acabada del asistente que lo trae (una puede
+# acabar con 0). Va de la más reciente hacia atrás por el índice de OpenCode y para en la primera que
+# vale, sin leer el resto. El CASE evita leer un `data` que no es JSON.
 _CONTEXTOS = """
-SELECT session_id, total FROM (
-  SELECT m.session_id, m.time_created,
-    CASE WHEN json_valid(m.data) THEN
-      CASE WHEN json_extract(m.data, '$.role') = 'assistant' AND json_extract(m.data, '$.time.completed') IS NOT NULL
-        THEN json_extract(m.data, '$.tokens.total') END
-    END AS total
-  FROM message m JOIN session s ON s.id = m.session_id
-  WHERE s.directory IN (?, ?)
-) WHERE total IS NOT NULL
-ORDER BY time_created
+SELECT s.id, (
+  SELECT json_extract(m.data, '$.tokens.total') FROM message m
+  WHERE m.session_id = s.id AND CASE WHEN json_valid(m.data) THEN
+    json_extract(m.data, '$.role') = 'assistant' AND json_extract(m.data, '$.time.completed') IS NOT NULL
+    AND json_type(m.data, '$.tokens.total') IN ('integer', 'real') AND json_extract(m.data, '$.tokens.total') > 0
+  END
+  ORDER BY m.time_created DESC, m.id DESC LIMIT 1
+)
+FROM session s WHERE s.directory IN (?, ?) AND s.parent_id IS NULL AND s.time_archived IS NULL
 """
 
 
@@ -85,10 +85,7 @@ def sesiones_de(datos, carpeta):
             if conexion is None:
                 return []
             filas = conexion.execute(_SESIONES, carpetas).fetchall()
-            contextos = {}
-            for sesion, total in conexion.execute(_CONTEXTOS, carpetas):
-                if _numero(total) and total > 0:
-                    contextos[sesion] = int(total)
+            contextos = {sesion: int(total) for sesion, total in conexion.execute(_CONTEXTOS, carpetas) if total is not None}
         return [
             Sesion(
                 id=identificador,

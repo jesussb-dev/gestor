@@ -115,6 +115,15 @@ class LaBase(unittest.TestCase):
         ])
         self.assertEqual([s.id for s in opencode_base.sesiones_de(self.datos, self.carpeta)], ["ses_madre0000000"])
 
+    def test_una_respuesta_acabada_sin_contexto_no_borra_el_anterior(self):
+        sesion = "ses_cero00000000"
+        crear_base(
+            self.datos,
+            [{"id": sesion, "directory": str(self.carpeta)}],
+            [(sesion, respuesta(400), 10), (sesion, respuesta(0), 20), (sesion, respuesta(None), 30), (sesion, respuesta(True), 40), (sesion, respuesta("9"), 50)],
+        )
+        self.assertEqual([s.contexto for s in opencode_base.sesiones_de(self.datos, self.carpeta)], [400])
+
     def test_un_mensaje_roto_no_estropea_la_lista(self):
         crear_base(
             self.datos,
@@ -362,6 +371,27 @@ class ElPluginDeEnVivo(unittest.TestCase):
             seguimiento.apuntar(linea)
         self.assertEqual((seguimiento.contexto, seguimiento.trabajando, seguimiento.sesion), (500, False, SES))
         self.assertEqual({a["estado"] for a in seguimiento.archivos(0)}, {"leido"})
+
+    def test_una_sesion_creada_sin_sus_datos_se_le_pregunta_a_opencode(self):
+        guion = """
+        const { default: plugin } = await import(process.argv[1]);
+        const get = async ({ path }) => {
+          if (path.id === 'muda') throw new Error('no responde');
+          return { data: { id: path.id, parentID: path.id === 'hija' ? 'madre' : undefined } };
+        };
+        const ganchos = await plugin.server({ client: { session: { get } } });
+        for (const sessionID of ['madre', 'hija', 'muda'])
+          await ganchos.event({ event: { type: 'session.created', properties: { sessionID } } });
+        """
+        with tempfile.TemporaryDirectory() as carpeta:
+            avisos = Path(carpeta) / "a.jsonl"
+            hecho = subprocess.run(
+                ["node", "--input-type=module", "-e", guion, GANCHO.as_uri()],
+                env={"PATH": "/usr/bin:/bin", "GESTOR_AVISOS": str(avisos)}, capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(hecho.returncode, 0, hecho.stderr)
+            lineas = [json.loads(linea) for linea in avisos.read_text(encoding="utf-8").splitlines()] if avisos.exists() else []
+        self.assertEqual([(l["s"], l["sesion"]) for l in lineas], [("inicio", "madre")])
 
     def test_sin_fichero_de_avisos_no_hace_nada(self):
         self.assertIsNone(self.ejecutar(lambda avisos: {}))

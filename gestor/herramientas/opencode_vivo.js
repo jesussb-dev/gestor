@@ -32,15 +32,22 @@ export default {
     const cortadas = new Map(); // sesión → por qué no sale su último mensaje
     const vistas = new Set(); // sesiones de las que ya se sabe si son hijas
 
-    // Un subagente retomado tras cerrar y abrir OpenCode no repite su `session.created`: se le pregunta a
-    // OpenCode (unos 5 ms). Si no contesta, se toma por la conversación, que es la que se frena.
+    // Los datos de una sesión según OpenCode (unos 5 ms), o null si no contesta.
+    async function preguntar(id) {
+      try {
+        return (await client.session.get({ path: { id } })).data || null;
+      } catch {
+        return null;
+      }
+    }
+
+    // Un subagente retomado tras cerrar y abrir OpenCode no repite su `session.created`: se pregunta. Si
+    // no contesta, se toma por la conversación, que es la que se frena.
     async function esHija(id) {
       if (!vistas.has(id) && !hijas.has(id)) {
         vistas.add(id);
-        try {
-          const { data } = await client.session.get({ path: { id } });
-          if (data && data.parentID) hijas.add(id);
-        } catch {}
+        const sesion = await preguntar(id);
+        if (sesion && sesion.parentID) hijas.add(id);
       }
       return hijas.has(id);
     }
@@ -50,7 +57,8 @@ export default {
         try {
           if (event.type === "session.created") {
             // La de un subagente es hija de la que se ve: no es otra conversación.
-            const sesion = event.properties && event.properties.info;
+            const { info, sessionID } = event.properties || {};
+            const sesion = info || (sessionID && (await preguntar(sessionID)));
             if (sesion && sesion.parentID) hijas.add(sesion.id);
             else if (sesion) apuntar({ s: "inicio", origen: "startup", sesion: sesion.id });
           }
