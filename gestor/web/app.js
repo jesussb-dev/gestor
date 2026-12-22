@@ -1813,7 +1813,7 @@ else {
       if (datos && datos.proyecto !== estado.elegido) elegir(datos.proyecto);
     },
     // Tras una respuesta la cuota ha cambiado. La línea de estado de Claude Code la apunta al pintarse,
-    // que puede ser un poco después del final del turno: se pide ahora y otra vez a los 4 s.
+    // unos 0,3 s después del final del turno (medido con la 2.1.354): se pide ahora y otra vez a los 4 s.
     alAcabarTurno: () => {
       cargarCuota().catch(() => {});
       setTimeout(() => cargarCuota().catch(() => {}), 4000);

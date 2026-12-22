@@ -60,4 +60,9 @@ La línea de estado recibe `rate_limits.five_hour` y `seven_day` (`used_percenta
 suscripciones Pro/Max y tras la primera respuesta (doc: code.claude.com/docs/en/statusline; hay un issue
 abierto, anthropics/claude-code#45133, que dice que a veces falta). El Gestor la pasa por `--settings` en
 las sesiones que abre (`vivo.ajustes`, `gestor/linea_de_estado.py`) y no toca los ajustes del usuario.
-**Sin comprobar en una sesión interactiva real.**
+
+**Cuándo se pinta (medido el 2026-12-22 con la 2.1.354):** dos sesiones interactivas a la vez, con Haiku y
+tres turnos cortos cada una: en los seis, la línea de estado se ejecutó entre 0,29 y 0,31 s después del
+gancho `Stop`, ya con el coste del turno y con `rate_limits`. La página pide la cuota al acabar el turno,
+que puede ser antes, y otra vez a los 4 s (`alAcabarTurno`), que llega de sobra. Sin comprobar: que el
+porcentaje de ese pintado incluya ya el último turno (no se movió del 28 %) y los turnos largos.

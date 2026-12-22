@@ -381,8 +381,8 @@ Diseño y plan: `docs/superpowers/specs/2026-12-19-cuota-y-libro-de-coste-design
   (decidido el 2026-12-20; `herramientaEnUso` en `gestor/web/app.js`). Por eso cada terminal dice su
   `herramienta`. Se pide otra vez al cambiar de sesión y al acabar cada turno (`alAcabarTurno`), además de
   cada minuto. Con OpenCode ya no sale «Claude Code sin datos».
-- Sin comprobar con las herramientas reales: la línea de estado en una sesión interactiva y el formato de
-  los registros de Codex (ver sus documentos en `docs/herramientas/`).
+- La línea de estado se midió en sesiones interactivas reales (`docs/herramientas/claude-code.md` · «Cuota
+  restante»). Sin comprobar con la herramienta real: el formato de los registros de Codex.
 
 ## Informe del agente autónomo (2026-12-20)
 
