@@ -57,7 +57,7 @@ def preparar(raiz, ahora):
         _escribir(configuracion.proyectos / relativa, texto)
     _inventar_sesiones(configuracion, ahora)
     _inventar_gasto(configuracion, ahora)
-    return configuracion, str(_claude(raiz))
+    return configuracion, str(_claude(raiz, configuracion.sesiones))
 
 
 def _escribir(ruta, texto):
@@ -109,10 +109,10 @@ def _inventar_gasto(configuracion, ahora):
     _escribir(vivo.fichero_de_cuota(configuracion.cache), json.dumps(cuota))
 
 
-def _claude(raiz):
+def _claude(raiz, sesiones):
     """Un ejecutable propio: al instalar el paquete se puede perder el permiso de ejecución."""
     ruta = raiz / "claude-de-mentira"
     orden = shlex.join([sys.executable, str(EJEMPLO / "claude.py")])
-    _escribir(ruta, f'#!/bin/sh\nexec {orden} "$@"\n')
+    _escribir(ruta, f'#!/bin/sh\nexport GESTOR_DEMO_SESIONES={shlex.quote(str(sesiones))}\nexec {orden} "$@"\n')
     ruta.chmod(0o755)
     return ruta

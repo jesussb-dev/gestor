@@ -106,3 +106,19 @@ Cosas que conviene saber:
 - Cada sesión del `claude` de verdad deja una carpeta vacía en `~/.claude/session-env/`.
 - Si el gestor se lanza desde una sesión de Claude Code, las sesiones del panel no heredan sus
   marcas (`lanzador.entorno_de_sesion`); las de Konsole, sí.
+
+## Rehacer las animaciones del README
+
+Sobre `gestor --demo`, así que no sale nada de nadie. Aquí Chrome usa la gráfica: con `swiftshader`
+la escena va a 3 cuadros por segundo.
+
+```bash
+T=$(mktemp -d)
+google-chrome-stable --headless=new --remote-debugging-port=9333 --user-data-dir=$T/perfil \
+  --use-angle=gl --enable-gpu --ignore-gpu-blocklist --window-size=1280,800 --no-first-run about:blank > $T/chrome.log 2>&1 &
+bin/gestor --demo --no-abrir > $T/demo.log 2>&1 &
+node herramientas/navegador/grabar-readme.mjs $T     # cabina.webm y sesion.webm
+for f in cabina sesion; do
+  ffmpeg -y -i $T/$f.webm -vf "fps=12,scale=1000:-2:flags=lanczos" -c:v libwebp_anim -quality 60 -loop 0 docs/imagenes/$f.webp
+done
+```

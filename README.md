@@ -6,6 +6,16 @@ cada una, y un botón para abrir o reanudar una sesión con un resumen corto ya 
 sesión se abre dentro del propio panel, en una terminal con su pestaña (o en Konsole, si se
 prefiere).
 
+![La cabina: proyectos, sesiones según su contexto, tareas y servicios](docs/imagenes/cabina.webp)
+
+*La cabina. Cada planeta es una sesión: cuanto más lejos del astro, más contexto arrastra.*
+
+![Una sesión dentro del panel, con los archivos y las skills que usa en vivo](docs/imagenes/sesion.webp)
+
+*Una sesión en el panel. A la derecha, el contexto, las skills y los archivos que va tocando.*
+
+Las dos están grabadas con `gestor --demo`: los proyectos son inventados y el turno, simulado.
+
 Solo usa la biblioteca estándar de Python. La web lleva three.js, xterm.js y su tipografía
 (Outfit) copiados en `gestor/web/vendor/` y sus estilos ya compilados (sin CDN ni paso de
 compilación al arrancar). No llama a ningún modelo: navegar por él no gasta tokens.
@@ -33,8 +43,8 @@ python3 -m unittest discover -s tests -t .
 ```
 
 La demostración vive en una carpeta temporal que se borra al salir. En lugar de Claude Code abre
-un programa de mentira que enseña el resumen con el que arrancaría la sesión, así que no gasta
-tokens ni necesita tenerlo instalado.
+un programa de mentira que enseña el resumen con el que arrancaría la sesión y simula un turno
+cuando le escribes algo, así que no gasta tokens ni necesita tenerlo instalado.
 
 Para usarlo con tus proyectos, copia la bóveda de [`gestor/ejemplo/Boveda`](gestor/ejemplo/Boveda)
 como modelo (en la demo, `{{proyectos}}` y `{{hace:N}}` se cambian por la carpeta y por fechas: pon

@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
-from gestor import agentes, boveda, config, demo, servidor, sesiones
+from gestor import agentes, boveda, config, demo, servidor, sesiones, vivo
 from gestor.herramientas.claude_code import ClaudeCode
 
 AHORA = datetime(2026, 12, 22, 12, 0).astimezone()
@@ -88,10 +88,31 @@ class ClaudeDeMentira(ConDemo):
         resumen = self.raiz / "resumen.md"
         resumen.write_text("Resumen de arranque de Faro\n", encoding="utf-8")
         hecho = subprocess.run([self.claude, "--append-system-prompt-file", str(resumen)],
-                               input="hola\n/exit\nno llega\n", capture_output=True, text=True, timeout=20)
+                               input="hola\n/exit\nno llega\n", capture_output=True, text=True, timeout=20,
+                               env={**os.environ, "GESTOR_DEMO_RITMO": "0"}, cwd=self.raiz)
         self.assertEqual(hecho.returncode, 0, hecho.stderr)
         self.assertIn("Resumen de arranque de Faro", hecho.stdout)
         self.assertEqual(hecho.stdout.count("no hay ningún modelo"), 1)
+
+    def test_un_turno_simulado_alimenta_en_vivo_y_no_toca_los_ficheros(self):
+        proyecto = next(p for p in config.descubrir(self.configuracion) if p.nombre == "Faro")
+        antes = {r: r.read_bytes() for r in proyecto.ruta.rglob("*") if r.is_file()}
+        ajustes, avisos = vivo.preparar(self.configuracion.cache)
+        nueva = "11111111-1111-4111-8111-111111111111"
+        subprocess.run([self.claude, "--settings", str(ajustes), "--session-id", nueva], input="hola\n/exit\n",
+                       capture_output=True, text=True, timeout=30, check=True, cwd=proyecto.ruta,
+                       env={**os.environ, "GESTOR_DEMO_RITMO": "0"})
+        seguimiento = vivo.Seguimiento(proyecto.ruta)
+        for linea in avisos.read_text(encoding="utf-8").splitlines():
+            seguimiento.apuntar(json.loads(linea))
+        archivos = {a["ruta"]: a["estado"] for a in seguimiento.archivos(0)}
+        self.assertEqual(archivos["faro/avisos.py"], "editado")
+        self.assertEqual(archivos["faro/umbrales.py"], "creado")
+        self.assertEqual([s["nombre"] for s in seguimiento.skills()], ["escribir-y-verificar-codigo"])
+        self.assertFalse(seguimiento.trabajando)
+        self.assertEqual({r: r.read_bytes() for r in proyecto.ruta.rglob("*") if r.is_file()}, antes)
+        guardada = sesiones.leer_sesion(sesiones.carpeta_de_sesiones(proyecto.ruta, self.configuracion.sesiones) / f"{nueva}.jsonl")
+        self.assertEqual((guardada.titulo, guardada.contexto), ("Un umbral para cada puerto", 37_500))
 
 
 class Arranque(unittest.TestCase):

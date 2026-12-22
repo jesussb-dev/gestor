@@ -109,6 +109,7 @@ export async function conectar(puerto, url) {
     parar = () => {
       alLlegarUnCuadro = null;
       parar = null;
+      ws.send(JSON.stringify({ id: ++numero, method: 'Page.stopScreencast' })); // para poder grabar otro después
       if (cuadros.length < 2) { rmSync(carpeta, { recursive: true, force: true }); return null; }
       const lista = cuadros.map((c, i) => `file '${c.fichero}'\nduration ${Math.max(0.02, (cuadros[i + 1]?.t ?? c.t + 1) - c.t).toFixed(3)}`);
       lista.push(`file '${cuadros.at(-1).fichero}'`);
@@ -132,7 +133,7 @@ export async function conectar(puerto, url) {
   process.on('exit', () => { const hecho = parar?.(); if (hecho) console.log(`· vídeo: ${hecho}`); });
   if (process.env.GRABAR) await grabar(process.env.GRABAR);
   if (url) await ir(url);
-  return { grabar, enviar, evaluar, hasta, captura, tamano, teclear, tecla, clic, dormir, ir, consola, cerrar: () => ws.close() };
+  return { grabar, parar: () => parar?.(), enviar, evaluar, hasta, captura, tamano, teclear, tecla, clic, dormir, ir, consola, cerrar: () => ws.close() };
 }
 
 // Lo que pinta la terminal que está a la vista, leyendo las filas de xterm (capa de accesibilidad no hace falta).

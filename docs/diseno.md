@@ -549,7 +549,8 @@ cuota inventados (`gestor/demo.py`).
 - Parte del `config.json` de ejemplo, cargado como uno de verdad, y cambia todas las rutas por otras
   de la carpeta temporal: si el ejemplo deja de ser válido, la demostración y sus pruebas fallan.
 - En lugar de Claude Code abre `gestor/ejemplo/claude.py`: no gasta tokens, no toca `~/.claude` y
-  funciona sin tenerlo instalado. Tampoco detecta otras herramientas. «En vivo» se queda sin turnos.
+  funciona sin tenerlo instalado. Tampoco detecta otras herramientas. Al escribirle algo simula un
+  turno (ganchos y transcripción, como Claude Code) para que «En vivo» se mueva; no toca los ficheros.
 - Al salir (Ctrl+C, SIGTERM o cerrar la terminal) para sus servicios y borra la carpeta. En el uso
   normal los servicios siguen en marcha al cerrar el panel, como antes.
 
@@ -568,3 +569,9 @@ las del plugin de OpenCode) e instala el paquete con pipx en la primera y la úl
 fichero de la web que sirve. Las acciones van fijadas por su commit y el flujo solo tiene permiso de
 lectura. Sus órdenes están ensayadas en contenedores y el fichero, revisado con `actionlint`; en GitHub
 no se ha ejecutado, porque el repo aún no tiene remoto.
+
+### Animaciones del README (2026-12-22)
+
+`docs/imagenes/*.webp`, grabadas con `gestor --demo` (`herramientas/navegador/grabar-readme.mjs`; la
+receta, en su `LEEME.md`). Son imágenes animadas porque GitHub no reproduce en el README un vídeo
+guardado en el repo; en WebP pesan un tercio que en GIF.
