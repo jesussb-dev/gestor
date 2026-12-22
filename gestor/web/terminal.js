@@ -7,21 +7,26 @@ import { FitAddon } from '/vendor/xterm/addon-fit.js';
 import { WebglAddon } from '/vendor/xterm/addon-webgl.js';
 
 export const TEMA = {
-  background: '#030511', foreground: '#dfe4fb', cursor: '#f2c14e', cursorAccent: '#030511',
+  background: '#030511', foreground: '#eef1ff', cursor: '#f2c14e', cursorAccent: '#030511',
   selectionBackground: 'rgba(168, 184, 255, 0.3)',
   scrollbarSliderBackground: 'rgba(168, 184, 255, 0.18)',
   scrollbarSliderHoverBackground: 'rgba(168, 184, 255, 0.32)',
   scrollbarSliderActiveBackground: 'rgba(242, 193, 78, 0.45)',
   black: '#0b1026', red: '#ff6b4a', green: '#5cc8b8', yellow: '#f2c14e',
-  blue: '#a9c4ff', magenta: '#9b8cff', cyan: '#7fd6e8', white: '#b6bfe0',
-  brightBlack: '#7f8ab2', brightRed: '#ff8f75', brightGreen: '#8fe0d3', brightYellow: '#ffd873',
-  brightBlue: '#c4d6ff', brightMagenta: '#bbb0ff', brightCyan: '#a8e6f2', brightWhite: '#eef1ff',
+  blue: '#a9c4ff', magenta: '#9b8cff', cyan: '#7fd6e8', white: '#cdd4ee',
+  brightBlack: '#a3adcf', brightRed: '#ff8f75', brightGreen: '#8fe0d3', brightYellow: '#ffd873',
+  brightBlue: '#c4d6ff', brightMagenta: '#bbb0ff', brightCyan: '#a8e6f2', brightWhite: '#ffffff',
 };
 
 const OPCIONES = {
   fontFamily: '"JetBrains Mono", "JetBrainsMono Nerd Font", "Noto Sans Mono", Hack, monospace',
-  fontSize: 13,
-  lineHeight: 1.15,
+  fontSize: 15,
+  fontWeight: 500,
+  fontWeightBold: 800,
+  lineHeight: 1.2,
+  // Aclara lo que no llega a este contraste con su fondo (el mínimo AAA). Al texto atenuado, que es
+  // con lo que Claude Code escribe sus avisos, xterm le pide la mitad: sigue viéndose más flojo.
+  minimumContrastRatio: 7,
   cursorBlink: true,
   scrollback: 10000,
   theme: TEMA,
