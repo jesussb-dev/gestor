@@ -42,14 +42,42 @@ editar con Obsidian. Las notas son tuyas y se leen sin el Gestor.
 
 *Una sesión en el panel. A la derecha, el contexto, las skills y los archivos que va tocando.*
 
-Las dos imágenes están grabadas con `gestor --demo`: los proyectos son inventados y el turno, simulado.
+### Las notas del proyecto
+
+![La bitácora, la ficha y las tareas de un proyecto, el buscador y el archivado de tareas hechas](docs/imagenes/notas.webp)
+
+*La bitácora, la ficha y las tareas salen de la bóveda. El buscador filtra tareas y sesiones, y lo que
+marcas se guarda en tus notas.*
+
+### Varias sesiones a la vez
+
+![Dos sesiones de proyectos distintos abiertas en pestañas, con las tareas de cada una](docs/imagenes/varias-sesiones.webp)
+
+*Una pestaña por sesión, de cualquier proyecto. Mientras una trabaja puedes volver a la cabina o abrir
+otra, y tener al lado las tareas del proyecto.*
+
+### Los servicios
+
+![Arrancar la web de un proyecto, ver su registro y pararla](docs/imagenes/servicios.webp)
+
+*Arrancar la web de un proyecto, ver su registro en directo y pararla.*
+
+Las imágenes están grabadas sobre la demostración (`gestor --demo`): los proyectos son inventados y los
+modelos, simulados.
 
 El panel escucha solo en tu equipo (`127.0.0.1`) y no llama a ningún modelo: navegar por él no gasta
 tokens. Los gastan las sesiones y los agentes que abras.
 
 ## Agentes autónomos
 
-Un agente autónomo toma una tarea y trabaja en ella sin que estés delante. Para usarlo:
+Un agente autónomo toma una tarea y trabaja en ella sin que estés delante.
+
+![Lanzar un agente sobre una tarea, seguir su registro, leer su informe y conservarlo](docs/imagenes/agente.webp)
+
+*Lanzar un agente, seguir su registro, leer el informe y conservarlo. El modelo está simulado; el informe
+lo escribe el Gestor.*
+
+Para usarlo:
 
 1. **Marca la tarea** con `#auto` en `Tareas.md`. Van bien las pequeñas y cerradas, que se puedan
    comprobar y no necesiten una decisión tuya:

@@ -109,16 +109,23 @@ Cosas que conviene saber:
 
 ## Rehacer las animaciones del README
 
-Sobre `gestor --demo`, así que no sale nada de nadie. Aquí Chrome usa la gráfica: con `swiftshader`
-la escena va a 3 cuadros por segundo.
+Sobre la demostración, así que no sale nada de nadie. `demo-con-agente.py` es `gestor --demo` con un agente
+autónomo simulado: el modelo es de mentira, pero el worktree, las pruebas, el commit y el informe son de
+verdad, en su carpeta temporal. Aquí Chrome usa la gráfica: con `swiftshader` la escena va a 3 cuadros por
+segundo.
+
+Escenas: `cabina`, `sesion`, `notas`, `varias-sesiones`, `servicios` y `agente`. Cada una necesita una
+demostración recién arrancada, porque deja su rastro (tareas archivadas, sesiones, un agente):
 
 ```bash
-T=$(mktemp -d)
+E=agente; T=$(mktemp -d)
 google-chrome-stable --headless=new --remote-debugging-port=9333 --user-data-dir=$T/perfil \
   --use-angle=gl --enable-gpu --ignore-gpu-blocklist --window-size=1280,800 --no-first-run about:blank > $T/chrome.log 2>&1 &
-bin/gestor --demo --no-abrir > $T/demo.log 2>&1 &
-node herramientas/navegador/grabar-readme.mjs $T     # cabina.webm y sesion.webm
-for f in cabina sesion; do
-  ffmpeg -y -i $T/$f.webm -vf "fps=12,scale=1000:-2:flags=lanczos" -c:v libwebp_anim -quality 60 -loop 0 docs/imagenes/$f.webp
-done
+python3 herramientas/navegador/demo-con-agente.py > $T/demo.log 2>&1 &
+node herramientas/navegador/grabar-readme.mjs $T $E     # $T/$E.webm
+ffmpeg -y -i $T/$E.webm -vf "fps=12,scale=1000:-2:flags=lanczos" -c:v libwebp_anim -quality 60 -loop 0 docs/imagenes/$E.webp
+kill %1 %2
 ```
+
+Se pueden grabar varias a la vez con otro puerto (`PUERTO_CHROME`), menos `servicios`: arranca una web de
+verdad en el 8765 y las demás la verían en marcha.
