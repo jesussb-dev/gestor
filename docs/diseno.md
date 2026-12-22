@@ -559,3 +559,12 @@ cuota inventados (`gestor/demo.py`).
   van como datos del paquete; `tests/test_paquete.py` falla si algún fichero de `gestor/` se queda fuera.
 - Python 3.11 como mínimo: en 3.10 faltan `termios.tcsetwinsize`, que usa la terminal del panel, y
   `contextlib.chdir`. Las pruebas pasan en 3.11, 3.12, 3.13 y 3.14.
+
+### CI (2026-12-22)
+
+`.github/workflows/ci.yml` pasa las pruebas con Python 3.11 a 3.14 (y con node, para que no se salten
+las del plugin de OpenCode) e instala el paquete con pipx en la primera y la última. Después,
+`herramientas/ci/comprobar_instalado.py` arranca la demostración instalada y compara con el repo cada
+fichero de la web que sirve. Las acciones van fijadas por su commit y el flujo solo tiene permiso de
+lectura. Sus órdenes están ensayadas en contenedores y el fichero, revisado con `actionlint`; en GitHub
+no se ha ejecutado, porque el repo aún no tiene remoto.

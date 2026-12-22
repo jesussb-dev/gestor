@@ -308,7 +308,7 @@ class ElFrenoDelModelo(unittest.TestCase):
             if pedido:
                 entorno["GESTOR_MODELO"] = pedido
             resultado = subprocess.run(
-                ["node", "--input-type=module", "-e", PRUEBA_DEL_FRENO, GANCHO.as_uri(), json.dumps(mensajes)],
+                [shutil.which("node"), "--input-type=module", "-e", PRUEBA_DEL_FRENO, GANCHO.as_uri(), json.dumps(mensajes)],
                 env=entorno, capture_output=True, text=True, timeout=30,
             )
             self.assertEqual(resultado.returncode, 0, resultado.stderr)
@@ -346,7 +346,7 @@ class ElPluginDeEnVivo(unittest.TestCase):
         with tempfile.TemporaryDirectory() as carpeta:
             avisos = Path(carpeta) / "avisos.jsonl"
             resultado = subprocess.run(
-                ["node", "--input-type=module", "-e", PRUEBA_DEL_PLUGIN, GANCHO.as_uri(), str(Path(carpeta) / "a.txt")],
+                [shutil.which("node"), "--input-type=module", "-e", PRUEBA_DEL_PLUGIN, GANCHO.as_uri(), str(Path(carpeta) / "a.txt")],
                 env={"PATH": "/usr/bin:/bin", **entorno(avisos)},
                 capture_output=True, text=True, timeout=30,
             )
@@ -386,7 +386,7 @@ class ElPluginDeEnVivo(unittest.TestCase):
         with tempfile.TemporaryDirectory() as carpeta:
             avisos = Path(carpeta) / "a.jsonl"
             hecho = subprocess.run(
-                ["node", "--input-type=module", "-e", guion, GANCHO.as_uri()],
+                [shutil.which("node"), "--input-type=module", "-e", guion, GANCHO.as_uri()],
                 env={"PATH": "/usr/bin:/bin", "GESTOR_AVISOS": str(avisos)}, capture_output=True, text=True, timeout=30,
             )
             self.assertEqual(hecho.returncode, 0, hecho.stderr)
