@@ -28,7 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from gestor import agentes, boveda, config, demo, informe, lanzador, servicios, sesiones, terminales, vivo
+from gestor import agentes, alta, boveda, config, demo, informe, lanzador, servicios, sesiones, terminales, vivo
 from gestor.cuota import a_json as cuota_a_json
 from gestor.herramientas import FalloDeHerramienta, codex_cuota, detectar
 from gestor.herramientas.claude_code import ClaudeCode
@@ -281,7 +281,11 @@ class Panel:
                     "ultima_actividad": las_sesiones[0].fecha if las_sesiones else None,
                 }
             )
-        return {"proyectos": lista, "aviso_contexto": self.configuracion.aviso_contexto}
+        return {
+            "proyectos": lista,
+            "aviso_contexto": self.configuracion.aviso_contexto,
+            "carpeta": str(self.configuracion.proyectos),
+        }
 
     def proyecto(self, nombre):
         proyecto = self._buscar(nombre)
@@ -547,6 +551,23 @@ class Panel:
                 return {"terminal": abierta}
             titulo = sesion.titulo or "Sin título"
             return self._abrir_dentro(proyecto, titulo, componer, sesion=reanudar)
+
+    def crear_proyecto(self, nombre, resumen, tarea):
+        try:
+            return {"proyecto": alta.crear(self.configuracion, nombre, resumen, tarea, self.hoy())}
+        except alta.NoSePuede as error:
+            raise Fallo(error.codigo, str(error)) from error
+
+    def definir_proyecto(self, nombre):
+        """La sesión que pregunta y completa las notas. Va aparte del alta: si no se abre, el proyecto ya está."""
+        proyecto = self._con_ficha(nombre)
+        hoy, nueva = self.hoy(), str(uuid.uuid4())
+        resumen = lanzador.guardar_resumen(proyecto, self.configuracion)
+
+        def componer(ajustes=None):
+            return self.herramienta.orden_de_definir(proyecto, self.configuracion, resumen, hoy, nueva=nueva, ajustes=ajustes)
+
+        return self._abrir_dentro(proyecto, f"Definir · {proyecto.nombre}", componer, sesion=nueva)
 
     def crear_ficha(self, nombre, fuera=False):
         proyecto = self._buscar(nombre)
@@ -1087,6 +1108,11 @@ class Manejador(BaseHTTPRequestHandler):
                 proyecto, reanudar, fuera=datos.get("fuera") is True, herramienta=herramienta,
                 continuar=datos.get("continuar") is True,
             )
+        if partes.path == "/api/proyecto":
+            tarea = _campo(datos, "tarea", str) if datos.get("tarea") else ""
+            return panel.crear_proyecto(proyecto, _campo(datos, "resumen", str), tarea)
+        if partes.path == "/api/definir":
+            return panel.definir_proyecto(proyecto)
         if partes.path == "/api/ficha":
             return panel.crear_ficha(proyecto, fuera=datos.get("fuera") is True)
         if partes.path == "/api/servicio":

@@ -16,7 +16,7 @@ en [«Sin comprobar»](#sin-comprobar). El diseño general está en [`../diseno.
 | Cuota | No tiene; se enseña el uso de las últimas 5 horas |
 | Borrar conversaciones y agentes | Sí |
 | Poner nombre a la sesión al abrirla | No; el título lo genera OpenCode |
-| «Crear ficha» | No; se hace siempre con Claude Code |
+| «Crear ficha» y «Definirlo con Claude» | No; se hace siempre con Claude Code |
 
 Código: `gestor/herramientas/opencode.py` (adaptador), `opencode_base.py` (lectura de su base),
 `opencode_vivo.js` (plugin de «En vivo»), `opencode_agentes.py` (agente autónomo) y `detectar.py`.

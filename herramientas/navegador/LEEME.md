@@ -107,6 +107,16 @@ Cosas que conviene saber:
 - Si el gestor se lanza desde una sesión de Claude Code, las sesiones del panel no heredan sus
   marcas (`lanzador.entorno_de_sesion`); las de Konsole, sí.
 
+## Crear un proyecto
+
+Con un Chrome sin ventana en el 9333 (o en `PUERTO_CHROME`) y la demostración, que se borra al salir:
+
+```bash
+T=$(mktemp -d)
+PYTHONUNBUFFERED=1 bin/gestor --demo --no-abrir > $T/demo.log 2>&1 &
+node herramientas/navegador/proyecto-nuevo.mjs $T     # capturas en $T
+```
+
 ## Rehacer las animaciones del README
 
 Sobre la demostración, así que no sale nada de nadie. `demo-con-agente.py` es `gestor --demo` con un agente

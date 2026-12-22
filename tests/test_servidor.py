@@ -468,6 +468,54 @@ class Sesiones(ConServidor):
         self.assertEqual(self.lanzamientos, [])
 
 
+class CrearProyecto(ConServidor):
+    NUEVO = {"proyecto": "Mareógrafo", "resumen": "Avisa de la marea", "tarea": "Leer la tabla"}
+
+    def setUp(self):
+        super().setUp()
+        firma = {f"GIT_{quien}_{que}": "prueba@example.com" for quien in ("AUTHOR", "COMMITTER") for que in ("NAME", "EMAIL")}
+        entorno = mock.patch.dict("os.environ", firma)
+        entorno.start()
+        self.addCleanup(entorno.stop)
+
+    def test_se_crea_y_sale_en_el_panel_con_su_tarea(self):
+        estado, datos = self.pedir("POST", "/api/proyecto", self.NUEVO)
+        self.assertEqual((estado, datos), (200, {"proyecto": "Mareógrafo"}))
+        _, lista = self.pedir("GET", "/api/proyectos")
+        (suyo,) = [proyecto for proyecto in lista["proyectos"] if proyecto["nombre"] == "Mareógrafo"]
+        self.assertTrue(suyo["tiene_ficha"])
+        self.assertEqual(suyo["tareas_abiertas"], 1)
+        self.assertEqual(suyo["ruta"], f"{lista['carpeta']}/Mareógrafo")
+        self.assertEqual(self.abiertas.pedidas, [])
+
+    def test_la_primera_tarea_puede_ir_vacia(self):
+        estado, datos = self.pedir("POST", "/api/proyecto", {**self.NUEVO, "tarea": ""})
+        self.assertEqual((estado, datos), (200, {"proyecto": "Mareógrafo"}))
+
+    def test_repetido_o_con_mal_nombre_dice_por_que(self):
+        estado, datos = self.pedir("POST", "/api/proyecto", {**self.NUEVO, "proyecto": "demo"})
+        self.assertEqual(estado, 409)
+        self.assertIn("Ya hay", datos["error"])
+        estado, datos = self.pedir("POST", "/api/proyecto", {**self.NUEVO, "proyecto": "../fuera"})
+        self.assertEqual(estado, 400)
+        self.assertIn("nombre", datos["error"])
+
+    def test_sin_la_llave_no_se_crea(self):
+        estado, _ = self.pedir("POST", "/api/proyecto", self.NUEVO, token="otra")
+        self.assertEqual(estado, 403)
+        self.assertFalse((self.configuracion.proyectos / "Mareógrafo").exists())
+
+    def test_definirlo_abre_dentro_una_sesion_con_el_encargo(self):
+        self.pedir("POST", "/api/proyecto", self.NUEVO)
+        estado, datos = self.pedir("POST", "/api/definir", {"proyecto": "Mareógrafo"})
+        self.assertEqual(estado, 200)
+        self.assertEqual(datos["terminal"]["titulo"], "Definir · Mareógrafo")
+        (pedida,) = self.abiertas.pedidas
+        self.assertEqual(pedida["directorio"], self.configuracion.proyectos / "Mareógrafo")
+        self.assertIn("Acabo de crear este proyecto", pedida["orden"][-1])
+        self.assertEqual(pedida["orden"][pedida["orden"].index("--session-id") + 1], pedida["sesion"])
+
+
 class BorrarConversaciones(ConServidor):
     def setUp(self):
         super().setUp()

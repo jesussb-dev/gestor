@@ -51,6 +51,7 @@ Principios:
 |---|---|
 | `gestor/config.py` | Lee la configuración y descubre los proyectos |
 | `gestor/boveda.py` | Lee las notas, marca y archiva tareas y construye el resumen de arranque |
+| `gestor/alta.py` | Crea un proyecto: carpeta con git y notas |
 | `gestor/sesiones.py` | Índice de las sesiones de Claude Code: título, fecha, contexto y coste |
 | `gestor/lanzador.py` | Compone la orden de `claude` y abre la terminal externa |
 | `gestor/terminales.py`, `vivo.py`, `gancho.py` | La sesión dentro del panel (ver su documento) |
@@ -82,6 +83,19 @@ Plantillas/                   modelos de ficha y de mapa
 
 Un proyecto es una ficha con `ruta` en su cabecera. Las carpetas de `~/Projects` que no tienen ficha
 también salen en el panel y ofrecen «Crear ficha», que abre una sesión con el encargo de redactarla.
+
+### Crear un proyecto
+
+«+» pide un nombre, una frase sobre qué es y, si se quiere, la primera tarea. Con eso el Gestor crea en
+`~/Projects` la carpeta con un `README.md` y un primer commit (sin él no se podrían lanzar agentes) y, en
+la bóveda, sus notas y su línea en `Inicio.md`.
+
+- El nombre se limita a letras, números, espacios, puntos y guiones: es a la vez una carpeta y un enlace.
+- Si ya hay una carpeta o unas notas con ese nombre, aunque cambien las mayúsculas, no se toca nada.
+- Si algo falla a medias, se borra solo lo que se acaba de crear.
+
+La ficha nace corta y sin gastar tokens. Con «Definirlo con Claude» se abre además una sesión que pregunta
+y la completa. Es una segunda petición: si la sesión no se abre, el proyecto ya está creado.
 
 ### El resumen de arranque
 

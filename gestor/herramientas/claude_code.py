@@ -48,6 +48,11 @@ class ClaudeCode:
     def orden_de_ficha(self, proyecto, configuracion, ajustes=None):
         return lanzador.orden_de_ficha(proyecto, configuracion, claude=self.claude, ajustes=ajustes)
 
+    def orden_de_definir(self, proyecto, configuracion, resumen, hoy, nueva=None, ajustes=None):
+        return lanzador.orden_de_definir(
+            proyecto, configuracion, resumen, hoy, claude=self.claude, nueva=nueva, ajustes=ajustes
+        )
+
     def preparar_ganchos(self, configuracion):
         return vivo.preparar(configuracion.cache)
 

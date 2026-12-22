@@ -17,6 +17,7 @@ const estado = {
   motivoDe: {}, // la herramienta que no se puede usar cuyo motivo se está enseñando, por proyecto
   modo: 'cabina', // 'cabina' o 'sesion': las terminales abiertas dentro del panel
   sesionVista: null, // los datos de la terminal que se ve en el modo sesión: la franja de cuota sigue a su herramienta
+  carpeta: '', // dónde se crean los proyectos nuevos
   cuotas: [], costes: {}, // la cuota de cada herramienta y el coste acumulado por proyecto (libro)
   borrando: null, borrandoAgente: null, // la conversación o el agente que pide confirmar su borrado
 };
@@ -62,6 +63,7 @@ const BOTON = 'inline-flex items-center gap-1.5 rounded-lg border border-niebla/
 const BOTON_PELIGRO = 'inline-flex items-center gap-1.5 rounded-lg border border-coral/60 bg-coral/10 px-3 py-1 text-xs font-semibold text-coral transition-colors hover:bg-coral/20 disabled:cursor-wait disabled:opacity-50';
 const BOTON_ICONO = 'inline-flex items-center rounded-lg border border-niebla/30 bg-niebla/8 p-1.5 text-tinta-2 transition-colors hover:border-oro hover:text-oro';
 const VACIO = 'max-w-prose text-tinta-2';
+const CAMPO = 'mt-1.5 w-full rounded-lg border border-niebla/25 bg-abismo/60 px-3 py-2 text-tinta outline-none transition-colors placeholder:text-tinta-3 focus:border-oro';
 const AVISO = 'fixed bottom-6 left-1/2 z-30 max-w-[min(40rem,calc(100vw-2rem))] -translate-x-1/2 rounded-xl border px-4 py-2.5 font-semibold shadow-2xl';
 
 // ---------- Piezas que no se vuelven a crear: la escena 3D guarda referencias al visor ----------
@@ -242,7 +244,11 @@ function pintarBarra() {
           title: plural(proyecto.tareas_abiertas, 'tarea abierta', 'tareas abiertas'),
         }, proyecto.tareas_abiertas)
         : h('span', { clase: 'rounded-full border border-dashed border-niebla/30 px-2 text-xs font-normal text-tinta-3' }, 'sin ficha'));
-  }));
+  }), h('button', {
+    clase: 'sticky right-0 z-10 grid size-7 shrink-0 place-items-center self-center rounded-full border border-dashed border-niebla/30 bg-abismo text-tinta-2 transition-colors hover:border-oro hover:text-oro',
+    type: 'button', 'data-foco': 'proyecto-nuevo', 'aria-label': 'Proyecto nuevo', title: 'Proyecto nuevo',
+    on: { click: abrirAlta },
+  }, icono(MAS, 14)));
 }
 
 // ---------- Columna izquierda: qué es, por dónde seguir e indicadores ----------
@@ -1574,12 +1580,14 @@ async function cargar() {
     const datos = await api('/api/proyectos');
     estado.proyectos = datos.proyectos;
     estado.aviso = datos.aviso_contexto;
+    estado.carpeta = datos.carpeta;
     if (!estado.proyectos.some((proyecto) => proyecto.nombre === estado.elegido)) {
       const primero = estado.proyectos.find((proyecto) => proyecto.tiene_ficha) || estado.proyectos[0];
       estado.elegido = primero ? primero.nombre : null;
     }
     if (!estado.elegido) {
-      pintarMensaje('Todavía no hay proyectos', 'Aparecen aquí las carpetas de tu directorio de proyectos y las fichas de la bóveda.');
+      pintarMensaje('Todavía no hay proyectos', 'Aparecen aquí las carpetas de tu directorio de proyectos y las fichas de la bóveda.',
+        h('button', { clase: `${BOTON} mt-2`, type: 'button', 'data-foco': 'proyecto-nuevo', on: { click: abrirAlta } }, icono(MAS, 14), 'Crear el primero'));
       return;
     }
     estado.detalle = await api(`/api/proyecto?nombre=${encodeURIComponent(estado.elegido)}`);
@@ -1739,6 +1747,69 @@ async function marcar(tarea, casilla) {
   } catch (error) {
     fallo(error);
     if (!(error instanceof SinLlave)) cargar().catch(fallo);
+  }
+}
+
+// ---------- Proyecto nuevo ----------
+
+// La página solo manda los textos: dónde se crea y qué se ejecuta lo decide el servidor (`alta.py`).
+const nombreNuevo = h('input', { clase: CAMPO, type: 'text', name: 'nombre', required: '', maxlength: '60', autocomplete: 'off', spellcheck: 'false' });
+const resumenNuevo = h('input', { clase: CAMPO, type: 'text', name: 'resumen', required: '', maxlength: '200', autocomplete: 'off', placeholder: 'En una frase: para quién es y qué hace' });
+const tareaNueva = h('input', { clase: CAMPO, type: 'text', name: 'tarea', maxlength: '300', autocomplete: 'off' });
+const definirNuevo = h('input', { clase: 'mt-1 size-4 shrink-0 accent-oro', type: 'checkbox', name: 'definir' });
+const rutaNueva = h('p', { clase: 'mt-1.5 font-mono text-xs wrap-anywhere text-tinta-3' });
+const errorNuevo = h('p', { clase: 'text-sm text-coral', role: 'alert', hidden: true });
+const botonCrear = h('button', { clase: 'inline-flex items-center gap-1.5 rounded-lg bg-oro px-4 py-1.5 text-sm font-bold text-oro-tinta transition-opacity disabled:cursor-wait disabled:opacity-50', type: 'submit' }, 'Crear');
+const formularioNuevo = h('form', { clase: 'grid gap-4 px-5 py-4' },
+  h('div', {}, h('label', { clase: 'block text-sm font-semibold' }, 'Nombre', nombreNuevo), rutaNueva),
+  h('label', { clase: 'block text-sm font-semibold' }, 'Qué es', resumenNuevo),
+  h('label', { clase: 'block text-sm font-semibold' }, 'Primera tarea ', h('span', { clase: 'font-normal text-tinta-3' }, '(opcional)'), tareaNueva),
+  h('label', { clase: 'flex items-start gap-2.5 text-sm' }, definirNuevo,
+    h('span', {}, 'Definirlo con Claude al crearlo',
+      h('span', { clase: 'block text-xs text-tinta-3' }, 'Abre una sesión que te pregunta y completa la ficha y las tareas.'))),
+  errorNuevo,
+  h('div', { clase: 'flex justify-end gap-2' },
+    h('button', { clase: BOTON, type: 'button', on: { click: () => ventanaNuevo.close() } }, 'Cancelar'), botonCrear));
+const ventanaNuevo = h('dialog', {
+  clase: 'm-auto w-[min(32rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-niebla/20 bg-panel/95 p-0 text-tinta shadow-2xl backdrop:bg-abismo/75 backdrop:backdrop-blur-sm',
+  'aria-labelledby': 'titulo-nuevo',
+},
+  h('h2', { id: 'titulo-nuevo', clase: 'border-b border-niebla/15 px-5 py-3.5 font-titulo text-2xl leading-tight' }, 'Proyecto nuevo'),
+  formularioNuevo);
+document.body.append(ventanaNuevo);
+
+const pintarRutaNueva = () => { rutaNueva.textContent = `Se creará en ${estado.carpeta}/${nombreNuevo.value.trim() || '…'}`; };
+nombreNuevo.addEventListener('input', pintarRutaNueva);
+formularioNuevo.addEventListener('submit', crearProyecto);
+
+function abrirAlta() {
+  formularioNuevo.reset();
+  definirNuevo.checked = true;
+  errorNuevo.hidden = true;
+  pintarRutaNueva();
+  ventanaNuevo.showModal();
+  nombreNuevo.focus();
+}
+
+async function crearProyecto(suceso) {
+  suceso.preventDefault();
+  if (botonCrear.disabled) return;
+  const definir = definirNuevo.checked;
+  botonCrear.disabled = true;
+  errorNuevo.hidden = true;
+  try {
+    const { proyecto } = await api('/api/proyecto', { proyecto: nombreNuevo.value, resumen: resumenNuevo.value, tarea: tareaNueva.value });
+    ventanaNuevo.close();
+    await elegir(proyecto);
+    avisar(`Proyecto «${proyecto}» creado.`);
+    // El proyecto ya está: si la sesión no se abre, se dice aparte y se puede seguir con «Nueva sesión».
+    if (definir) await abrirDentro(botonCrear, '/api/definir', { proyecto });
+  } catch (error) {
+    if (error instanceof SinLlave) { ventanaNuevo.close(); fallo(error); return; }
+    errorNuevo.textContent = error.message;
+    errorNuevo.hidden = false;
+  } finally {
+    botonCrear.disabled = false;
   }
 }
 

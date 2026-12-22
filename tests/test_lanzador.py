@@ -141,6 +141,20 @@ class OrdenDeFicha(Base):
         self.assertEqual(con[-1], sin[-1])  # el encargo sigue siendo lo último
 
 
+class OrdenDeDefinir(Base):
+    def test_es_una_sesion_nueva_que_acaba_en_el_encargo(self):
+        notas = self.raiz / "Boveda" / "Proyectos" / "Nuevo"
+        nuevo = config.Proyecto("Nuevo", Path("/tmp/nuevo"), notas, {}, True)
+        identificador = "11111111-1111-4111-8111-111111111111"
+        argumentos = (nuevo, self.configuracion, Path("/c/resumen.md"), "2026-12-22")
+        orden = lanzador.orden_de_definir(*argumentos, nueva=identificador, ajustes=Path("/c/a.json"))
+        self.assertEqual(
+            orden[:-1], lanzador.orden_de_sesion(*argumentos, nueva=identificador, ajustes=Path("/c/a.json"))
+        )
+        self.assertIn(str(notas), orden[-1])
+        self.assertIn("No escribas código todavía", orden[-1])
+
+
 class OrdenDeTerminal(Base):
     def test_pone_la_carpeta_del_proyecto_y_la_orden_detras(self):
         self.assertEqual(

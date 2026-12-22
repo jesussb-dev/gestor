@@ -28,6 +28,8 @@ editar con Obsidian. Las notas son tuyas y se leen sin el Gestor.
 
 - **Proyectos y tareas.** Enseña la ficha, las tareas y la bitácora de cada proyecto, y por dónde seguir.
   Las casillas se marcan desde el panel.
+- **Proyectos nuevos.** Con «+» creas la carpeta con git y sus notas. Si quieres, Claude te pregunta y
+  completa la ficha y las primeras tareas.
 - **Sesiones.** Lista las que ya tienes con su contexto y su coste, y avisa de las que pesan demasiado.
   Las abre y reanuda en una pestaña del panel o en tu terminal.
 - **En vivo.** Junto a la sesión, enseña el contexto, los archivos y las skills que está usando.
@@ -134,7 +136,7 @@ funcionar.
 | Linux | Sí | No se ha probado en macOS ni en Windows (tampoco con WSL) |
 | Python 3.11 o posterior | Sí | Probado de 3.11 a 3.14 |
 | Un navegador | Sí | Probado en Chrome y Firefox. La escena 3D usa WebGL; sin él, el resto funciona |
-| Claude Code u OpenCode | Para las sesiones | «Crear ficha» usa siempre Claude Code |
+| Claude Code u OpenCode | Para las sesiones | «Crear ficha» y «Definirlo con Claude» usan siempre Claude Code |
 | git | Para los agentes | Sus worktrees y ramas; también lo usa `/bitacora` |
 | systemd de usuario | Para agentes y servicios de tipo `proceso` | El tope de tiempo y los procesos en segundo plano |
 | Docker con Compose v2 | Opcional | Los servicios de tipo `compose` |
@@ -175,7 +177,7 @@ Para usarlo con los tuyos:
 2. **Arranca `gestor`.** Abre el navegador con un enlace que lleva la llave de ese arranque. Se para con
    Ctrl+C.
 3. **Elige un proyecto.** Salen todas las carpetas de `~/Projects`. En las que no tienen ficha, «Crear
-   ficha» abre una sesión que la redacta a partir del repo.
+   ficha» abre una sesión que la redacta a partir del repo. Para empezar uno de cero, pulsa «+».
 4. **Pulsa «Nueva sesión»** y trabaja. Al acabar, escribe `/bitacora` (se instala aparte, ver abajo).
 
 ```bash
