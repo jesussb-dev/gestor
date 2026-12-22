@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "gestor"
 version = "0.1.0"
-description = "Panel web local para gestionar proyectos y sus sesiones de Claude Code, con las notas en una bóveda de Obsidian."
+description = "Panel web local para gestionar proyectos y sus agentes de programación (Claude Code, OpenCode), con las notas en una bóveda de Obsidian."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE", "gestor/web/vendor/**/LICENSE*"]
