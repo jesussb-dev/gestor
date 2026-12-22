@@ -539,3 +539,16 @@ Fase 4 del plan de varias herramientas. Lo comprobado con el `opencode` 1.19.6 d
   una terminal de verdad (el guion mira la orden).
 - **Escribir fuera con una redirección** (2026-12-22): las reglas de OpenCode no lo paran; lo para la unidad de
   systemd, con todo el disco de solo lectura menos lo suyo (`docs/herramientas/opencode.md` · «Fase 4»).
+
+### Demostración (2026-12-22)
+
+`gestor --demo` monta en una carpeta temporal la bóveda de `gestor/ejemplo/` y sesiones, costes y
+cuota inventados (`gestor/demo.py`).
+
+- Las notas de ejemplo van dentro del paquete para que la demostración funcione también instalada.
+- Parte del `config.json` de ejemplo, cargado como uno de verdad, y cambia todas las rutas por otras
+  de la carpeta temporal: si el ejemplo deja de ser válido, la demostración y sus pruebas fallan.
+- En lugar de Claude Code abre `gestor/ejemplo/claude.py`: no gasta tokens, no toca `~/.claude` y
+  funciona sin tenerlo instalado. Tampoco detecta otras herramientas. «En vivo» se queda sin turnos.
+- Al salir (Ctrl+C, SIGTERM o cerrar la terminal) para sus servicios y borra la carpeta. En el uso
+  normal los servicios siguen en marcha al cerrar el panel, como antes.

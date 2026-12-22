@@ -1,0 +1,19 @@
+{
+  "boveda": "~/Boveda",
+  "proyectos": "~/Projects",
+  "terminal": ["konsole", "--separate", "--workdir", "{dir}", "-e"],
+  "aviso_contexto": 150000,
+  "tope_agente": 30,
+  "modelo_agente": "sonnet",
+  "servicios": {
+    "Faro": [
+      {
+        "id": "web",
+        "tipo": "proceso",
+        "nombre": "Web de Faro",
+        "orden": ["python3", "-m", "http.server", "8765", "--bind", "127.0.0.1"],
+        "puerto": 8765
+      }
+    ]
+  }
+}

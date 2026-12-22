@@ -13,8 +13,19 @@ compilación al arrancar). No llama a ningún modelo: navegar por él no gasta t
 ```bash
 gestor                 # arranca en 127.0.0.1, en un puerto libre, y abre el navegador
 gestor --no-abrir      # solo imprime el enlace
+gestor --demo          # lo prueba con proyectos inventados: no lee ni toca los tuyos
 python3 -m unittest discover -s tests -t .
 ```
+
+La demostración vive en una carpeta temporal que se borra al salir. En lugar de Claude Code abre
+un programa de mentira que enseña el resumen con el que arrancaría la sesión, así que no gasta
+tokens ni necesita tenerlo instalado.
+
+Para usarlo con tus proyectos, copia la bóveda de [`gestor/ejemplo/Boveda`](gestor/ejemplo/Boveda)
+como modelo (en la demo, `{{proyectos}}` y `{{hace:N}}` se cambian por la carpeta y por fechas: pon
+las tuyas). La configuración es opcional; hay un ejemplo en
+[`gestor/ejemplo/config.json`](gestor/ejemplo/config.json), que iría en
+`~/.config/gestor/config.json`.
 
 Los estilos son de Tailwind y ya están compilados en `gestor/web/estilo.css`. Solo si cambias
 clases de la interfaz o `estilos/entrada.css`:
@@ -27,3 +38,8 @@ npm run css            # vuelve a generar gestor/web/estilo.css
 `gestor` es un enlace en `~/.local/bin` a `bin/gestor`. El diseño y sus decisiones están en
 [`docs/diseno.md`](docs/diseno.md); las de la sesión dentro del panel, en
 [`docs/diseno-sesion-en-navegador.md`](docs/diseno-sesion-en-navegador.md).
+
+## Licencia
+
+[MIT](LICENSE). Lo que hay en `gestor/web/vendor/` conserva la suya, en los `LICENSE-*.txt` de esa
+carpeta.

@@ -13,8 +13,10 @@ import os
 import queue
 import secrets
 import shutil
+import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -26,7 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from gestor import agentes, boveda, config, informe, lanzador, servicios, sesiones, terminales, vivo
+from gestor import agentes, boveda, config, demo, informe, lanzador, servicios, sesiones, terminales, vivo
 from gestor.cuota import a_json as cuota_a_json
 from gestor.herramientas import FalloDeHerramienta, codex_cuota, detectar
 from gestor.herramientas.claude_code import ClaudeCode
@@ -583,6 +585,16 @@ class Panel:
         """Ninguna sesión sobrevive al panel (se recuperan con «Reanudar»), ni sus ganchos."""
         self.abiertas.cerrar_todas()
         self.vigia.parar()
+
+    def parar_servicios(self):
+        """Para los servicios de todos los proyectos. Solo lo usa la demostración: los de verdad siguen
+        en marcha al cerrar el panel."""
+        for proyecto in config.descubrir(self.configuracion):
+            for servicio in self._definidos(proyecto):
+                try:
+                    self.operador.parar(proyecto, servicio)
+                except servicios.Fallo:
+                    pass  # no estaba en marcha, o este equipo no tiene systemd
 
     def _estados(self, proyecto):
         return [self.operador.estado(proyecto, servicio) for servicio in self._definidos(proyecto)]
@@ -1194,18 +1206,34 @@ def main(argumentos=None):
     analizador = argparse.ArgumentParser(prog="gestor", description="Panel local para gestionar proyectos.")
     analizador.add_argument("--puerto", type=int, default=0, help="puerto en 127.0.0.1 (por defecto, uno libre)")
     analizador.add_argument("--no-abrir", action="store_true", help="no abrir el navegador")
+    analizador.add_argument(
+        "--demo", action="store_true", help="probarlo con proyectos inventados, en una carpeta que se borra al salir"
+    )
     opciones = analizador.parse_args(argumentos)
+
+    if opciones.demo:
+        # Cerrar la ventana de la terminal o un `kill` también tienen que limpiar, como Ctrl+C.
+        for senal in (signal.SIGTERM, signal.SIGHUP):
+            signal.signal(senal, signal.default_int_handler)
+        with tempfile.TemporaryDirectory(prefix="gestor-demo-", ignore_cleanup_errors=True) as raiz:
+            configuracion, claude = demo.preparar(raiz, datetime.now().astimezone())
+            print("Demostración: los proyectos, las sesiones y los costes son inventados.")
+            _servir(opciones, configuracion, claude, [], al_salir=lambda panel: panel.parar_servicios())
+        return
 
     try:
         configuracion = config.cargar()
     except config.ConfiguracionInvalida as error:
         sys.exit(f"gestor: {error}")
-
-    token = secrets.token_urlsafe(32)
     detectadas, avisos = detectar.detectar(configuracion)
     for aviso in avisos:
         print(f"gestor: {aviso}", file=sys.stderr)
-    panel = Panel(configuracion, claude=shutil.which("claude") or "claude", detectadas=detectadas)
+    _servir(opciones, configuracion, shutil.which("claude") or "claude", detectadas)
+
+
+def _servir(opciones, configuracion, claude, detectadas, al_salir=None):
+    token = secrets.token_urlsafe(32)
+    panel = Panel(configuracion, claude=claude, detectadas=detectadas)
     panel.volcar_todo()
     panel.precalentar()
     servidor = crear_servidor(panel, token, opciones.puerto)
@@ -1219,4 +1247,6 @@ def main(argumentos=None):
         print("\nGestor parado.")
     finally:
         panel.parar()
+        if al_salir:
+            al_salir(panel)
         servidor.server_close()
