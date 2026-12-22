@@ -10,6 +10,21 @@ Solo usa la biblioteca estándar de Python. La web lleva three.js, xterm.js y su
 (Outfit) copiados en `gestor/web/vendor/` y sus estilos ya compilados (sin CDN ni paso de
 compilación al arrancar). No llama a ningún modelo: navegar por él no gasta tokens.
 
+## Instalación
+
+Hace falta Linux y Python 3.11 o posterior. Con [pipx](https://pipx.pypa.io), desde una copia del
+repo:
+
+```bash
+pipx install .         # deja la orden `gestor` en ~/.local/bin
+```
+
+Para desarrollarlo, basta con un enlace: `ln -s "$PWD/bin/gestor" ~/.local/bin/gestor`. Usa una
+forma o la otra, porque las dos ocupan el mismo sitio. Los servicios y el tope de tiempo de los
+agentes usan systemd.
+
+## Uso
+
 ```bash
 gestor                 # arranca en 127.0.0.1, en un puerto libre, y abre el navegador
 gestor --no-abrir      # solo imprime el enlace
@@ -35,7 +50,7 @@ npm install            # una vez: instala Tailwind como herramienta de desarroll
 npm run css            # vuelve a generar gestor/web/estilo.css
 ```
 
-`gestor` es un enlace en `~/.local/bin` a `bin/gestor`. El diseño y sus decisiones están en
+El diseño y sus decisiones están en
 [`docs/diseno.md`](docs/diseno.md); las de la sesión dentro del panel, en
 [`docs/diseno-sesion-en-navegador.md`](docs/diseno-sesion-en-navegador.md).
 

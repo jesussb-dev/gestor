@@ -3,3 +3,6 @@ __pycache__/
 node_modules/
 .claude/worktrees/
 .superpowers/
+build/
+dist/
+*.egg-info/

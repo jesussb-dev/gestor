@@ -552,3 +552,10 @@ cuota inventados (`gestor/demo.py`).
   funciona sin tenerlo instalado. Tampoco detecta otras herramientas. «En vivo» se queda sin turnos.
 - Al salir (Ctrl+C, SIGTERM o cerrar la terminal) para sus servicios y borra la carpeta. En el uso
   normal los servicios siguen en marcha al cerrar el panel, como antes.
+
+### Instalación con pipx (2026-12-22)
+
+- `pyproject.toml` con setuptools y sin dependencias. La web, la demostración y el plugin de OpenCode
+  van como datos del paquete; `tests/test_paquete.py` falla si algún fichero de `gestor/` se queda fuera.
+- Python 3.11 como mínimo: en 3.10 faltan `termios.tcsetwinsize`, que usa la terminal del panel, y
+  `contextlib.chdir`. Las pruebas pasan en 3.11, 3.12, 3.13 y 3.14.

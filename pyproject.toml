@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gestor"
+version = "0.1.0"
+description = "Panel web local para gestionar proyectos y sus sesiones de Claude Code, con las notas en una bóveda de Obsidian."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "gestor/web/vendor/**/LICENSE*"]
+authors = [{ name = "Jesús Santos Baquero" }]
+requires-python = ">=3.11"
+dependencies = []  # solo la biblioteca estándar, a propósito
+classifiers = [
+    "Environment :: Web Environment",
+    "Natural Language :: Spanish",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+]
+
+[project.scripts]
+gestor = "gestor.servidor:main"
+
+[tool.setuptools]
+packages = ["gestor", "gestor.herramientas"]
+include-package-data = false
+
+# Lo que no es código: la web, la demostración y el plugin de OpenCode.
+[tool.setuptools.package-data]
+gestor = ["web/**/*", "ejemplo/**/*"]
+"gestor.herramientas" = ["*.js"]

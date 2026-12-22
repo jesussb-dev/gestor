@@ -2,8 +2,10 @@ import json
 import os
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from gestor import boveda, informe
 
@@ -462,6 +464,14 @@ class Git(unittest.TestCase):
 
 
 class Componer(unittest.TestCase):
+    def setUp(self):
+        # Las horas del informe son las locales: aquí, siempre UTC+1, esté donde esté el equipo.
+        fija = mock.patch.dict(os.environ, {"TZ": "CET-1"})
+        fija.start()
+        self.addCleanup(time.tzset)
+        self.addCleanup(fija.stop)
+        time.tzset()
+
     def datos(self, **cambios):
         t = informe.de_claude_code(
             [
