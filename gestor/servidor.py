@@ -30,7 +30,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from gestor import agentes, alta, boveda, config, demo, idioma, informe, lanzador, servicios, sesiones, terminales, vivo
+from gestor import agentes, alta, baja, boveda, config, demo, idioma, informe, lanzador, servicios, sesiones, terminales, vivo
 from gestor.cuota import a_json as cuota_a_json
 from gestor.herramientas import FalloDeHerramienta, codex_cuota, detectar
 from gestor.herramientas.claude_code import ClaudeCode
@@ -583,6 +583,52 @@ class Panel:
         except alta.NoSePuede as error:
             raise Fallo(error.codigo, str(error)) from error
 
+    def _en_marcha(self, proyecto):
+        """(impedimentos, avisos): lo que el proyecto tiene abierto y se quedaría sin su carpeta."""
+        impedimentos, avisos = [], []
+        for terminal in self.abiertas.lista():
+            if terminal["viva"] and terminal["proyecto"] == proyecto.nombre:
+                impedimentos.append(t("Tiene una sesión abierta en el panel: «{titulo}». Ciérrala antes.", titulo=terminal["titulo"]))
+        try:
+            for agente in self._agentes(proyecto):
+                if agente["vivo"] or agente["estado"] == "trabajando":
+                    impedimentos.append(t("Tiene un agente en marcha: «{tarea}». Páralo antes.", tarea=agente["tarea"] or agente["id"]))
+        except Fallo as fallo:
+            impedimentos.append(fallo.mensaje)
+        for servicio in self._estados(proyecto) if proyecto.existe else []:
+            if servicio["estado"] in ("en_marcha", "arrancando", "parando", "incompleto"):
+                impedimentos.append(t("El servicio «{servicio}» está en marcha: páralo antes.", servicio=servicio["nombre"]))
+            elif servicio["estado"] in ("desconocido", "externo"):
+                avisos.append(t("Servicio «{servicio}»: {detalle}", servicio=servicio["nombre"], detalle=servicio["detalle"]))
+        return impedimentos, avisos
+
+    def revisar_baja(self, nombre):
+        """Qué se borraría, qué conviene saber antes y qué lo impide. No toca nada."""
+        proyecto = self._buscar(nombre)
+        impedimentos, avisos = self._en_marcha(proyecto)
+        return {
+            "proyecto": proyecto.nombre,
+            "carpeta": str(proyecto.ruta) if proyecto.existe else None,
+            "notas": str(proyecto.notas) if proyecto.notas else None,
+            "impedimentos": baja.impedimentos(self.configuracion, proyecto) + impedimentos,
+            "avisos": baja.avisos(proyecto) + avisos,
+        }
+
+    def borrar_proyecto(self, nombre, confirmacion):
+        """A la papelera, con su nombre escrito por la persona. Lo comprueba todo otra vez: desde que se
+        abrió la ventana ha podido cambiar. Su coste se anota antes y se queda en el libro."""
+        with self._apertura:  # que no se reanude una sesión suya mientras se mueve
+            proyecto = self._buscar(nombre)
+            impedimentos, _ = self._en_marcha(proyecto)
+            if impedimentos:
+                raise Fallo(409, " ".join(impedimentos))
+            self._sesiones(proyecto)
+            self._volcar_codex([proyecto])
+            try:
+                return {"borrado": proyecto.nombre, "papelera": baja.borrar(self.configuracion, proyecto, confirmacion)}
+            except baja.NoSePuede as error:
+                raise Fallo(error.codigo, str(error)) from error
+
     def definir_proyecto(self, nombre):
         """La sesión que pregunta y completa las notas. Va aparte del alta: si no se abre, el proyecto ya está."""
         proyecto = self._con_ficha(nombre)
@@ -1130,6 +1176,8 @@ class Manejador(BaseHTTPRequestHandler):
             consulta = {clave: valores[0] for clave, valores in parse_qs(partes.query).items()}
             if partes.path == "/api/proyecto":
                 return panel.proyecto(_campo(consulta, "nombre", str))
+            if partes.path == "/api/baja":
+                return panel.revisar_baja(_campo(consulta, "nombre", str))
             if partes.path == "/api/servicios":
                 return panel.servicios(_campo(consulta, "nombre", str))
             if partes.path == "/api/registro":
@@ -1170,6 +1218,8 @@ class Manejador(BaseHTTPRequestHandler):
         if partes.path == "/api/proyecto":
             tarea = _campo(datos, "tarea", str) if datos.get("tarea") else ""
             return panel.crear_proyecto(proyecto, _campo(datos, "resumen", str), tarea)
+        if partes.path == "/api/baja":
+            return panel.borrar_proyecto(proyecto, _campo(datos, "confirmacion", str))
         if partes.path == "/api/definir":
             return panel.definir_proyecto(proyecto)
         if partes.path == "/api/ficha":

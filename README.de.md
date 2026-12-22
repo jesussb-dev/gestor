@@ -231,6 +231,7 @@ Schlüssel sind spanisch:
 | `boveda`, `proyectos` | Ordner der Notizen und der Repos | `~/Boveda`, `~/Projects` |
 | `sesiones`, `codex`, `opencode` | Wo jedes Werkzeug seine Daten ablegt | Ihre üblichen Orte |
 | `cache`, `datos` | Was neu erzeugt werden kann und was aufbewahrt wird | `~/.cache/gestor`, `~/.local/share/gestor` |
+| `papelera` | Der Papierkorb des Systems, in den gelöschte Projekte kommen | `~/.local/share/Trash` |
 | `terminal` | Befehl, der das externe Terminal öffnet; `{dir}` ist das Projekt | Konsole |
 | `aviso_contexto` | Tokens, ab denen eine Sitzung als schwer gilt | 150000 |
 | `tope_resumen` | Zeichen der Startzusammenfassung | 7000 |

@@ -34,7 +34,8 @@ notas.mkdir(parents=True, exist_ok=True)
 (raiz / "Projects").mkdir(exist_ok=True)
 
 configuracion = config.Configuracion(
-    boveda=boveda, proyectos=raiz / "Projects", sesiones=raiz / "sesiones", cache=raiz / "cache", datos=raiz / "datos"
+    boveda=boveda, proyectos=raiz / "Projects", sesiones=raiz / "sesiones", cache=raiz / "cache", datos=raiz / "datos",
+    papelera=raiz / "papelera",
 )
 # OpenCode se detecta como en el gestor de verdad: si está en el PATH, con el `model` de su configuración.
 # OPENCODE=ruta lo fija en la configuración (un ejecutable de mentira, o el de verdad con

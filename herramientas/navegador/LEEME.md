@@ -117,6 +117,14 @@ PYTHONUNBUFFERED=1 LC_ALL=es_ES.UTF-8 bin/gestor --demo --no-abrir > $T/demo.log
 node herramientas/navegador/proyecto-nuevo.mjs $T     # capturas en $T
 ```
 
+## Borrar un proyecto
+
+Igual, en cualquiera de los dos idiomas. Borra todos los de la demostración, que tiene su propia papelera:
+
+```bash
+node herramientas/navegador/borrar-proyecto.mjs $T    # capturas en $T
+```
+
 ## Los idiomas
 
 Igual, con la demostración en inglés. Recorre la página, avisa de cualquier texto que siga en español teniendo

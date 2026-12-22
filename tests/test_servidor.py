@@ -97,6 +97,7 @@ class ConServidor(unittest.TestCase):
             sesiones=raiz / "sesiones",
             cache=raiz / "cache",
             datos=raiz / "datos",
+            papelera=raiz / "papelera",
             codex=raiz / "codex",
             servicios=servicios.definir(
                 {
@@ -574,6 +575,89 @@ class CrearProyecto(ConServidor):
         self.assertEqual(pedida["directorio"], self.configuracion.proyectos / "Mareógrafo")
         self.assertIn("Acabo de crear este proyecto", pedida["orden"][-1])
         self.assertEqual(pedida["orden"][pedida["orden"].index("--session-id") + 1], pedida["sesion"])
+
+
+class BorrarProyecto(ConServidor):
+    def setUp(self):
+        super().setUp()
+        self.agentes_de_claude()
+        self.maquina.responder(["systemctl", "--user", "is-active"], servicios.Resultado(3, "inactive\n", ""))
+
+    def agentes_de_claude(self, *lista):
+        self.maquina.responder(["claude", "agents"], servicios.Resultado(0, json.dumps(list(lista)), ""))
+
+    def borrar(self, confirmacion="Demo", **mas):
+        return self.pedir("POST", "/api/baja", {"proyecto": "Demo", "confirmacion": confirmacion}, **mas)
+
+    def se_niega(self, motivo, codigo=409):
+        """Lo dice antes, en la ventana, y también si se pide de todas formas."""
+        _, revision = self.pedir("GET", "/api/baja?nombre=Demo")
+        self.assertIn(motivo, " ".join(revision["impedimentos"]))
+        estado, datos = self.borrar()
+        self.assertEqual(estado, codigo)
+        self.assertIn(motivo, datos["error"])
+        self.assertTrue(self.repo.exists() and self.notas.exists())
+
+    def test_revisar_dice_que_se_borra_y_no_toca_nada(self):
+        estado, datos = self.pedir("GET", "/api/baja?nombre=Demo")
+        self.assertEqual(estado, 200)
+        self.assertEqual((datos["carpeta"], datos["notas"], datos["impedimentos"]), (str(self.repo), str(self.notas), []))
+        self.assertIn("no tiene git", datos["avisos"][0])
+        self.assertTrue(self.repo.exists() and self.notas.exists())
+        self.assertFalse(self.configuracion.papelera.exists())
+
+    def test_borrarlo_lo_quita_del_panel_y_su_coste_sigue_en_el_libro(self):
+        registro = sesiones.carpeta_de_sesiones(self.repo, self.configuracion.sesiones) / f"{ID}.jsonl"
+        with registro.open("a", encoding="utf-8") as fichero:
+            fichero.write(json.dumps({"type": "cost-state", "totalCostUSD": 1.5}) + "\n")
+        estado, datos = self.borrar()
+        self.assertEqual((estado, datos["borrado"]), (200, "Demo"))
+        self.assertEqual([Path(ruta).exists() for ruta in datos["papelera"]], [True, True])
+        self.assertFalse(self.repo.exists() or self.notas.exists())
+        self.assertTrue(registro.exists())
+        self.assertEqual(self.panel.libro.totales()["Demo"]["coste"], 1.5)
+        self.assertEqual([p["nombre"] for p in self.pedir("GET", "/api/proyectos")[1]["proyectos"]], ["SinFicha"])
+        self.assertEqual(self.borrar()[0], 404)
+
+    def test_sin_el_nombre_bien_escrito_no_se_borra(self):
+        self.assertEqual(self.borrar("demo")[0], 400)
+        self.assertEqual(self.pedir("POST", "/api/baja", {"proyecto": "Demo"})[0], 400)
+        self.assertEqual(self.borrar(token="otra")[0], 403)
+        self.assertTrue(self.repo.exists() and self.notas.exists())
+
+    def test_con_una_sesion_abierta_no_se_borra_y_al_acabar_si(self):
+        _, datos = self.pedir("POST", "/api/sesion", {"proyecto": "Demo"})
+        self.se_niega("Tiene una sesión abierta")
+        self.pedir("POST", "/api/terminal", {"id": datos["terminal"]["id"], "accion": "cerrar"})
+        self.assertEqual(self.borrar()[0], 200)
+
+    def test_una_sesion_que_ya_acabo_no_impide_aunque_su_pestana_siga(self):
+        _, datos = self.pedir("POST", "/api/sesion", {"proyecto": "Demo"})
+        self.pedir("POST", "/api/terminal", {"id": datos["terminal"]["id"], "accion": "teclas", "datos": "\x04"})
+        limite = time.monotonic() + 5
+        while self.abiertas.lista()[0]["viva"] and time.monotonic() < limite:
+            time.sleep(0.01)
+        self.assertEqual([terminal["viva"] for terminal in self.abiertas.lista()], [False])
+        self.assertEqual(self.borrar()[0], 200)
+
+    def test_con_un_agente_en_marcha_no_se_borra(self):
+        self.agentes_de_claude({"id": "ab12cd34", "cwd": str(self.repo), "kind": "background", "name": "x", "state": "working", "pid": 7})
+        self.se_niega("Tiene un agente en marcha")
+
+    def test_si_no_se_sabe_si_hay_agentes_no_se_borra(self):
+        self.maquina.responder(["claude", "agents"], FileNotFoundError(2, "No such file or directory", "claude"))
+        self.se_niega("No se pudo preguntar por las sesiones en segundo plano")
+
+    def test_con_un_servicio_en_marcha_no_se_borra(self):
+        self.maquina.responder(["systemctl", "--user", "is-active"], servicios.Resultado(0, "active\n", ""))
+        self.se_niega("El servicio «API» está en marcha")
+
+    def test_si_no_se_sabe_de_un_servicio_avisa_y_deja_seguir(self):
+        self.maquina.responder(["docker"], servicios.Resultado(1, "", "Cannot connect to the Docker daemon"))
+        _, datos = self.pedir("GET", "/api/baja?nombre=Demo")
+        self.assertEqual(datos["impedimentos"], [])
+        self.assertIn("Servicio «Infraestructura»: Cannot connect", datos["avisos"][1])
+        self.assertEqual(self.borrar()[0], 200)
 
 
 class BorrarConversaciones(ConServidor):

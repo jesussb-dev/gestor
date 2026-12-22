@@ -52,6 +52,7 @@ Principios:
 | `gestor/config.py` | Lee la configuración y descubre los proyectos |
 | `gestor/boveda.py` | Lee las notas, marca y archiva tareas y construye el resumen de arranque |
 | `gestor/alta.py` | Crea un proyecto: carpeta con git y notas |
+| `gestor/baja.py` | Borra un proyecto: carpeta y notas, a la papelera |
 | `gestor/sesiones.py` | Índice de las sesiones de Claude Code: título, fecha, contexto y coste |
 | `gestor/lanzador.py` | Compone la orden de `claude` y abre la terminal externa |
 | `gestor/terminales.py`, `vivo.py`, `gancho.py` | La sesión dentro del panel (ver su documento) |
@@ -96,6 +97,23 @@ la bóveda, sus notas y su línea en `Inicio.md`.
 
 La ficha nace corta y sin gastar tokens. Con «Definirlo con Claude» se abre además una sesión que pregunta
 y la completa. Es una segunda petición: si la sesión no se abre, el proyecto ya está creado.
+
+### Borrar un proyecto
+
+«Borrar proyecto…», al final de la columna izquierda, pide dos confirmaciones: la primera enseña qué se
+borra, qué conviene saber antes (cambios sin commit, commits sin subir, repo sin remoto, otros worktrees) y,
+si lo hay, qué lo impide; la segunda pide escribir el nombre. El servidor vuelve a comprobarlo todo.
+
+- La carpeta y las notas van a la papelera del sistema (`papelera`, `~/.local/share/Trash` por defecto), con
+  su `.trashinfo` para restaurarlas desde el gestor de ficheros. De `Inicio.md` se quita su línea, que al
+  restaurar se repone a mano. Si algo falla a medias, todo vuelve a su sitio.
+- Se quedan el coste en el libro, las conversaciones, los servicios de `config.json`, lo de Docker y el
+  remoto. Un proyecto nuevo con el mismo nombre volverá a enseñar las conversaciones que queden.
+- Se niega con una sesión abierta en el panel, un agente vivo o un servicio en marcha. Si no puede saber si
+  hay agentes, también; si no puede saber el estado de un servicio, avisa y deja seguir.
+- La ruta sale de una ficha escrita a mano: solo vale una carpeta de dentro de la de proyectos, que no sea
+  un enlace ni lleve dentro otro proyecto, la bóveda, los datos del Gestor o el Gestor en marcha.
+- No copia entre discos: si la papelera está en otro, no borra.
 
 ### El resumen de arranque
 
@@ -345,6 +363,7 @@ Todas las rutas de `/api/` exigen la llave. Las de la terminal están en el docu
 | `POST /api/tarea`, `POST /api/archivar` | Marcar una tarea; archivar las hechas |
 | `POST /api/sesion`, `POST /api/ficha` | Abrir o reanudar una sesión; crear la ficha |
 | `POST /api/borrar` | Borrar una conversación |
+| `GET /api/baja?nombre=`, `POST /api/baja` | Qué se borraría de un proyecto y qué lo impide; borrarlo, con `confirmacion` |
 | `GET /api/servicios?nombre=`, `POST /api/servicio` | Estado de los servicios; arrancar o parar |
 | `GET /api/registro?nombre=&servicio=` | Registro de un servicio |
 | `GET /api/agentes?nombre=`, `GET /api/agente?nombre=&id=` | Agentes de un proyecto; registro de uno |
@@ -364,6 +383,7 @@ mensaje dice cuál es. Hay un ejemplo en
 | `boveda`, `proyectos` | Carpetas de las notas y de los repos | `~/Boveda`, `~/Projects` |
 | `sesiones`, `codex`, `opencode` | Dónde guarda sus datos cada herramienta | Las suyas habituales |
 | `cache`, `datos` | Lo que se puede regenerar y lo que se conserva | `~/.cache/gestor`, `~/.local/share/gestor` |
+| `papelera` | La del sistema, a donde van los proyectos borrados | `~/.local/share/Trash` |
 | `terminal` | Orden que abre la terminal externa; `{dir}` es el proyecto | Konsole |
 | `aviso_contexto` | Tokens a partir de los que una sesión es pesada | 150000 |
 | `tope_resumen` | Caracteres del resumen de arranque | 7000 |

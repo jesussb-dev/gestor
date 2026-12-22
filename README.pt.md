@@ -223,6 +223,7 @@ são em espanhol:
 | `boveda`, `proyectos` | Pastas das notas e dos repositórios | `~/Boveda`, `~/Projects` |
 | `sesiones`, `codex`, `opencode` | Onde cada ferramenta guarda seus dados | Seus lugares de sempre |
 | `cache`, `datos` | O que pode ser regenerado e o que é guardado | `~/.cache/gestor`, `~/.local/share/gestor` |
+| `papelera` | A lixeira do sistema, para onde vão os projetos apagados | `~/.local/share/Trash` |
 | `terminal` | Comando que abre o terminal externo; `{dir}` é o projeto | Konsole |
 | `aviso_contexto` | Tokens a partir dos quais uma sessão é considerada pesada | 150000 |
 | `tope_resumen` | Caracteres do resumo inicial | 7000 |

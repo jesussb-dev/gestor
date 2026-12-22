@@ -223,6 +223,7 @@ are in Spanish too:
 | `boveda`, `proyectos` | Folders of the notes and of the repos | `~/Boveda`, `~/Projects` |
 | `sesiones`, `codex`, `opencode` | Where each tool keeps its data | Their usual places |
 | `cache`, `datos` | What can be regenerated and what is kept | `~/.cache/gestor`, `~/.local/share/gestor` |
+| `papelera` | The system trash, where deleted projects go | `~/.local/share/Trash` |
 | `terminal` | Command that opens the external terminal; `{dir}` is the project | Konsole |
 | `aviso_contexto` | Tokens from which a session counts as heavy | 150000 |
 | `tope_resumen` | Characters of the startup summary | 7000 |

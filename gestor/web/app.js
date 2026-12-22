@@ -451,7 +451,11 @@ function pintarIdentidad() {
     d.notas && h('a', {
       clase: 'mt-4 inline-flex items-center gap-1.5 text-sm text-enlace underline decoration-enlace/40 underline-offset-4 hover:decoration-enlace',
       href: `obsidian://open?path=${encodeURIComponent(`${d.notas}/Ficha.md`)}`,
-    }, icono(FUERA, 14), t('Abrir en Obsidian'))));
+    }, icono(FUERA, 14), t('Abrir en Obsidian')),
+    h('p', { clase: 'mt-6 border-t border-niebla/15 pt-3' }, h('button', {
+      clase: 'inline-flex items-center gap-1.5 text-xs text-tinta-3 transition-colors hover:text-coral focus-visible:text-coral disabled:cursor-wait disabled:opacity-50',
+      type: 'button', 'data-foco': 'borrar-proyecto', on: { click: (suceso) => abrirBaja(suceso.currentTarget, d.nombre) },
+    }, icono(PAPELERA, 13), t('Borrar proyecto…')))));
 }
 
 // ---------- Centro: sesiones ----------
@@ -1583,6 +1587,7 @@ async function cargar() {
       estado.elegido = primero ? primero.nombre : null;
     }
     if (!estado.elegido) {
+      estado.detalle = null; // el que se veía puede ser el que se acaba de borrar
       pintarMensaje(t('Todavía no hay proyectos'), t('Aparecen aquí las carpetas de tu directorio de proyectos y las fichas de la bóveda.'),
         h('button', { clase: `${BOTON} mt-2`, type: 'button', 'data-foco': 'proyecto-nuevo', on: { click: abrirAlta } }, icono(MAS, 14), t('Crear el primero')));
       return;
@@ -1808,6 +1813,86 @@ async function crearProyecto(suceso) {
   } finally {
     botonCrear.disabled = false;
   }
+}
+
+// ---------- Borrar un proyecto ----------
+
+// Dos confirmaciones: ver qué se borra y seguir; después, escribir el nombre. El servidor lo comprueba todo
+// otra vez (`baja.py`): la página solo dice qué proyecto y qué nombre se ha escrito.
+const VENTANA_DE_BAJA = 'm-auto w-[min(34rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-coral/40 bg-panel/95 p-0 text-tinta shadow-2xl backdrop:bg-abismo/75 backdrop:backdrop-blur-sm';
+const tituloBaja = h('h2', { id: 'titulo-baja', clase: 'border-b border-niebla/15 px-5 py-3.5 font-titulo text-2xl leading-tight wrap-anywhere' });
+const cuerpoBaja = h('div', { clase: 'max-h-[70vh] overflow-y-auto px-5 py-4 text-sm' });
+const ventanaBaja = h('dialog', { clase: VENTANA_DE_BAJA, 'aria-labelledby': 'titulo-baja' }, tituloBaja, cuerpoBaja);
+document.body.append(ventanaBaja);
+
+const cancelarBaja = (texto) => h('button', { clase: BOTON, type: 'button', 'data-foco': 'cancelar-baja', on: { click: () => ventanaBaja.close() } }, texto);
+const listaDeBaja = (titulo, clase, textos) => h('div', { clase: `mt-4 rounded-lg border px-3 py-2.5 ${clase}` },
+  h('h3', { clase: 'font-semibold' }, titulo),
+  h('ul', { clase: 'mt-1 grid list-disc gap-1 pl-4 text-tinta-2' }, textos.map((texto) => h('li', { clase: 'wrap-anywhere' }, texto))));
+
+async function abrirBaja(boton, nombre) {
+  boton.disabled = true;
+  try {
+    const datos = await api(`/api/baja?nombre=${encodeURIComponent(nombre)}`);
+    if (estado.elegido !== nombre) return; // mientras contestaba se ha pasado a otro
+    pintarBaja(datos);
+    ventanaBaja.showModal();
+    ventanaBaja.querySelector('[data-foco="cancelar-baja"]').focus();
+  } catch (error) {
+    fallo(error);
+  } finally {
+    boton.disabled = false;
+  }
+}
+
+function pintarBaja(datos) {
+  const impedido = datos.impedimentos.length > 0;
+  const sitio = (nombre, ruta) => ruta && h('li', { clase: 'wrap-anywhere' }, `${nombre} `, h('code', { clase: 'text-xs text-tinta-3' }, ruta));
+  tituloBaja.textContent = t('Borrar «{proyecto}»', { proyecto: datos.proyecto });
+  cuerpoBaja.replaceChildren(...[
+    h('p', {}, t('Va a la papelera del sistema, de donde se puede restaurar:')),
+    h('ul', { clase: 'mt-1.5 grid list-disc gap-1 pl-4' }, sitio(t('La carpeta'), datos.carpeta), sitio(t('Las notas'), datos.notas)),
+    impedido && listaDeBaja(t('Ahora no se puede borrar'), 'border-coral/50 bg-coral/8', datos.impedimentos),
+    datos.avisos.length > 0 && listaDeBaja(t('Antes de seguir'), 'border-oro/40 bg-oro/8', datos.avisos),
+    h('p', { clase: 'mt-4 text-xs text-tinta-3' }, t('Se quedan: su coste en el libro, sus conversaciones, sus servicios en la configuración, los contenedores y volúmenes de Docker y el repositorio remoto. Cierra también las sesiones que tengas fuera del panel.')),
+    h('div', { clase: 'mt-5 flex justify-end gap-2' },
+      cancelarBaja(impedido ? t('Cerrar') : t('Cancelar')),
+      !impedido && h('button', { clase: BOTON_PELIGRO, type: 'button', 'data-foco': 'seguir-baja', on: { click: () => pintarNombreDeBaja(datos) } }, t('Continuar'))),
+  ].filter(Boolean));
+}
+
+function pintarNombreDeBaja(datos) {
+  const igual = (texto) => texto.normalize('NFC').trim();
+  const campo = h('input', { clase: CAMPO, type: 'text', name: 'confirmacion', autocomplete: 'off', spellcheck: 'false' });
+  const error = h('p', { clase: 'mt-3 text-coral', role: 'alert', hidden: true });
+  const boton = h('button', { clase: `${BOTON_PELIGRO} disabled:cursor-not-allowed`, type: 'submit', disabled: true }, icono(PAPELERA, 13), t('Borrar proyecto'));
+  const coincide = () => igual(campo.value) === igual(datos.proyecto);
+  campo.addEventListener('input', () => { boton.disabled = !coincide(); });
+  const formulario = h('form', {},
+    h('label', { clase: 'block font-semibold' },
+      enTrozos('Para borrarlo, escribe su nombre: {nombre}', { nombre: h('code', { clase: 'text-coral select-all' }, datos.proyecto) }), campo),
+    error,
+    h('div', { clase: 'mt-5 flex justify-end gap-2' }, cancelarBaja(t('Cancelar')), boton));
+  formulario.addEventListener('submit', async (suceso) => {
+    suceso.preventDefault();
+    if (boton.disabled || !coincide()) return;
+    boton.disabled = true;
+    error.hidden = true;
+    try {
+      await api('/api/baja', { proyecto: datos.proyecto, confirmacion: campo.value });
+    } catch (motivo) {
+      if (motivo instanceof SinLlave) { ventanaBaja.close(); fallo(motivo); return; }
+      error.textContent = motivo.message;
+      error.hidden = false;
+      boton.disabled = !coincide();
+      return;
+    }
+    ventanaBaja.close();
+    await elegir(null); // el primero que quede
+    avisar(t('Proyecto «{proyecto}» borrado: está en la papelera.', { proyecto: datos.proyecto }));
+  });
+  cuerpoBaja.replaceChildren(formulario);
+  campo.focus();
 }
 
 async function archivarHechas() {

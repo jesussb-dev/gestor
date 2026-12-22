@@ -228,6 +228,7 @@ clés sont aussi en espagnol :
 | `boveda`, `proyectos` | Dossiers des notes et des dépôts | `~/Boveda`, `~/Projects` |
 | `sesiones`, `codex`, `opencode` | Où chaque outil garde ses données | Leurs emplacements habituels |
 | `cache`, `datos` | Ce qui peut être régénéré et ce qui est conservé | `~/.cache/gestor`, `~/.local/share/gestor` |
+| `papelera` | La corbeille du système, où vont les projets supprimés | `~/.local/share/Trash` |
 | `terminal` | Commande qui ouvre le terminal externe ; `{dir}` est le projet | Konsole |
 | `aviso_contexto` | Tokens à partir desquels une session est jugée lourde | 150000 |
 | `tope_resumen` | Caractères du résumé de démarrage | 7000 |
