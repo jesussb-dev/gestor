@@ -24,12 +24,27 @@ function apuntar(linea) {
 
 export default {
   id: "gestor-en-vivo",
-  async server() {
+  async server({ client } = {}) {
     if (!AVISOS) return {};
     const contextos = new Map(); // mensaje → último contexto apuntado
     const hijas = new Set(); // sesiones de subagentes: pueden tener su propio modelo
     const avisados = new Set(); // modelos distintos del pedido de los que ya se avisó
     const cortadas = new Map(); // sesión → por qué no sale su último mensaje
+    const vistas = new Set(); // sesiones de las que ya se sabe si son hijas
+
+    // Un subagente retomado tras cerrar y abrir OpenCode no repite su `session.created`: se le pregunta a
+    // OpenCode (unos 5 ms). Si no contesta, se toma por la conversación, que es la que se frena.
+    async function esHija(id) {
+      if (!vistas.has(id) && !hijas.has(id)) {
+        vistas.add(id);
+        try {
+          const { data } = await client.session.get({ path: { id } });
+          if (data && data.parentID) hijas.add(id);
+        } catch {}
+      }
+      return hijas.has(id);
+    }
+
     return {
       event: async ({ event }) => {
         try {
@@ -58,7 +73,7 @@ export default {
       // Salta una vez por mensaje, antes de pedir nada a ningún modelo. Aquí solo se decide: si el error
       // sale de este gancho, la interfaz de la 1.19.6 borra el mensaje y no enseña por qué.
       "chat.message": async (entrada, salida) => {
-        if (hijas.has(entrada.sessionID)) return; // un subagente: ni es otro turno ni se frena
+        if (await esHija(entrada.sessionID)) return; // un subagente: ni es otro turno ni se frena
         apuntar({ s: "peticion" });
         const elegido = (salida && salida.message && salida.message.model) || entrada.model;
         const modelo = elegido && `${elegido.providerID}/${elegido.modelID}`;

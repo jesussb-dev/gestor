@@ -177,7 +177,9 @@ abierta. Así, un modelo que OpenCode rechaza y cambia por uno gratuito no recib
 - **Subagentes:** pasan sin aviso, porque pueden tener modelo propio. Comprobado con uno real (`task`, con
   `opencode/deepseek-v4.1-flash-free` y la principal en Big Pickle): su `session.created`, con `parentID`, llega
   antes que su mensaje. Tampoco apuntan en «En vivo» su contexto, su modelo ni su fin de turno; sí los
-  ficheros que tocan. Sin comprobar: uno que se retome tras cerrar OpenCode, que no repetiría ese suceso.
+  ficheros que tocan. Uno retomado (`task_id`) tras cerrar y abrir OpenCode no repite ese suceso, y el freno lo
+  cortaba (visto con el real); por eso el plugin pregunta por cada sesión que no conoce
+  (`client.session.get`, 3–5 ms).
 - **No cubre** Konsole (sin plugin). El agente autónomo no lo
   necesita: `opencode run` con ese mismo modelo rechazado termina con error, sin usar otro.
 

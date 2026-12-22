@@ -251,7 +251,12 @@ await ganchos.event?.({ event: { type: 'session.idle', properties: {} } });
 # respuesta. Imprime, por mensaje, el error de cada petición (null si sale).
 PRUEBA_DEL_FRENO = """
 const { default: plugin } = await import(process.argv[1]);
-const ganchos = await plugin.server();
+// 'retomada' es de un subagente de antes de abrir OpenCode: sin `session.created`, solo lo sabe OpenCode.
+const get = async ({ path }) => {
+  if (path.id === 'rota') throw new Error('no responde');
+  return { data: { id: path.id, parentID: path.id === 'retomada' ? 'madre' : undefined } };
+};
+const ganchos = await plugin.server({ client: { session: { get } } });
 await ganchos.event({ event: { type: 'session.created', properties: { info: { id: 'hija', parentID: 'madre' } } } });
 const salidas = [];
 for (const [sessionID, providerID, modelID] of JSON.parse(process.argv[2])) {
@@ -295,6 +300,12 @@ class ElFrenoDelModelo(unittest.TestCase):
 
     def test_un_subagente_puede_tener_su_modelo(self):
         self.assertEqual(self.enviar(["hija", "p", "otro"]), [[None, None]])
+
+    def test_un_subagente_retomado_tras_reabrir_opencode_tambien(self):
+        self.assertEqual(self.enviar(["retomada", "p", "otro"]), [[None, None]])
+
+    def test_si_no_se_sabe_de_quien_es_la_sesion_se_frena(self):
+        self.assertEqual([bool(s[1]) for s in self.enviar(["rota", "p", "otro"])], [True])
 
     def test_sin_modelo_pedido_no_corta_nada(self):
         self.assertEqual(self.enviar(["madre", "p", "gratis"], pedido=None), [[None, None]])
