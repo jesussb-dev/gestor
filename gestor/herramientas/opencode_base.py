@@ -22,11 +22,20 @@ BASE = "opencode.db"
 # Lo que puede salir de una base con otro esquema o con valores de otro tipo: nunca debe tumbar el panel.
 _ILEGIBLE = (sqlite3.Error, TypeError, ValueError, OverflowError, OSError)
 
-# Las de primer nivel (las de subagentes tienen madre) y sin archivar.
+# Las de primer nivel (las de subagentes tienen madre) y sin archivar. El `cost` de una sesión no
+# incluye el de sus subagentes: se suma el de todas las que cuelgan de ella. `UNION` (y no `UNION ALL`)
+# para que un ciclo en la base no dé vueltas sin fin.
 _SESIONES = """
-SELECT id, title, cost, time_updated FROM session
-WHERE directory IN (?, ?) AND parent_id IS NULL AND time_archived IS NULL
-ORDER BY time_updated DESC
+WITH RECURSIVE familia(raiz, id) AS (
+  SELECT id, id FROM session WHERE directory IN (?, ?) AND parent_id IS NULL AND time_archived IS NULL
+  UNION
+  SELECT f.raiz, h.id FROM familia f JOIN session h ON h.parent_id = f.id
+)
+SELECT s.id, s.title, s.cost, s.time_updated,
+  (SELECT sum(h.cost) FROM familia f JOIN session h ON h.id = f.id
+   WHERE f.raiz = s.id AND f.id <> s.id AND typeof(h.cost) IN ('integer', 'real'))
+FROM session s WHERE s.id IN (SELECT raiz FROM familia)
+ORDER BY s.time_updated DESC
 """
 
 # El contexto de cada respuesta acabada del asistente. El CASE evita leer un `data` que no es JSON:
@@ -86,12 +95,12 @@ def sesiones_de(datos, carpeta):
                 titulo=" ".join(str(titulo or "").split()),
                 fecha=_fecha(actualizada),
                 contexto=contextos.get(identificador),
-                coste=_numero(coste),
+                coste=None if _numero(coste) is None else coste + (de_subagentes or 0),
                 rama="",
                 tamano=0,
                 herramienta="opencode",
             )
-            for identificador, titulo, coste, actualizada in filas
+            for identificador, titulo, coste, actualizada, de_subagentes in filas
         ]
     except _ILEGIBLE as error:
         raise FalloDeHerramienta(f"No se pudieron leer las sesiones de OpenCode: {error}") from error

@@ -242,7 +242,8 @@ contexto y coste, y reanudar una sesión de OpenCode concreta (hasta ahora, solo
 - La lista «Sesiones» trae las dos herramientas por fecha; las de OpenCode llevan la etiqueta «OpenCode».
   Orden, buscador, órbita, contador y última actividad del proyecto y libro de coste cuentan las dos.
 - De cada sesión de OpenCode: título; fecha = `time_updated`; contexto = `tokens.total` del último mensaje
-  del asistente acabado (lo mismo que «En vivo» y la barra lateral de OpenCode); coste = `session.cost`; sin rama.
+  del asistente acabado (lo mismo que «En vivo» y la barra lateral de OpenCode); coste = `session.cost`
+  más el de sus subagentes (ver abajo); sin rama.
 - Solo las de primer nivel (sin `parent_id`, no las de subagentes), sin archivar y de la carpeta exacta
   del proyecto.
 - «Reanudar» abre `opencode -m <modelo> -s <id>` en el panel con «En vivo», o en Konsole sin él. La
@@ -258,7 +259,14 @@ contexto y coste, y reanudar una sesión de OpenCode concreta (hasta ahora, solo
 **Decisiones mías:** el camino A; la etiqueta solo en las filas de OpenCode; la carpeta de datos va en la
 configuración como `opencode` (por defecto `~/.local/share/opencode`), igual que `codex`.
 
-**Fuera:** si `session.cost` incluye a los subagentes (sin comprobar: con `big-pickle` todo cuesta 0) y Codex.
+**El coste de los subagentes (medido el 2026-12-22):** `session.cost` **no** los incluye. Con un proveedor
+local de mentira (tokens y precios fijos) en el 1.19.6, con `run` y en la interfaz, la conversación daba
+0,00328 $ y su subagente 0,164 $, cada uno en su fila. `sesiones_de` suma los de toda la familia, así que la
+lista y el libro los cuentan; `uso_desde` ya los contaba, porque suma mensajes. El `cost` cuadra al céntimo
+con tokens × precio (entrada sin caché, salida, lectura de caché). Sin comprobar: una factura de verdad. De
+paso: sin cuenta, poner precio a un modelo gratuito de `opencode/` hace que OpenCode lo retire y use otro.
+
+**Fuera:** Codex.
 
 ### Fase 3 hecha (2026-12-19)
 

@@ -139,6 +139,26 @@ class LaBase(unittest.TestCase):
         with self.assertRaisesRegex(FalloDeHerramienta, "No se pudieron leer las sesiones de OpenCode"):
             opencode_base.sesiones_de(self.datos, self.carpeta)
 
+    def test_el_coste_suma_el_de_sus_subagentes(self):
+        aqui, fuera = str(self.carpeta), str(self.raiz / "otra")
+        crear_base(self.datos, [
+            {"id": "ses_madre0000000", "directory": aqui, "cost": 0.5},
+            {"id": "ses_hija00000000", "directory": aqui, "cost": 2, "parent_id": "ses_madre0000000"},
+            {"id": "ses_nieta0000000", "directory": fuera, "cost": 4, "parent_id": "ses_hija00000000", "time_archived": 1},
+            {"id": "ses_ajena0000000", "directory": fuera, "cost": 8},
+            {"id": "ses_sola00000000", "directory": aqui, "cost": 16},
+        ])
+        costes = {s.id: s.coste for s in opencode_base.sesiones_de(self.datos, self.carpeta)}
+        self.assertEqual(costes, {"ses_madre0000000": 6.5, "ses_sola00000000": 16})
+
+    def test_un_subagente_sin_un_coste_que_sumar_no_estropea_el_de_su_sesion(self):
+        aqui = str(self.carpeta)
+        crear_base(self.datos, [
+            {"id": "ses_madre0000000", "directory": aqui, "cost": 0.5},
+            {"id": "ses_hija00000000", "directory": aqui, "cost": "raro", "parent_id": "ses_madre0000000"},
+        ])
+        self.assertEqual([s.coste for s in opencode_base.sesiones_de(self.datos, self.carpeta)], [0.5])
+
     def test_una_columna_de_otro_tipo_avisa_y_no_tumba(self):
         crear_base(self.datos, [{"id": "ses_textual000000", "directory": str(self.carpeta), "time_updated": "2026-12-19T00:00:00Z"}])
         with self.assertRaisesRegex(FalloDeHerramienta, "No se pudieron leer las sesiones de OpenCode"):
