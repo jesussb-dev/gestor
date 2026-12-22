@@ -1,6 +1,6 @@
-# Claude Code en el Gestor
+# Claude Code en ManAgents
 
-Cómo usa el Gestor [Claude Code](https://claude.com/claude-code), qué opciones y ficheros necesita de él y
+Cómo usa ManAgents [Claude Code](https://claude.com/claude-code), qué opciones y ficheros necesita de él y
 qué comportamientos hay que conocer. Es la herramienta por defecto y la única que ofrece todas las funciones
 del panel. Última versión probada: **2.1.354**. El diseño general está en [`../diseno.md`](../diseno.md).
 
@@ -8,13 +8,13 @@ del panel. Última versión probada: **2.1.354**. El diseño general está en [`
 
 | Función | Qué usa de Claude Code | Código |
 |---|---|---|
-| Sesión nueva | `--add-dir`, `--append-system-prompt-file`, `--session-id`, `-n` | `gestor/lanzador.py` |
-| Reanudar | `--resume <id>` | `gestor/lanzador.py` |
-| Lista, contexto y coste | Transcripciones `.jsonl` | `gestor/sesiones.py` |
-| «En vivo» | Ganchos, con `--settings` | `gestor/vivo.py`, `gancho.py` |
-| Cuota | Línea de estado, con `--settings` | `gestor/linea_de_estado.py` |
-| Agente autónomo | `--bg`, `-w`, `--permission-mode auto`, `--model`; `claude agents`, `stop`, `attach`, `rm` | `gestor/agentes.py` |
-| Informe del agente | Transcripción de su sesión | `gestor/informe.py` |
+| Sesión nueva | `--add-dir`, `--append-system-prompt-file`, `--session-id`, `-n` | `managents/lanzador.py` |
+| Reanudar | `--resume <id>` | `managents/lanzador.py` |
+| Lista, contexto y coste | Transcripciones `.jsonl` | `managents/sesiones.py` |
+| «En vivo» | Ganchos, con `--settings` | `managents/vivo.py`, `gancho.py` |
+| Cuota | Línea de estado, con `--settings` | `managents/linea_de_estado.py` |
+| Agente autónomo | `--bg`, `-w`, `--permission-mode auto`, `--model`; `claude agents`, `stop`, `attach`, `rm` | `managents/agentes.py` |
+| Informe del agente | Transcripción de su sesión | `managents/informe.py` |
 
 Las opciones y los formatos cambian entre versiones. Tras actualizar Claude Code conviene abrir una sesión y
 lanzar un agente de prueba antes de fiarse.
@@ -51,7 +51,7 @@ su lista de sesiones.
 
 ## Ganchos
 
-El Gestor usa `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure` y `Stop`.
+ManAgents usa `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure` y `Stop`.
 Los de herramienta solo se activan con `Read`, `Edit`, `Write`, `NotebookEdit` y `Skill`. Cada uno recibe el
 aviso como JSON por la entrada estándar. Qué se apunta y qué no está en
 [«Los ganchos»](../diseno-sesion-en-navegador.md#los-ganchos).
@@ -60,7 +60,7 @@ aviso como JSON por la entrada estándar. Qué se apunta y qué no está en
 
 La línea de estado recibe `rate_limits` con dos ventanas, `five_hour` y `seven_day`, y de cada una el
 porcentaje usado y cuándo se reinicia. Solo llega con una suscripción Pro o Max y después de la primera
-respuesta. El Gestor guarda lo último que ve; sin datos, no pisa lo anterior.
+respuesta. ManAgents guarda lo último que ve; sin datos, no pisa lo anterior.
 
 Se ejecuta unos 0,3 segundos después de acabar el turno. Por eso el panel pide la cuota al terminar y otra
 vez a los 4 segundos.
@@ -83,16 +83,16 @@ systemd ejecuta `claude stop <id>` al cumplirse el tope.
 
 - **Confianza.** `--bg` se niega a trabajar si no se ha aceptado el aviso de confianza de la carpeta del
   proyecto y de la bóveda. Un repo no la hereda de la carpeta superior. A veces se niega con código 0, así que
-  el Gestor busca el identificador de la sesión en la respuesta y, si no está, explica el motivo.
+  ManAgents busca el identificador de la sesión en la respuesta y, si no está, explica el motivo.
 - **Modelos.** Un modelo desconocido no se rechaza al arrancar, sino al trabajar. El panel ofrece una lista
   cerrada: `fable`, `opus`, `sonnet` y `haiku`, que abren el último de cada familia.
-- **Carpeta del agente.** Su sesión tiene como carpeta el worktree, no el repo. El Gestor pide todas las
+- **Carpeta del agente.** Su sesión tiene como carpeta el worktree, no el repo. ManAgents pide todas las
   sesiones y filtra las del proyecto.
 - **Sesiones dentro de sesiones.** Claude Code marca el entorno de lo que lanza. Una sesión que hereda esas
-  marcas no guarda su transcripción, así que el Gestor las quita.
+  marcas no guarda su transcripción, así que ManAgents las quita.
 - **Borrar un agente.** Sin remoto, `claude rm` se niega si la rama tiene commits, aunque ya estén mezclados.
-  El Gestor los descarta solo si están también en otra rama y no quedan cambios sin commit.
-- **Servicio de fondo.** `stop` y `rm` pueden necesitarlo y no lo arrancan. Si falta, lo arranca el Gestor.
+  ManAgents los descarta solo si están también en otra rama y no quedan cambios sin commit.
+- **Servicio de fondo.** `stop` y `rm` pueden necesitarlo y no lo arrancan. Si falta, lo arranca ManAgents.
 
 ## Sin comprobar
 

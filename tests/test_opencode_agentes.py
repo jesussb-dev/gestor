@@ -14,10 +14,10 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 
-from gestor import agentes, boveda, config, informe, servicios
-from gestor.herramientas import FalloDeHerramienta
-from gestor.herramientas import opencode_agentes as oa
-from gestor.herramientas.opencode import OpenCode
+from managents import agentes, boveda, config, informe, servicios
+from managents.herramientas import FalloDeHerramienta
+from managents.herramientas import opencode_agentes as oa
+from managents.herramientas.opencode import OpenCode
 from tests.test_opencode import ESQUEMA_1_19_6, crear_base
 from tests.test_servicios import Maquina
 from tests.test_servidor import ID, TAREAS, ConServidor
@@ -132,12 +132,12 @@ class Lanzar(Base):
         self.lanzar()
         (orden,) = self.lanzadas("systemd-run")
         suya = self.carpeta / "0a1b2c3d"
-        self.assertEqual(orden[:7], ["systemd-run", "--user", "--quiet", "--collect", "--unit=gestor-opencode-0a1b2c3d",
-                                     "--description=Gestor · agente 0a1b2c3d de OpenCode", f"--working-directory={self.worktree}"])
+        self.assertEqual(orden[:7], ["systemd-run", "--user", "--quiet", "--collect", "--unit=managents-opencode-0a1b2c3d",
+                                     "--description=ManAgents · agente 0a1b2c3d de OpenCode", f"--working-directory={self.worktree}"])
         for propiedad in ("RuntimeMaxSec=1200", "TimeoutStopSec=5", f"StandardOutput=file:{suya / 'sucesos.jsonl'}",
                           f"StandardError=file:{suya / 'errores.txt'}"):
             self.assertIn(propiedad, orden)
-        self.assertIn(f"--setenv=GESTOR_FIN={suya / 'fin'}", orden)
+        self.assertIn(f"--setenv=MANAGENTS_FIN={suya / 'fin'}", orden)
         fin = orden.index("--")
         self.assertEqual(
             orden[fin + 1 : -1],
@@ -149,13 +149,13 @@ class Lanzar(Base):
     def test_al_pararse_systemd_apunta_como_acabo_en_su_carpeta(self):
         self.lanzar()
         (orden,) = self.lanzadas("systemd-run")
-        self.assertIn("ExecStopPost=/bin/sh -c 'echo \"$$SERVICE_RESULT $$EXIT_CODE $$EXIT_STATUS\" > \"$$GESTOR_FIN\"'", orden)
+        self.assertIn("ExecStopPost=/bin/sh -c 'echo \"$$SERVICE_RESULT $$EXIT_CODE $$EXIT_STATUS\" > \"$$MANAGENTS_FIN\"'", orden)
 
     def test_lleva_el_entorno_que_necesita_opencode_y_nada_mas(self):
         self.lanzar()
         (orden,) = self.lanzadas("systemd-run")
         variables = [o.split("=", 2)[1] for o in orden if o.startswith("--setenv=")]
-        self.assertEqual(variables, ["GESTOR_FIN", "GESTOR_CASA", "PATH", "HOME", "XDG_DATA_HOME", "OPENCODE_CONFIG_CONTENT"])
+        self.assertEqual(variables, ["MANAGENTS_FIN", "MANAGENTS_CASA", "PATH", "HOME", "XDG_DATA_HOME", "OPENCODE_CONFIG_CONTENT"])
         self.assertIn("--setenv=PATH=/usr/bin", orden)
         self.assertIn("--setenv=HOME=/home/x", orden)
 
@@ -198,8 +198,8 @@ class Lanzar(Base):
         """systemd se salta el aislamiento sin avisar cuando no puede ponerlo: se mira antes de empezar."""
         self.lanzar()
         (orden,) = self.lanzadas("systemd-run")
-        self.assertIn("ExecStartPre=/bin/sh -c '! test -w \"$$GESTOR_CASA\"'", orden)
-        self.assertIn(f"--setenv=GESTOR_CASA={pwd.getpwuid(os.getuid()).pw_dir}", orden)
+        self.assertIn("ExecStartPre=/bin/sh -c '! test -w \"$$MANAGENTS_CASA\"'", orden)
+        self.assertIn(f"--setenv=MANAGENTS_CASA={pwd.getpwuid(os.getuid()).pw_dir}", orden)
 
     def test_una_ruta_con_espacios_y_comillas_es_una_sola(self):
         self.assertEqual(oa.lista_de_rutas(["/a b/c", '-/d"e\\f']), '"/a b/c" "-/d\\"e\\\\f"')
@@ -285,7 +285,7 @@ class Lista(Base):
             [("aaaa0004", "parado", False), ("aaaa0003", "parado", False), ("aaaa0002", "terminado", False), ("aaaa0001", "trabajando", True)],
         )
         (orden,) = self.lanzadas("systemctl", "--user", "is-active")
-        self.assertEqual(orden[3:], [f"gestor-opencode-aaaa000{n}" for n in (1, 2, 3, 4)])
+        self.assertEqual(orden[3:], [f"managents-opencode-aaaa000{n}" for n in (1, 2, 3, 4)])
 
     def test_lo_que_el_panel_pinta_de_cada_uno(self):
         self.apuntado()
@@ -332,7 +332,7 @@ class Parar(Base):
             servicios.Resultado(0, "deactivating\n", ""), servicios.Resultado(3, "inactive\n", "")
         ])
         self.agentes.parar(self.proyecto, "0a1b2c3d")
-        self.assertEqual(self.lanzadas("systemctl", "--user", "kill"), [["systemctl", "--user", "kill", "--signal=KILL", "gestor-opencode-0a1b2c3d"]])
+        self.assertEqual(self.lanzadas("systemctl", "--user", "kill"), [["systemctl", "--user", "kill", "--signal=KILL", "managents-opencode-0a1b2c3d"]])
         self.assertEqual(len(self.lanzadas("systemctl", "--user", "is-active")), 2)
         self.assertEqual(self.esperas, [oa._PAUSA])
 
@@ -501,19 +501,19 @@ class LaBaseParaLosAgentes(Base):
         ], esquema=ESQUEMA_1_19_6 + PARTES)
 
     def test_la_sesion_de_un_worktree_es_la_ultima_de_primer_nivel(self):
-        from gestor.herramientas import opencode_base
+        from managents.herramientas import opencode_base
         self.assertEqual(opencode_base.ultima_de_la_carpeta(self.datos_opencode, self.worktree), SES)
         self.assertIsNone(opencode_base.ultima_de_la_carpeta(self.datos_opencode, self.raiz / "nada"))
         self.assertEqual(opencode_base.carpeta_de_sesion(self.datos_opencode, SES), str(self.worktree))
         self.assertIsNone(opencode_base.carpeta_de_sesion(self.datos_opencode, "ses_noesta00000000"))
 
     def test_las_carpetas_de_los_worktrees_y_no_la_del_repo(self):
-        from gestor.herramientas import opencode_base
+        from managents.herramientas import opencode_base
         raiz = self.repo / ".claude" / "worktrees"
         self.assertEqual(opencode_base.carpetas_bajo(self.datos_opencode, raiz), [str(self.worktree), str(raiz / "auto-otra")])
 
     def test_una_parte_que_no_es_json_no_tumba_las_demas(self):
-        from gestor.herramientas import opencode_base
+        from managents.herramientas import opencode_base
         poner_partes(self.datos_opencode, [("msg_1", "assistant", 10, 20, {"type": "text", "text": "hola"})])
         with contextlib.closing(sqlite3.connect(self.datos_opencode / "opencode.db")) as base, base:
             base.execute("INSERT INTO part VALUES ('prt_roto', 'msg_1', ?, 30, 30, 'no es json')", (SES,))
@@ -522,7 +522,7 @@ class LaBaseParaLosAgentes(Base):
         )
 
     def test_sin_base_no_hay_nada_y_con_otro_esquema_se_dice(self):
-        from gestor.herramientas import opencode_base
+        from managents.herramientas import opencode_base
         self.assertEqual(opencode_base.partes_de(self.raiz / "sin", SES), [])
         (self.datos_opencode / "opencode.db").unlink()
         crear_base(self.datos_opencode, esquema="CREATE TABLE session (id text);")
@@ -611,7 +611,7 @@ class ElPanel(ConServidor):
         estado, datos = self.lanzar(herramienta="opencode")
         self.assertEqual((estado, datos["id"], datos["modelo"]), (200, "0a1b2c3d", MODELO))
         (orden,) = [paso["orden"] for paso in self.maquina.lanzadas(["systemd-run"])]
-        self.assertIn("--unit=gestor-opencode-0a1b2c3d", orden)
+        self.assertIn("--unit=managents-opencode-0a1b2c3d", orden)
         self.assertEqual(self.maquina.lanzadas(["claude", "--bg"]), [])
         apunte = informe.leer_apunte(self.configuracion.datos, "0a1b2c3d")
         self.assertEqual((apunte["herramienta"], apunte["modelo"], apunte["tarea"]), ("opencode", MODELO, "Tercera, para el agente"))
@@ -622,7 +622,7 @@ class ElPanel(ConServidor):
         self.assertEqual(estado, 200)
         self.assertEqual(len(self.maquina.lanzadas(["claude", "--bg"])), 1)
         # El único `systemd-run` es el tope de Claude Code.
-        self.assertEqual([p["orden"][4] for p in self.maquina.lanzadas(["systemd-run"])], [f"--unit=gestor-tope-{self.CORTO}"])
+        self.assertEqual([p["orden"][4] for p in self.maquina.lanzadas(["systemd-run"])], [f"--unit=managents-tope-{self.CORTO}"])
 
     def test_con_opencode_no_se_elige_otro_modelo(self):
         estado, datos = self.lanzar(herramienta="opencode", modelo="sonnet")
@@ -637,7 +637,7 @@ class ElPanel(ConServidor):
         self.de_opencode(estado="active", fin=None)
         estado, _ = self.pedir("POST", "/api/agente", {"proyecto": "Demo", "accion": "parar", "id": "0a1b2c3d"})
         self.assertEqual(estado, 200)
-        self.assertEqual(len(self.maquina.lanzadas(["systemctl", "--user", "kill", "--signal=KILL", "gestor-opencode-0a1b2c3d"])), 1)
+        self.assertEqual(len(self.maquina.lanzadas(["systemctl", "--user", "kill", "--signal=KILL", "managents-opencode-0a1b2c3d"])), 1)
         self.assertEqual(self.maquina.lanzadas(["claude", "stop"]), [])
         self.assertTrue(informe.leer_apunte(self.configuracion.datos, "0a1b2c3d")["parado_a_mano"])
 

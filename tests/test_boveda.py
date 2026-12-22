@@ -3,7 +3,7 @@ import unittest
 from unittest import mock
 from pathlib import Path
 
-from gestor import boveda
+from managents import boveda
 
 FICHA = """---
 proyecto: Demo
@@ -192,14 +192,14 @@ class SeguirPor(unittest.TestCase):
         self.assertEqual(boveda.seguir_por(entrada.cuerpo), "`fichero.py`")
 
     def test_une_las_lineas_de_continuacion(self):
-        cuerpo = "- Hecho: algo\n- Seguir por: fase 3, empezando por\n  `gestor/servicios.py` y sus pruebas.\n- Rama y commit: `main`"
+        cuerpo = "- Hecho: algo\n- Seguir por: fase 3, empezando por\n  `managents/servicios.py` y sus pruebas.\n- Rama y commit: `main`"
         self.assertEqual(
-            boveda.seguir_por(cuerpo), "fase 3, empezando por `gestor/servicios.py` y sus pruebas."
+            boveda.seguir_por(cuerpo), "fase 3, empezando por `managents/servicios.py` y sus pruebas."
         )
 
     def test_lo_encuentra_escrito_en_cualquiera_de_los_idiomas(self):
         for ahora in ("es", "en"):  # unas notas de antes de cambiar de idioma siguen valiendo
-            with self.subTest(ahora), mock.patch("gestor.idioma._actual", ahora):
+            with self.subTest(ahora), mock.patch("managents.idioma._actual", ahora):
                 self.assertEqual(boveda.seguir_por("- Done: algo\n- Next step: `a.py`\n- Pending: b"), "`a.py`")
                 self.assertEqual(boveda.seguir_por("- Hecho: algo\n- Seguir por: `a.py`"), "`a.py`")
 

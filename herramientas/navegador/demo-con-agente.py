@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""`gestor --demo` con un agente autónomo simulado, para grabar las animaciones del README.
+"""`managents --demo` con un agente autónomo simulado, para grabar las animaciones del README.
 
 El modelo es de mentira; lo demás es de verdad, en la carpeta temporal de la demostración: el
 worktree, los ficheros, las pruebas que pasa, el commit y las notas que deja. Así el registro y el
-informe que se graban los escribe el Gestor con lo que encuentra. Sin argumentos arranca el panel; con
+informe que se graban los escribe ManAgents con lo que encuentra. Sin argumentos arranca el panel; con
 ellos hace de `claude`.
 """
 
@@ -19,7 +19,7 @@ from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-RAIZ = Path(os.environ.get("GESTOR_DEMO_RAIZ", "/no-existe"))
+RAIZ = Path(os.environ.get("MANAGENTS_DEMO_RAIZ", "/no-existe"))
 # Lo que dice y escribe el agente, en el idioma de las reglas que recibe.
 TEXTOS = {
     "es": {
@@ -59,7 +59,7 @@ class Pagina(unittest.TestCase):
 
 
 def arrancar():
-    from gestor import agentes, demo, servidor
+    from managents import agentes, demo, servidor
 
     preparar = demo.preparar
 
@@ -72,7 +72,7 @@ def arrancar():
             subprocess.run(["git", "-C", str(repo), *orden], check=True)
         ruta = Path(raiz) / "claude-con-agente"
         ruta.write_text(
-            f"#!/bin/sh\nexport GESTOR_DEMO_RAIZ={shlex.quote(str(raiz))} GESTOR_DEMO_CLAUDE={shlex.quote(claude)}\n"
+            f"#!/bin/sh\nexport MANAGENTS_DEMO_RAIZ={shlex.quote(str(raiz))} MANAGENTS_DEMO_CLAUDE={shlex.quote(claude)}\n"
             f'exec {shlex.join([sys.executable, str(Path(__file__).resolve())])} "$@"\n', encoding="utf-8")
         ruta.chmod(0o755)
         return configuracion, str(ruta)
@@ -186,4 +186,4 @@ elif sys.argv[1] == "agents":
 elif "--bg" in sys.argv:
     lanzar(sys.argv[1:])
 else:
-    os.execv(os.environ["GESTOR_DEMO_CLAUDE"], [os.environ["GESTOR_DEMO_CLAUDE"], *sys.argv[1:]])
+    os.execv(os.environ["MANAGENTS_DEMO_CLAUDE"], [os.environ["MANAGENTS_DEMO_CLAUDE"], *sys.argv[1:]])

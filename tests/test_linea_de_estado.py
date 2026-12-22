@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from gestor import linea_de_estado
+from managents import linea_de_estado
 
 SCRIPT = Path(linea_de_estado.__file__)
 AVISO = {

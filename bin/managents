@@ -1,0 +1,10 @@
+#!/usr/bin/env python3
+"""Arranca el panel de ManAgents. Se puede enlazar desde ~/.local/bin."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from managents.servidor import main  # noqa: E402
+
+main()

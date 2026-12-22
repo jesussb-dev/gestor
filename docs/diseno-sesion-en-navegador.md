@@ -9,7 +9,7 @@ Una sesión se abre en el **modo sesión**: la herramienta real en una terminal 
 skills y archivos está usando en ese momento.
 
 ```
-┌ ✦ Gestor  [← Cabina] │ ● Faro · 13 nov   ● Marea · 14 nov   +          [Buscar…] ┐
+┌ ✦ ManAgents  [← Cabina] │ ● Faro · 13 nov   ● Marea · 14 nov   +          [Buscar…] ┐
 │ ┌───────────────────────────────────────────────┐ ┌───────────────────────────┐  │
 │ │ ● Faro · 13 nov     Opus · rama main       ⤢ ✕ │ │ [En vivo]  [Tareas]       │  │
 │ │                                               │ │      órbita en vivo       │  │
@@ -68,7 +68,7 @@ ellas pierde colores y negritas cuando no pinta con WebGL. Los scripts siguen li
 
 ## La terminal
 
-### En el servidor (`gestor/terminales.py`)
+### En el servidor (`managents/terminales.py`)
 
 Cada orden corre en su propia pseudoterminal y en su propia sesión de procesos. Un hilo lee su salida, la
 reparte a las páginas conectadas y guarda los últimos 512 KB para repintar.
@@ -78,10 +78,10 @@ reparte a las páginas conectadas y guarda los últimos 512 KB para repintar.
   (`python -I`) para que la carpeta del proyecto no entre en su ruta de módulos.
 - **Tamaño.** La página dice cuánto mide su hueco en cada petición, así que la sesión nace con el tamaño
   correcto.
-- **Entorno.** Se quitan las variables con las que Claude Code marca lo que lanza. Si `gestor` se arrancó
+- **Entorno.** Se quitan las variables con las que Claude Code marca lo que lanza. Si `managents` se arrancó
   desde una sesión de Claude Code, heredarlas impediría guardar la transcripción.
 - **Cierre.** Se envía SIGHUP al grupo de procesos y, si a los 3 segundos sigue vivo, SIGKILL. Al parar
-  `gestor` se cierran todas las sesiones, que después se pueden reanudar.
+  `managents` se cierran todas las sesiones, que después se pueden reanudar.
 - **Identidad.** Una sesión nueva de Claude Code nace con un identificador elegido por el panel, que así
   sabe cuál es antes del primer turno.
 
@@ -135,7 +135,7 @@ En Firefox el pintado con WebGL está apagado, porque en algunos equipos interca
 ### Los ganchos
 
 Viajan solo con la sesión que abre el panel (`--settings`): ni los ajustes de la persona ni el repo
-cambian. `gestor/gancho.py` se ejecuta en cada suceso, añade una línea a un fichero de avisos y termina.
+cambian. `managents/gancho.py` se ejecuta en cada suceso, añade una línea a un fichero de avisos y termina.
 Siempre sale con código 0 y sin escribir nada, para no estorbar a la sesión.
 
 Apunta el suceso, la hora, la herramienta y la ruta o la skill. No guarda el contenido de los ficheros ni
@@ -153,7 +153,7 @@ fin, así que esas marcas se limpian al acabar el turno. Editar un archivo preva
 
 ### Con OpenCode
 
-La misma información llega por un plugin que el Gestor carga solo en sus sesiones y que escribe avisos en
+La misma información llega por un plugin que ManAgents carga solo en sus sesiones y que escribe avisos en
 el mismo formato. OpenCode no avisa de sus skills, y la columna lo dice. El plugin también frena el primer
 mensaje que fuera a ir a un modelo distinto del elegido
 ([detalles](herramientas/opencode.md)).
@@ -191,7 +191,7 @@ tecla `/` enfoca el buscador solo fuera de la terminal, donde pertenece a la her
 
 ## Limitaciones
 
-- Parar `gestor` cierra las sesiones abiertas.
+- Parar `managents` cierra las sesiones abiertas.
 - Los archivos que una sesión cambia con órdenes de terminal (`sed`, `mv`…) no salen en «En vivo»: solo
   cuentan las herramientas de lectura y edición.
 - En una sesión reanudada, los archivos y las skills cuentan desde que se abre en el panel.

@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 
-from gestor import agentes, boveda, config, servicios
+from managents import agentes, boveda, config, servicios
 from tests.test_servicios import Maquina
 
 ID = "cb35fa6e"
@@ -176,7 +176,7 @@ class Instrucciones(Base):
         self.assertIn(str(self.notas / "Bitacora.md"), texto)
         self.assertIn(str(self.notas / "Tareas.md"), texto)
 
-    def test_piden_las_afirmaciones_con_su_prueba_donde_las_buscara_el_gestor(self):
+    def test_piden_las_afirmaciones_con_su_prueba_donde_las_buscara_managents(self):
         rutas = (self.notas / "Informes" / "a.afirmaciones.json", self.notas / "Informes" / "a.md")
         texto = agentes.instrucciones(self.proyecto, self.configuracion, self.tarea, rutas=rutas)
         self.assertIn(f"escribe en `{rutas[0]}` lo que has conseguido", texto)
@@ -335,7 +335,7 @@ class ServicioDeFondo(unittest.TestCase):
         orden = agentes.orden_del_servicio("/bin/claude", "/usr/bin")
         corte = orden.index("--")
         self.assertEqual(orden[:2], ["systemd-run", "--user"])
-        self.assertIn("--unit=gestor-servicio-de-claude", orden[:corte])
+        self.assertIn("--unit=managents-servicio-de-claude", orden[:corte])
         self.assertIn("--collect", orden[:corte])
         self.assertIn("--setenv=PATH=/usr/bin", orden[:corte])
         # Como `claude --bg`: se va solo cuando no le queda ninguna sesión ni cliente.
@@ -355,7 +355,7 @@ class Tope(unittest.TestCase):
         orden = agentes.orden_de_tope(ID, 30, "/bin/claude", "/usr/bin")
         corte = orden.index("--")
         self.assertEqual(orden[:2], ["systemd-run", "--user"])
-        self.assertIn(f"--unit=gestor-tope-{ID}", orden[:corte])
+        self.assertIn(f"--unit=managents-tope-{ID}", orden[:corte])
         self.assertIn("--on-active=1800", orden[:corte])
         self.assertIn("--setenv=PATH=/usr/bin", orden[:corte])
         self.assertEqual(orden[corte + 1 :], ["/bin/claude", "stop", ID])
@@ -388,7 +388,7 @@ class Lista(Base):
         interactiva = sesion(id=None, kind="interactive", name="projects-e0", state=None)
         self.assertEqual([agente["id"] for agente in self.listar(sesion(), interactiva)], [ID])
 
-    def test_cuenta_que_hace_cada_una_y_cuales_lanzo_el_gestor(self):
+    def test_cuenta_que_hace_cada_una_y_cuales_lanzo_managents(self):
         ajena = sesion(id="b67bcced", name="Errores backend", state="blocked", status=None, pid=None)
         propia, otra = self.listar(sesion(), ajena)
         self.assertEqual(
@@ -537,7 +537,7 @@ class Parar(Base):
         self.agentes.parar(self.proyecto, ID)
         self.assertEqual(
             [paso["orden"] for paso in self.maquina.ordenes],
-            [["claude", "stop", ID], ["systemctl", "--user", "stop", f"gestor-tope-{ID}.timer"]],
+            [["claude", "stop", ID], ["systemctl", "--user", "stop", f"managents-tope-{ID}.timer"]],
         )
 
     def test_que_el_tope_ya_no_exista_no_es_un_error(self):

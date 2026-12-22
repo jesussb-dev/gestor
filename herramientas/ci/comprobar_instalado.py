@@ -1,4 +1,4 @@
-"""Comprueba el `gestor` instalado (el del PATH, no el del repo) arrancando su demostración.
+"""Comprueba el `managents` instalado (el del PATH, no el del repo) arrancando su demostración.
 
 Mira que se sirva cada fichero de la web, que se lean los proyectos, que se abra una sesión y que al
 parar no quede su carpeta. Uso: comprobar_instalado.py [ruta del ejecutable]
@@ -15,7 +15,7 @@ import urllib.request
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-WEB = REPO / "gestor" / "web"
+WEB = REPO / "managents" / "web"
 SERVIDOS = {".html", ".js", ".css", ".woff2"}
 
 
@@ -27,7 +27,7 @@ def exigir(condicion, mensaje):
 def comprobar(direccion, llave):
     def pedir(ruta, datos=None):
         cuerpo = None if datos is None else json.dumps(datos).encode()
-        cabeceras = {"X-Gestor-Token": llave, "Content-Type": "application/json", "Origin": direccion}
+        cabeceras = {"X-ManAgents-Token": llave, "Content-Type": "application/json", "Origin": direccion}
         with urllib.request.urlopen(urllib.request.Request(direccion + ruta, cuerpo, cabeceras), timeout=20) as respuesta:
             return respuesta.read()
 
@@ -56,8 +56,8 @@ def comprobar(direccion, llave):
 
 
 def main():
-    ejecutable = sys.argv[1] if len(sys.argv) > 1 else shutil.which("gestor")
-    exigir(ejecutable, "no hay ningún `gestor` en el PATH")
+    ejecutable = sys.argv[1] if len(sys.argv) > 1 else shutil.which("managents")
+    exigir(ejecutable, "no hay ningún `managents` en el PATH")
     real = Path(ejecutable).resolve()
     exigir(not real.is_relative_to(REPO), f"{ejecutable} es el del repo ({real}), no uno instalado")
     with tempfile.TemporaryDirectory() as temporal:
@@ -80,7 +80,7 @@ def main():
         finally:
             limite.cancel()
             proceso.kill()
-        exigir(not list(Path(temporal).glob("gestor-demo-*")), "al parar quedó la carpeta de la demostración")
+        exigir(not list(Path(temporal).glob("managents-demo-*")), "al parar quedó la carpeta de la demostración")
     print("parada: limpia")
 
 

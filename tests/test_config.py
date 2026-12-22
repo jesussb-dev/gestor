@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from gestor import config
+from managents import config
 
 
 class CarpetaTemporal(unittest.TestCase):

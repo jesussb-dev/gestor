@@ -3,10 +3,10 @@ import { conectar, escucharFlujo } from './cdp.mjs';
 
 // La otra cara de la columna del modo sesión (las tareas del proyecto) y el buscador, en el
 // modo sesión y en la cabina. Con el `claude` de mentira.
-const P = process.argv[2]; // carpeta de trabajo: registros del gestor y capturas
+const P = process.argv[2]; // carpeta de trabajo: registros de ManAgents y capturas
 if (!P) throw new Error('Falta la carpeta de trabajo (ver LEEME.md)');
 const PUERTO = 8791;
-const token = readFileSync(`${P}/gestor-falso.log`, 'utf8').match(/#t=([\w-]+)/)[1];
+const token = readFileSync(`${P}/managents-falso.log`, 'utf8').match(/#t=([\w-]+)/)[1];
 const paso = (texto) => console.log(`· ${texto}`);
 const TEXTO = (selector) => `(document.querySelector(${JSON.stringify(selector)})?.innerText || '').replace(/\\s*\\n\\s*/g, ' | ')`;
 const TAREAS = '[aria-label="Tareas del proyecto"]';
@@ -14,7 +14,7 @@ const VIVO = '[aria-label="En vivo"]';
 const CARAS = `[...document.querySelectorAll('aside [role="tab"]')].map((b) => b.innerText.replace(/\\s+/g, ' ').trim() + (b.getAttribute('aria-selected') === 'true' ? ' [elegida]' : '')).join(' | ')`;
 const aLaVista = (selector) => `document.querySelector(${JSON.stringify(selector)})?.offsetParent != null`;
 const pestanas = `[...document.querySelectorAll('#sesiones-abiertas > div')].map((d) => d.innerText.trim() + (d.dataset.activa === 'true' ? ' [activa]' : '')).join(' | ')`;
-const notaDeTareas = () => readFileSync(`${P}/datos-falso/Boveda/Proyectos/Gestor/Tareas.md`, 'utf8').split('\n').filter((linea) => linea.startsWith('- [')).join(' ¦ ');
+const notaDeTareas = () => readFileSync(`${P}/datos-falso/Boveda/Proyectos/ManAgents/Tareas.md`, 'utf8').split('\n').filter((linea) => linea.startsWith('- [')).join(' ¦ ');
 const buscar = async (texto) => {
   await c.evaluar(`(() => { const b = document.getElementById('buscar'); b.focus(); b.select(); })()`);
   if (texto) await c.teclear(texto);
@@ -26,7 +26,7 @@ const flujo = escucharFlujo(PUERTO, token);
 const c = await conectar(9333);
 await c.tamano(1500, 950);
 await c.ir(`http://127.0.0.1:${PUERTO}/#t=${token}`);
-await c.hasta(`document.querySelector('h1')?.textContent === 'Gestor'`, 20000, 'cabina pintada');
+await c.hasta(`document.querySelector('h1')?.textContent === 'ManAgents'`, 20000, 'cabina pintada');
 await c.dormir(1500);
 if (!(await c.evaluar(aLaVista('.xterm')))) {
   if (await c.evaluar(aLaVista('#ir-a-sesiones'))) await c.clic('#ir-a-sesiones');

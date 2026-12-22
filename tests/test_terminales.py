@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from gestor import terminales
+from managents import terminales
 
 PY = sys.executable
 ID = "11111111-1111-4111-8111-111111111111"
@@ -129,7 +129,7 @@ class AbrirYRepartir(Base):
         self.assertIn(str(self.carpeta.resolve()).encode(), salida)
         self.assertIn(b"xterm-256color truecolor", salida)
 
-    def test_con_un_entorno_pedido_no_se_hereda_el_del_gestor(self):
+    def test_con_un_entorno_pedido_no_se_hereda_el_de_managents(self):
         cola = self.t.suscribir()
         with mock.patch.dict(os.environ, {"MARCA": "heredada"}):
             self.abrir(
@@ -138,7 +138,7 @@ class AbrirYRepartir(Base):
             )
         self.hasta(cola, lambda sucesos, salida: b"[] [pedida] [xterm-256color]" in salida)
 
-    def test_sin_entorno_pedido_se_hereda_el_del_gestor(self):
+    def test_sin_entorno_pedido_se_hereda_el_de_managents(self):
         cola = self.t.suscribir()
         with mock.patch.dict(os.environ, {"MARCA": "heredada"}):
             self.abrir(["sh", "-c", "echo [$MARCA]; read x"])

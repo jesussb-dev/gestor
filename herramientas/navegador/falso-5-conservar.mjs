@@ -4,14 +4,14 @@ import { conectar } from './cdp.mjs';
 // Conservar el informe de un agente, abrir los guardados con su registro y borrar una conversación
 // y el agente. Con el `claude` de mentira y su agente de mentira (ya acabado), sin gastar nada:
 //   AGENTE_DE_MENTIRA=1 RUTA_DEL_PROYECTO=<repo de juguete> python3 lanzar.py falso 8791 <carpeta>/datos-falso \
-//     > <carpeta>/gestor-falso.log
+//     > <carpeta>/managents-falso.log
 // Uso: node falso-5-conservar.mjs <carpeta>
 const P = process.argv[2];
 if (!P) throw new Error('Falta la carpeta de trabajo (ver LEEME.md)');
 const PUERTO = 8791;
 const DATOS = `${P}/datos-falso`;
 const SALIDA = process.env.CAPTURAS || P;
-const token = readFileSync(`${P}/gestor-falso.log`, 'utf8').match(/#t=([\w-]+)/)[1];
+const token = readFileSync(`${P}/managents-falso.log`, 'utf8').match(/#t=([\w-]+)/)[1];
 const paso = (texto) => console.log(`· ${texto}`);
 const TEXTO = (selector) => `(document.querySelector(${JSON.stringify(selector)})?.innerText || '').replace(/\\s*\\n\\s*/g, ' | ')`;
 const AGENTES = '[aria-label="Agentes"]';
@@ -19,7 +19,7 @@ const SESIONES = '[aria-label="Sesiones"]';
 const VENTANA = 'dialog[open]';
 const aviso = `document.getElementById('aviso').hidden ? '' : document.getElementById('aviso').textContent`;
 const enLaBoveda = () => {
-  const carpeta = `${DATOS}/Boveda/Proyectos/Gestor/Informes`;
+  const carpeta = `${DATOS}/Boveda/Proyectos/ManAgents/Informes`;
   return existsSync(carpeta) ? readdirSync(carpeta).sort() : [];
 };
 const comprobar = (cierto, que) => {
@@ -30,7 +30,7 @@ const comprobar = (cierto, que) => {
 const c = await conectar(9333);
 await c.tamano(1500, 950);
 await c.ir(`http://127.0.0.1:${PUERTO}/?escena=no#t=${token}`);
-await c.hasta(`document.querySelector('h1')?.textContent === 'Gestor'`, 20000, 'cabina pintada');
+await c.hasta(`document.querySelector('h1')?.textContent === 'ManAgents'`, 20000, 'cabina pintada');
 await c.hasta(`${TEXTO(AGENTES)}.includes('Ha terminado')`, 15000, 'el agente de mentira');
 await c.dormir(1500);
 paso(`agentes: ${await c.evaluar(TEXTO(AGENTES))}`);
@@ -40,7 +40,7 @@ await c.captura(`${SALIDA}/c5-1-cabina.png`);
 
 // 1. La tarea por revisar abre el borrador
 await c.clic('Ver el informe');
-await c.hasta(`document.querySelector('${VENTANA}')?.innerText.includes('Lo que mide el gestor')`, 10000, 'borrador abierto');
+await c.hasta(`document.querySelector('${VENTANA}')?.innerText.includes('Lo que mide ManAgents')`, 10000, 'borrador abierto');
 await c.dormir(800);
 const pie = await c.evaluar(`document.querySelector('${VENTANA} p').innerText`);
 paso(`pie del borrador: ${pie}`);
@@ -68,7 +68,7 @@ await c.dormir(800);
 paso(`lista: ${await c.evaluar(TEXTO(VENTANA))}`);
 await c.captura(`${SALIDA}/c5-4-lista.png`);
 await c.clic(`${VENTANA} li button`);
-await c.hasta(`document.querySelector('${VENTANA}')?.innerText.includes('Lo que mide el gestor')`, 10000, 'informe guardado');
+await c.hasta(`document.querySelector('${VENTANA}')?.innerText.includes('Lo que mide ManAgents')`, 10000, 'informe guardado');
 await c.dormir(800);
 comprobar((await c.evaluar(`document.querySelector('${VENTANA} p').innerText`)).includes('Conservado en Informes/'), 'el informe dice dónde está conservado');
 await c.captura(`${SALIDA}/c5-5-informe.png`);

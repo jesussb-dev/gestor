@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from gestor import sesiones
+from managents import sesiones
 
 ID_A = "11111111-1111-4111-8111-111111111111"
 ID_B = "22222222-2222-4222-8222-222222222222"

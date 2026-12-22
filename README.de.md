@@ -1,4 +1,4 @@
-<h1 align="center"><img src="docs/imagenes/cabecera.svg" alt="Gestor" width="100%"></h1>
+<h1 align="center"><img src="docs/imagenes/cabecera.svg" alt="ManAgents" width="100%"></h1>
 
 <p align="center"><strong>Alle deine Projekte und ihre Coding-Agenten auf einem Bildschirm</strong></p>
 
@@ -24,7 +24,7 @@ mit.*
 ## Warum
 
 Eine lange Sitzung mit einem Agenten ist teuer: In einem großen Projekt kann sie 500.000 Tokens Kontext
-überschreiten, und beim Fortsetzen werden alle erneut gesendet. Gestor setzt auf kurze Sitzungen, die nicht
+überschreiten, und beim Fortsetzen werden alle erneut gesendet. ManAgents setzt auf kurze Sitzungen, die nicht
 bei null anfangen:
 
 1. **Du öffnest eine Sitzung** im Panel, und sie startet mit einer kurzen Zusammenfassung des Projekts:
@@ -34,7 +34,7 @@ bei null anfangen:
 4. **An einem anderen Tag öffnest du eine neue**, statt das ganze bisherige Gespräch mitzuschleppen.
 
 Der Stand jedes Projekts liegt im **Vault**, einem Ordner mit Markdown-Notizen, den du mit Obsidian öffnen
-und bearbeiten kannst. Die Notizen gehören dir und sind auch ohne Gestor lesbar.
+und bearbeiten kannst. Die Notizen gehören dir und sind auch ohne ManAgents lesbar.
 
 ## Was es kann
 
@@ -76,7 +76,7 @@ weitere öffnen und die Aufgaben des Projekts daneben behalten.*
 
 *Die Website eines Projekts starten, ihr Protokoll live lesen und sie stoppen.*
 
-Die Bilder wurden mit der Demo (`gestor --demo`) aufgenommen: Die Projekte sind erfunden, die Modelle
+Die Bilder wurden mit der Demo (`managents --demo`) aufgenommen: Die Projekte sind erfunden, die Modelle
 simuliert.
 
 Das Panel lauscht nur auf deinem Rechner (`127.0.0.1`) und ruft kein Modell auf: Darin zu navigieren
@@ -89,7 +89,7 @@ Ein autonomer Agent übernimmt eine Aufgabe und arbeitet daran, ohne dass du dab
 ![Einen Agenten auf eine Aufgabe ansetzen, sein Protokoll verfolgen, seinen Bericht lesen und behalten](docs/imagenes/en/agente.webp)
 
 *Einen Agenten starten, sein Protokoll verfolgen, den Bericht lesen und behalten. Das Modell ist simuliert;
-den Bericht schreibt Gestor.*
+den Bericht schreibt ManAgents.*
 
 So geht es:
 
@@ -115,7 +115,7 @@ Jeder Agent arbeitet innerhalb dieser Grenzen:
 - Er stoppt bei Erreichen seines Zeitlimits, standardmäßig 30 Minuten, auch wenn du das Panel schließt.
 - Fehlt ihm eine Entscheidung, hinterlässt er die Frage im Logbuch und beendet die Arbeit.
 
-Der **Bericht** ist nicht das, was der Agent erzählt, sondern das, was Gestor in seiner Sitzung und in git
+Der **Bericht** ist nicht das, was der Agent erzählt, sondern das, was ManAgents in seiner Sitzung und in git
 prüft: ausgeführte Befehle und welche davon fehlschlugen, Commits, Dateien, Dauer und Kosten. Jede Aussage des
 Agenten ist danach markiert, ob ihr Beleg gefunden wurde. „Keep“ speichert ihn im Vault.
 
@@ -139,7 +139,7 @@ schreibgeschützt.
 
 ¹ Aus den lokalen Protokollen von Codex gelesen. Das Format wurde nicht mit einem echten Konto geprüft.
 
-OpenCode wird beim Start erkannt und braucht ein in seiner Konfiguration festgelegtes Modell. Gestor hängt von
+OpenCode wird beim Start erkannt und braucht ein in seiner Konfiguration festgelegtes Modell. ManAgents hängt von
 Optionen und Formaten ab, die diese Werkzeuge oft ändern: Mit einer anderen Version kann etwas nicht mehr
 funktionieren.
 
@@ -162,13 +162,13 @@ funktionieren.
 Mit [pipx](https://pipx.pypa.io):
 
 ```bash
-pipx install git+https://github.com/jesussb-dev/gestor    # legt den Befehl `gestor` in ~/.local/bin ab
+pipx install git+https://github.com/jesussb-dev/managents    # legt den Befehl `managents` in ~/.local/bin ab
 ```
 
 Es werden keine Python-Abhängigkeiten installiert. Die Web-Bibliotheken (three.js, xterm.js) und die Schrift
 (Outfit) sind enthalten, ohne CDN.
 
-Zum Entwickeln genügt ein Link: `ln -s "$PWD/bin/gestor" ~/.local/bin/gestor`. Nimm entweder das eine oder das
+Zum Entwickeln genügt ein Link: `ln -s "$PWD/bin/managents" ~/.local/bin/managents`. Nimm entweder das eine oder das
 andere, denn beide belegen denselben Platz.
 
 ## Erste Schritte
@@ -176,7 +176,7 @@ andere, denn beide belegen denselben Platz.
 Probier es zuerst mit erfundenen Projekten aus:
 
 ```bash
-gestor --demo
+managents --demo
 ```
 
 Die Demo lebt in einem temporären Ordner, der beim Beenden gelöscht wird. Sie liest und berührt deine Projekte
@@ -185,10 +185,10 @@ Antwort simuliert, wenn du etwas eingibst.
 
 Mit deinen eigenen Projekten:
 
-1. **Leg den Vault an** in `~/Boveda`, mit [`gestor/ejemplo/en/Boveda`](gestor/ejemplo/en/Boveda) (auf
+1. **Leg den Vault an** in `~/Boveda`, mit [`managents/ejemplo/en/Boveda`](managents/ejemplo/en/Boveda) (auf
    Englisch) als Vorlage. Kopiere mindestens `Agente/`, `Plantillas/` und `Inicio.md`; die Beispielprojekte
    zeigen das Format (`{{proyectos}}` und `{{hace:N}}` sind Platzhalter, die die Demo ausfüllt).
-2. **Starte `gestor`.** Es öffnet den Browser mit einem Link, der den Schlüssel dieses Starts enthält. Beenden
+2. **Starte `managents`.** Es öffnet den Browser mit einem Link, der den Schlüssel dieses Starts enthält. Beenden
    mit Strg+C.
 3. **Wähle ein Projekt.** Alle Ordner in `~/Projects` werden aufgelistet. Bei denen ohne Übersicht öffnet
    „Create overview“ eine Sitzung, die sie anhand des Repos schreibt. Um eines neu anzufangen, klicke auf „+“.
@@ -196,19 +196,19 @@ Mit deinen eigenen Projekten:
    unten).
 
 ```bash
-gestor                 # startet auf einem freien Port und öffnet den Browser
-gestor --no-open       # gibt nur den Link aus
-gestor --port 8800     # auf einem festen Port
+managents                 # startet auf einem freien Port und öffnet den Browser
+managents --no-open       # gibt nur den Link aus
+managents --port 8800     # auf einem festen Port
 ```
 
 ### Sprache
 
-Gestor startet in der Sprache deines Systems oder auf Englisch, wenn es dafür keine Texte hat; das gilt für
+ManAgents startet in der Sprache deines Systems oder auf Englisch, wenn es dafür keine Texte hat; das gilt für
 Deutsch. Der runde Knopf in der Kopfzeile wechselt sie, lässt offene Sitzungen weiterlaufen und merkt sich
 deine Wahl. Neue Notizen, die Anweisungen an die Agenten und ihre Berichte werden in dieser Sprache
 geschrieben; vorhandene Notizen bleiben unberührt.
 
-Die Namen im Vault bleiben in jeder Sprache spanisch, weil Gestor nach ihnen sucht:
+Die Namen im Vault bleiben in jeder Sprache spanisch, weil ManAgents nach ihnen sucht:
 
 | Name | Was es ist |
 |---|---|
@@ -223,14 +223,14 @@ Die Namen im Vault bleiben in jeder Sprache spanisch, weil Gestor nach ihnen suc
 
 ### Konfiguration
 
-Optional, in `~/.config/gestor/config.json`. Es gibt ein [Beispiel](gestor/ejemplo/en/config.json). Auch die
+Optional, in `~/.config/managents/config.json`. Es gibt ein [Beispiel](managents/ejemplo/en/config.json). Auch die
 Schlüssel sind spanisch:
 
 | Schlüssel | Was es ist | Standard |
 |---|---|---|
 | `boveda`, `proyectos` | Ordner der Notizen und der Repos | `~/Boveda`, `~/Projects` |
 | `sesiones`, `codex`, `opencode` | Wo jedes Werkzeug seine Daten ablegt | Ihre üblichen Orte |
-| `cache`, `datos` | Was neu erzeugt werden kann und was aufbewahrt wird | `~/.cache/gestor`, `~/.local/share/gestor` |
+| `cache`, `datos` | Was neu erzeugt werden kann und was aufbewahrt wird | `~/.cache/managents`, `~/.local/share/managents` |
 | `papelera` | Der Papierkorb des Systems, in den gelöschte Projekte kommen | `~/.local/share/Trash` |
 | `terminal` | Befehl, der das externe Terminal öffnet; `{dir}` ist das Projekt | Konsole |
 | `aviso_contexto` | Tokens, ab denen eine Sitzung als schwer gilt | 150000 |
@@ -267,7 +267,7 @@ Die Installation mit pipx enthält ihn nicht. So hast du ihn in allen Projekten:
 
 ```bash
 mkdir -p ~/.claude/skills/bitacora
-curl -fsSL https://raw.githubusercontent.com/jesussb-dev/gestor/main/skills/en/bitacora/SKILL.md \
+curl -fsSL https://raw.githubusercontent.com/jesussb-dev/managents/main/skills/en/bitacora/SKILL.md \
   -o ~/.claude/skills/bitacora/SKILL.md
 ```
 
@@ -281,15 +281,15 @@ python3 -m unittest discover -s tests -t .
 ```
 
 Der Code und seine Kommentare sind auf Spanisch. Jeder Text auf dem Bildschirm steht auf Spanisch im Code und
-ist in `gestor/textos/en.json` übersetzt; ein Test schlägt fehl, wenn einer fehlt. Wie man dem Panel eine
-Sprache hinzufügt, steht am Anfang von [`gestor/idioma.py`](gestor/idioma.py).
+ist in `managents/textos/en.json` übersetzt; ein Test schlägt fehl, wenn einer fehlt. Wie man dem Panel eine
+Sprache hinzufügt, steht am Anfang von [`managents/idioma.py`](managents/idioma.py).
 
-Die Styles nutzen Tailwind und liegen fertig kompiliert in `gestor/web/estilo.css`. Nur wenn du Klassen der
+Die Styles nutzen Tailwind und liegen fertig kompiliert in `managents/web/estilo.css`. Nur wenn du Klassen der
 Oberfläche oder `estilos/entrada.css` änderst:
 
 ```bash
 npm install            # einmalig: installiert Tailwind als Entwicklungswerkzeug
-npm run css            # erzeugt gestor/web/estilo.css neu
+npm run css            # erzeugt managents/web/estilo.css neu
 ```
 
 ## Dokumentation
@@ -303,5 +303,5 @@ Auf Spanisch:
 
 ## Lizenz
 
-[MIT](LICENSE). Was in `gestor/web/vendor/` liegt, behält seine eigene, in den Dateien `LICENSE-*.txt` in
+[MIT](LICENSE). Was in `managents/web/vendor/` liegt, behält seine eigene, in den Dateien `LICENSE-*.txt` in
 diesem Ordner.

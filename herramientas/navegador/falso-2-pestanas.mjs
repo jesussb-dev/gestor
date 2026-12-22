@@ -1,10 +1,10 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { conectar, escucharFlujo, fotoDeTerminales } from './cdp.mjs';
 
-const P = process.argv[2]; // carpeta de trabajo: registros del gestor y capturas
+const P = process.argv[2]; // carpeta de trabajo: registros de ManAgents y capturas
 if (!P) throw new Error('Falta la carpeta de trabajo (ver LEEME.md)');
 const PUERTO = 8791;
-const token = readFileSync(`${P}/gestor-falso.log`, 'utf8').match(/#t=([\w-]+)/)[1];
+const token = readFileSync(`${P}/managents-falso.log`, 'utf8').match(/#t=([\w-]+)/)[1];
 const paso = (texto) => console.log(`· ${texto}`);
 const pestanas = `[...document.querySelectorAll('#sesiones-abiertas > div')].map((d) => d.innerText.trim() + (d.dataset.activa === 'true' ? ' [activa]' : '') + (d.dataset.viva === 'false' ? ' [terminada]' : '')).join(' | ')`;
 // Con `?.`: justo después de recargar, la página aún no tiene nada.

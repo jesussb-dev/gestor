@@ -3,12 +3,12 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "gestor"
+name = "managents"
 version = "0.1.0"
 description = "Panel web local para gestionar proyectos y sus agentes de programación (Claude Code, OpenCode), con las notas en una bóveda de Obsidian."
 readme = "README.md"
 license = "MIT"
-license-files = ["LICENSE", "gestor/web/vendor/**/LICENSE*"]
+license-files = ["LICENSE", "managents/web/vendor/**/LICENSE*"]
 authors = [{ name = "Jesús Santos Baquero" }]
 requires-python = ">=3.11"
 dependencies = []  # solo la biblioteca estándar, a propósito
@@ -21,13 +21,13 @@ classifiers = [
 ]
 
 [project.scripts]
-gestor = "gestor.servidor:main"
+managents = "managents.servidor:main"
 
 [tool.setuptools]
-packages = ["gestor", "gestor.herramientas"]
+packages = ["managents", "managents.herramientas"]
 include-package-data = false
 
 # Lo que no es código: la web, la demostración, los textos de cada idioma y el plugin de OpenCode.
 [tool.setuptools.package-data]
-gestor = ["web/**/*", "ejemplo/**/*", "textos/**/*"]
-"gestor.herramientas" = ["*.js"]
+managents = ["web/**/*", "ejemplo/**/*", "textos/**/*"]
+"managents.herramientas" = ["*.js"]

@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from gestor import config, lanzador
+from managents import config, lanzador
 
 ID = "11111111-1111-4111-8111-111111111111"
 
@@ -87,7 +87,7 @@ class OrdenDeSesion(Base):
 
 
 class EntornoDeSesion(unittest.TestCase):
-    def test_no_hereda_las_marcas_de_la_sesion_de_claude_desde_la_que_se_arranco_el_gestor(self):
+    def test_no_hereda_las_marcas_de_la_sesion_de_claude_desde_la_que_se_arranco_managents(self):
         heredado = {
             "PATH": "/usr/bin",
             "HOME": "/home/alguien",
@@ -114,10 +114,10 @@ class EntornoDeSesion(unittest.TestCase):
         }
         self.assertEqual(lanzador.entorno_de_sesion(suyo), suyo)
 
-    def test_sin_argumento_parte_del_entorno_del_gestor(self):
-        with mock.patch.dict("os.environ", {"CLAUDE_CODE_CHILD_SESSION": "1", "GESTOR_DE_PRUEBA": "si"}):
+    def test_sin_argumento_parte_del_entorno_de_managents(self):
+        with mock.patch.dict("os.environ", {"CLAUDE_CODE_CHILD_SESSION": "1", "MANAGENTS_DE_PRUEBA": "si"}):
             entorno = lanzador.entorno_de_sesion()
-        self.assertEqual(entorno.get("GESTOR_DE_PRUEBA"), "si")
+        self.assertEqual(entorno.get("MANAGENTS_DE_PRUEBA"), "si")
         self.assertNotIn("CLAUDE_CODE_CHILD_SESSION", entorno)
 
 

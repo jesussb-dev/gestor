@@ -2,9 +2,9 @@ import json
 import subprocess
 import unittest
 
-from gestor import config
-from gestor.herramientas import detectar
-from gestor.herramientas.detectar import SIN_MODELO, Detectada
+from managents import config
+from managents.herramientas import detectar
+from managents.herramientas.detectar import SIN_MODELO, Detectada
 
 MODELO = "anthropic/claude-sonnet-4-5"
 
@@ -55,14 +55,14 @@ class LaDeteccionDeOpenCode(unittest.TestCase):
         self.assertEqual(opciones["cwd"], "/")
         self.assertIn("timeout", opciones)
 
-    def test_el_modelo_del_gestor_gana_y_no_se_pregunta_a_opencode(self):
+    def test_el_modelo_de_managents_gana_y_no_se_pregunta_a_opencode(self):
         opencode = OpenCodeDice(json.dumps({"model": "opencode/big-pickle"}))
         configuracion = config.Configuracion(herramientas={"opencode": {"modelo": MODELO}})
         detectadas, _ = detectar.detectar(configuracion, buscar=en_el_path("opencode"), ejecutar=opencode)
         self.assertEqual(detectadas, [Detectada("opencode", "/usr/bin/opencode", MODELO)])
         self.assertEqual(opencode.llamadas, [])
 
-    def test_el_ejecutable_del_gestor_gana_al_path(self):
+    def test_el_ejecutable_de_managents_gana_al_path(self):
         buscar = en_el_path("/o/oc", "opencode")
         configuracion = config.Configuracion(herramientas={"opencode": {"modelo": MODELO, "ejecutable": "/o/oc"}})
         detectadas, _ = detectar.detectar(configuracion, buscar=buscar, ejecutar=OpenCodeDice())
@@ -70,7 +70,7 @@ class LaDeteccionDeOpenCode(unittest.TestCase):
         self.assertEqual(buscar.buscados, ["/o/oc"])
 
     def test_configurada_pero_no_encontrada_no_se_ofrece_y_se_avisa(self):
-        # El ejecutable del gestor no se cambia en silencio por el del PATH.
+        # El ejecutable de ManAgents no se cambia en silencio por el del PATH.
         for herramientas, buscar, buscado in (
             ({"opencode": {"modelo": MODELO, "ejecutable": "/o/oc"}}, en_el_path("opencode"), "/o/oc"),
             ({"opencode": {"modelo": MODELO}}, en_el_path(), "opencode"),

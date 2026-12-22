@@ -10,7 +10,7 @@ session with all its context. Write little and be concrete: every extra line is 
 future start.
 
 The file names, the header keys, `#auto` and `#revisar` are in Spanish in every language, because
-Gestor looks for them by name. Write everything else in the language the notes are already in.
+ManAgents looks for them by name. Write everything else in the language the notes are already in.
 
 ## Steps
 

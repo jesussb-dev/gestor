@@ -6,7 +6,7 @@ import time
 import unittest
 from pathlib import Path
 
-from gestor import sesiones, vivo
+from managents import sesiones, vivo
 
 SESION = "11111111-1111-4111-8111-111111111111"
 OTRA = "22222222-2222-4222-8222-222222222222"
@@ -49,7 +49,7 @@ def escribir(ruta, entradas, modo="w"):
 
 
 class Ajustes(unittest.TestCase):
-    def test_cada_gancho_ejecuta_el_gancho_del_gestor_con_el_fichero_de_avisos(self):
+    def test_cada_gancho_ejecuta_el_gancho_de_managents_con_el_fichero_de_avisos(self):
         ajustes = vivo.ajustes(Path("/cache/vivo/a b.jsonl"), python="/usr/bin/python3")
         self.assertEqual(
             set(ajustes["hooks"]),
@@ -159,10 +159,10 @@ class Archivos(unittest.TestCase):
         return archivo
 
     def test_un_archivo_leido(self):
-        self.apuntar(antes("Read", "/repo/gestor/a.py", "t1", 10), despues("Read", "/repo/gestor/a.py", "t1", 10.01))
+        self.apuntar(antes("Read", "/repo/managents/a.py", "t1", 10), despues("Read", "/repo/managents/a.py", "t1", 10.01))
         self.assertEqual(
             self.uno(),
-            {"ruta": "gestor/a.py", "estado": "leido", "veces": 1, "ultimo": 10.01, "ahora": False, "accion": "leyendo"},
+            {"ruta": "managents/a.py", "estado": "leido", "veces": 1, "ultimo": 10.01, "ahora": False, "accion": "leyendo"},
         )
 
     def test_editado_gana_a_leido_y_cuenta_las_ediciones(self):
@@ -499,14 +499,14 @@ class ElVigia(unittest.TestCase):
         self.seguir()
         self.vigia.paso()
         self.assertEqual(len(self.publicados), 1)
-        self.avisar(antes("Edit", str(self.repo / "gestor" / "vivo.py"), "t1", 999.9))
+        self.avisar(antes("Edit", str(self.repo / "managents" / "vivo.py"), "t1", 999.9))
         self.vigia.paso()
         self.assertEqual(len(self.publicados), 2)
         archivos = self.publicados[-1][1]["archivos"]
         self.assertEqual((archivos["editados"], archivos["leidos"]), (1, 0))
         self.assertEqual(
             archivos["lista"],
-            [{"ruta": "gestor/vivo.py", "estado": "editado", "veces": 0, "ultimo": 999.9, "ahora": True, "accion": "editando"}],
+            [{"ruta": "managents/vivo.py", "estado": "editado", "veces": 0, "ultimo": 999.9, "ahora": True, "accion": "editando"}],
         )
         self.assertIs(self.publicados[-1][1]["trabajando"], True)
 

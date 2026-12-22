@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { conectar, escucharFlujo, fotoDeTerminales } from './cdp.mjs';
 
-const P = process.argv[2]; // carpeta de trabajo: registros del gestor y capturas
+const P = process.argv[2]; // carpeta de trabajo: registros de ManAgents y capturas
 if (!P) throw new Error('Falta la carpeta de trabajo (ver LEEME.md)');
 const PUERTO = 8790;
-const token = readFileSync(`${P}/gestor-real.log`, 'utf8').match(/#t=([\w-]+)/)[1];
+const token = readFileSync(`${P}/managents-real.log`, 'utf8').match(/#t=([\w-]+)/)[1];
 const paso = (texto) => console.log(`· ${texto}`);
 const pestanas = `[...document.querySelectorAll('#sesiones-abiertas > div')].map((d) => d.innerText.trim() + (d.dataset.activa === 'true' ? ' [activa]' : '') + (d.dataset.viva === 'false' ? ' [terminada]' : '')).join(' | ')`;
 const enSesion = `!document.getElementById('sesiones-abiertas').hidden && [...document.querySelectorAll('.xterm')].some(x => x.offsetParent)`;
@@ -17,7 +17,7 @@ await c.enviar('Page.navigate', { url: 'about:blank' });
 await c.dormir(300);
 c.consola.length = 0;
 await c.enviar('Page.navigate', { url: `http://127.0.0.1:${PUERTO}/#t=${token}` });
-await c.hasta(`document.querySelector('h1')?.textContent === 'Gestor'`, 20000, 'cabina pintada');
+await c.hasta(`document.querySelector('h1')?.textContent === 'ManAgents'`, 20000, 'cabina pintada');
 await c.dormir(1000);
 
 // 1. Nueva sesión: la bienvenida de Claude Code, con colores

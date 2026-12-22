@@ -1,4 +1,4 @@
-<h1 align="center"><img src="docs/imagenes/cabecera.svg" alt="Gestor" width="100%"></h1>
+<h1 align="center"><img src="docs/imagenes/cabecera.svg" alt="ManAgents" width="100%"></h1>
 
 <p align="center"><strong>Todos os seus projetos e seus agentes de programação, em uma tela</strong></p>
 
@@ -22,7 +22,7 @@ O painel está em inglês e em espanhol; este guia cita os botões em inglês.
 ## Por quê
 
 Uma sessão longa com um agente custa caro: em um projeto grande, pode passar de 500.000 tokens de contexto, e
-retomá-la envia todos de novo. O Gestor propõe sessões curtas que não começam do zero:
+retomá-la envia todos de novo. O ManAgents propõe sessões curtas que não começam do zero:
 
 1. **Você abre uma sessão** pelo painel e ela começa com um resumo curto do projeto: o que é, as tarefas
    abertas e por onde continuar.
@@ -31,7 +31,7 @@ retomá-la envia todos de novo. O Gestor propõe sessões curtas que não começ
 4. **Em outro dia você abre uma nova**, em vez de carregar toda a conversa anterior.
 
 O estado de cada projeto fica no **cofre** (*vault*), uma pasta de notas em Markdown que você pode abrir e
-editar com o Obsidian. As notas são suas e podem ser lidas sem o Gestor.
+editar com o Obsidian. As notas são suas e podem ser lidas sem o ManAgents.
 
 ## O que ele faz
 
@@ -73,7 +73,7 @@ manter ao lado as tarefas do projeto.*
 
 *Iniciar o site de um projeto, ver seu log ao vivo e pará-lo.*
 
-As imagens foram gravadas na demonstração (`gestor --demo`): os projetos são inventados e os modelos,
+As imagens foram gravadas na demonstração (`managents --demo`): os projetos são inventados e os modelos,
 simulados.
 
 O painel só escuta no seu computador (`127.0.0.1`) e não chama nenhum modelo: navegar por ele não gasta
@@ -86,7 +86,7 @@ Um agente autônomo pega uma tarefa e trabalha nela sem você estar presente.
 ![Lançar um agente em uma tarefa, acompanhar seu log, ler seu relatório e guardá-lo](docs/imagenes/en/agente.webp)
 
 *Lançar um agente, acompanhar seu log, ler o relatório e guardá-lo. O modelo é simulado; o relatório é escrito
-pelo Gestor.*
+pelo ManAgents.*
 
 Para usar um:
 
@@ -111,7 +111,7 @@ Cada agente trabalha dentro destes limites:
 - Para ao atingir seu limite de tempo, 30 minutos por padrão, mesmo que você feche o painel.
 - Se faltar uma decisão, deixa a pergunta no diário e termina.
 
-O **relatório** não é o que o agente conta, mas o que o Gestor verifica na sessão dele e no git: comandos
+O **relatório** não é o que o agente conta, mas o que o ManAgents verifica na sessão dele e no git: comandos
 executados e quais falharam, commits, arquivos, duração e custo. Cada afirmação do agente aparece marcada
 conforme sua prova tenha sido encontrada ou não. “Keep” o guarda no cofre.
 
@@ -134,7 +134,7 @@ com o seu usuário. Com o OpenCode, o systemd também deixa somente para leitura
 
 ¹ Lido dos logs locais do Codex. O formato não foi verificado com uma conta real.
 
-O OpenCode é detectado ao iniciar e precisa de um modelo definido na sua configuração. O Gestor depende de
+O OpenCode é detectado ao iniciar e precisa de um modelo definido na sua configuração. O ManAgents depende de
 opções e formatos que essas ferramentas mudam com frequência: com outra versão, algo pode deixar de funcionar.
 
 ### Sistema e programas
@@ -156,13 +156,13 @@ opções e formatos que essas ferramentas mudam com frequência: com outra vers�
 Com [pipx](https://pipx.pypa.io):
 
 ```bash
-pipx install git+https://github.com/jesussb-dev/gestor    # instala o comando `gestor` em ~/.local/bin
+pipx install git+https://github.com/jesussb-dev/managents    # instala o comando `managents` em ~/.local/bin
 ```
 
 Não instala dependências de Python. As bibliotecas da web (three.js, xterm.js) e a fonte (Outfit) vêm
 incluídas, sem CDN.
 
-Para desenvolver, basta um link: `ln -s "$PWD/bin/gestor" ~/.local/bin/gestor`. Use uma forma ou a outra,
+Para desenvolver, basta um link: `ln -s "$PWD/bin/managents" ~/.local/bin/managents`. Use uma forma ou a outra,
 porque as duas ocupam o mesmo lugar.
 
 ## Primeiros passos
@@ -170,7 +170,7 @@ porque as duas ocupam o mesmo lugar.
 Experimente antes com projetos inventados:
 
 ```bash
-gestor --demo
+managents --demo
 ```
 
 A demonstração vive em uma pasta temporária que é apagada ao sair. Não lê nem mexe nos seus projetos, não gasta
@@ -179,28 +179,28 @@ algo.
 
 Para usá-lo com os seus:
 
-1. **Crie o cofre** em `~/Boveda`, com [`gestor/ejemplo/en/Boveda`](gestor/ejemplo/en/Boveda) (em inglês) como
+1. **Crie o cofre** em `~/Boveda`, com [`managents/ejemplo/en/Boveda`](managents/ejemplo/en/Boveda) (em inglês) como
    modelo. Copie pelo menos `Agente/`, `Plantillas/` e `Inicio.md`; os projetos de exemplo mostram o formato
    (`{{proyectos}}` e `{{hace:N}}` são espaços que a demonstração preenche).
-2. **Inicie o `gestor`.** Ele abre o navegador com um link que leva a chave dessa execução. Para encerrar,
+2. **Inicie o `managents`.** Ele abre o navegador com um link que leva a chave dessa execução. Para encerrar,
    Ctrl+C.
 3. **Escolha um projeto.** Aparecem todas as pastas de `~/Projects`. Nas que não têm ficha, “Create overview”
    abre uma sessão que a escreve a partir do repositório. Para começar um do zero, clique em “+”.
 4. **Clique em “New session”** e trabalhe. Ao terminar, digite `/bitacora` (instalada à parte, veja abaixo).
 
 ```bash
-gestor                 # inicia em uma porta livre e abre o navegador
-gestor --no-open       # só imprime o link
-gestor --port 8800     # em uma porta fixa
+managents                 # inicia em uma porta livre e abre o navegador
+managents --no-open       # só imprime o link
+managents --port 8800     # em uma porta fixa
 ```
 
 ### Idioma
 
-O Gestor inicia no idioma do sistema, ou em inglês se não tiver textos nele, como é o caso do português. O
+O ManAgents inicia no idioma do sistema, ou em inglês se não tiver textos nele, como é o caso do português. O
 botão redondo do cabeçalho muda o idioma, mantém as sessões abertas e lembra a sua escolha. As notas novas, as
 instruções dos agentes e seus relatórios são escritos nesse idioma; as notas que você já tem não são alteradas.
 
-Os nomes dentro do cofre ficam em espanhol em todos os idiomas, porque o Gestor os procura:
+Os nomes dentro do cofre ficam em espanhol em todos os idiomas, porque o ManAgents os procura:
 
 | Nome | O que é |
 |---|---|
@@ -215,14 +215,14 @@ Os nomes dentro do cofre ficam em espanhol em todos os idiomas, porque o Gestor 
 
 ### Configuração
 
-Opcional, em `~/.config/gestor/config.json`. Há um [exemplo](gestor/ejemplo/en/config.json). As chaves também
+Opcional, em `~/.config/managents/config.json`. Há um [exemplo](managents/ejemplo/en/config.json). As chaves também
 são em espanhol:
 
 | Chave | O que é | Padrão |
 |---|---|---|
 | `boveda`, `proyectos` | Pastas das notas e dos repositórios | `~/Boveda`, `~/Projects` |
 | `sesiones`, `codex`, `opencode` | Onde cada ferramenta guarda seus dados | Seus lugares de sempre |
-| `cache`, `datos` | O que pode ser regenerado e o que é guardado | `~/.cache/gestor`, `~/.local/share/gestor` |
+| `cache`, `datos` | O que pode ser regenerado e o que é guardado | `~/.cache/managents`, `~/.local/share/managents` |
 | `papelera` | A lixeira do sistema, para onde vão os projetos apagados | `~/.local/share/Trash` |
 | `terminal` | Comando que abre o terminal externo; `{dir}` é o projeto | Konsole |
 | `aviso_contexto` | Tokens a partir dos quais uma sessão é considerada pesada | 150000 |
@@ -258,7 +258,7 @@ A instalação com pipx não a inclui. Para tê-la em todos os seus projetos:
 
 ```bash
 mkdir -p ~/.claude/skills/bitacora
-curl -fsSL https://raw.githubusercontent.com/jesussb-dev/gestor/main/skills/en/bitacora/SKILL.md \
+curl -fsSL https://raw.githubusercontent.com/jesussb-dev/managents/main/skills/en/bitacora/SKILL.md \
   -o ~/.claude/skills/bitacora/SKILL.md
 ```
 
@@ -272,15 +272,15 @@ python3 -m unittest discover -s tests -t .
 ```
 
 O código e seus comentários estão em espanhol. Cada texto da tela está em espanhol no código e traduzido em
-`gestor/textos/en.json`; um teste falha se faltar algum. Para adicionar um idioma ao painel, veja o começo de
-[`gestor/idioma.py`](gestor/idioma.py).
+`managents/textos/en.json`; um teste falha se faltar algum. Para adicionar um idioma ao painel, veja o começo de
+[`managents/idioma.py`](managents/idioma.py).
 
-Os estilos usam Tailwind e já estão compilados em `gestor/web/estilo.css`. Só se você mudar classes da
+Os estilos usam Tailwind e já estão compilados em `managents/web/estilo.css`. Só se você mudar classes da
 interface ou `estilos/entrada.css`:
 
 ```bash
 npm install            # uma vez: instala o Tailwind como ferramenta de desenvolvimento
-npm run css            # gera gestor/web/estilo.css de novo
+npm run css            # gera managents/web/estilo.css de novo
 ```
 
 ## Documentação
@@ -294,4 +294,4 @@ Em espanhol:
 
 ## Licença
 
-[MIT](LICENSE). O que está em `gestor/web/vendor/` mantém a sua, nos arquivos `LICENSE-*.txt` dessa pasta.
+[MIT](LICENSE). O que está em `managents/web/vendor/` mantém a sua, nos arquivos `LICENSE-*.txt` dessa pasta.

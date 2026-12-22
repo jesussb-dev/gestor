@@ -6,7 +6,7 @@ import { conectar } from './cdp.mjs';
 const P = process.argv[2];
 if (!P) throw new Error('Falta la carpeta de trabajo (ver LEEME.md)');
 const cuantas = Number(process.argv[3] || 2);
-const token = readFileSync(`${P}/gestor-falso.log`, 'utf8').match(/#t=([\w-]+)/)[1];
+const token = readFileSync(`${P}/managents-falso.log`, 'utf8').match(/#t=([\w-]+)/)[1];
 const c = await conectar(9333);
 await c.tamano(1500, 950);
 await c.ir('about:blank');

@@ -21,7 +21,7 @@ from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
 
 RAIZ = Path(__file__).resolve().parents[2]
-LETRA = RAIZ / "gestor/web/vendor/fuentes/outfit.woff2"
+LETRA = RAIZ / "managents/web/vendor/fuentes/outfit.woff2"
 DESTINO = RAIZ / "docs/imagenes"
 
 IDIOMAS = {"en": "English", "es": "Español", "fr": "Français", "de": "Deutsch", "pt": "Português"}
@@ -32,7 +32,7 @@ NIEBLA, TINTA = "#a8b8ff", "#eef1ff"
 ORO, ORO_CLARO, ORO_TINTA = "#f2c14e", "#ffd873", "#1d1602"
 VERDE, CORAL, VIOLETA = "#5cc8b8", "#ff6b4a", "#9b8cff"
 
-# La estrella de la cabecera del panel (`gestor/web/index.html`), en una caja de 24 × 24.
+# La estrella de la cabecera del panel (`managents/web/index.html`), en una caja de 24 × 24.
 ESTRELLA = "M12 1.500c.9 6.2 4.3 9.6 10.500 10.500C16.300 12.900 12.900 16.300 12 22.500 11.100 16.300 7.700 12.900 1.500 12 7.700 11.100 11.100 7.700 12 1.500z"
 
 
@@ -70,10 +70,10 @@ def cabecera():
         f'<stop offset="1" stop-color="{color}" stop-opacity="0"/></radialGradient>\n'
         for color in (VERDE, VIOLETA, CORAL)
     )
-    nombre, ancho_nombre = trazos("Gestor", 104, 500, 1.5)
+    nombre, ancho_nombre = trazos("ManAgents", 104, 500, 1.5)
     lado, hueco = 74, 20
     inicio = cx - (lado + hueco + ancho_nombre) / 2
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {ancho} {alto}" role="img" aria-label="Gestor">
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {ancho} {alto}" role="img" aria-label="ManAgents">
 <defs>
 <linearGradient id="noche" x1="0" y1="0" x2="1" y2="1"><stop stop-color="{PANEL}"/><stop offset=".5" stop-color="{NOCHE}"/><stop offset="1" stop-color="{ABISMO}"/></linearGradient>
 <radialGradient id="nebulosa"><stop stop-color="#3a47b8" stop-opacity=".6"/><stop offset="1" stop-color="#3a47b8" stop-opacity="0"/></radialGradient>
@@ -89,7 +89,7 @@ def cabecera():
 <ellipse rx="345" ry="96" stroke="{NIEBLA}" stroke-opacity=".28" stroke-width="1.5"/>
 <ellipse rx="445" ry="124" stroke="{ORO}" stroke-opacity=".7" stroke-width="1.5" stroke-dasharray="2 7" stroke-linecap="round"/>
 <ellipse rx="555" ry="154" stroke="{NIEBLA}" stroke-opacity=".18" stroke-width="1.5"/>
-{planeta(345, 96, 212, 7, VERDE)}
+{planeta(345, 96, 245, 7, VERDE)}
 {planeta(445, 124, 24, 9, VIOLETA)}
 {planeta(555, 154, 334, 12, CORAL)}
 {planeta(555, 154, 158, 6, VERDE)}

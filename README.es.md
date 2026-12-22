@@ -1,4 +1,4 @@
-<h1 align="center"><img src="docs/imagenes/cabecera.svg" alt="Gestor" width="100%"></h1>
+<h1 align="center"><img src="docs/imagenes/cabecera.svg" alt="ManAgents" width="100%"></h1>
 
 <p align="center"><strong>Todos tus proyectos y sus agentes de programación, en una pantalla</strong></p>
 
@@ -22,7 +22,7 @@ trabajan en él. El panel está en español y en inglés.
 ## Por qué
 
 Una sesión larga con un agente gasta mucho: en un proyecto grande puede pasar de 500.000 tokens de
-contexto, y reanudarla vuelve a enviarlos todos. El Gestor propone sesiones cortas que no empiezan de
+contexto, y reanudarla vuelve a enviarlos todos. ManAgents propone sesiones cortas que no empiezan de
 cero:
 
 1. **Abres una sesión** desde el panel y arranca con un resumen corto del proyecto: qué es, las tareas
@@ -32,7 +32,7 @@ cero:
 4. **Otro día abres una nueva**, en lugar de cargar con toda la conversación anterior.
 
 El estado de cada proyecto se guarda en la **bóveda**, una carpeta de notas en Markdown que puedes abrir y
-editar con Obsidian. Las notas son tuyas y se leen sin el Gestor.
+editar con Obsidian. Las notas son tuyas y se leen sin ManAgents.
 
 ## Qué hace
 
@@ -74,7 +74,7 @@ otra, y tener al lado las tareas del proyecto.*
 
 *Arrancar la web de un proyecto, ver su registro en directo y pararla.*
 
-Las imágenes están grabadas sobre la demostración (`gestor --demo`): los proyectos son inventados y los
+Las imágenes están grabadas sobre la demostración (`managents --demo`): los proyectos son inventados y los
 modelos, simulados.
 
 El panel escucha solo en tu equipo (`127.0.0.1`) y no llama a ningún modelo: navegar por él no gasta
@@ -87,7 +87,7 @@ Un agente autónomo toma una tarea y trabaja en ella sin que estés delante.
 ![Lanzar un agente sobre una tarea, seguir su registro, leer su informe y conservarlo](docs/imagenes/agente.webp)
 
 *Lanzar un agente, seguir su registro, leer el informe y conservarlo. El modelo está simulado; el informe
-lo escribe el Gestor.*
+lo escribe ManAgents.*
 
 Para usarlo:
 
@@ -112,7 +112,7 @@ Cada agente trabaja con estos límites:
 - Se para al llegar a su tope de tiempo, 30 minutos por defecto, aunque cierres el panel.
 - Si le falta una decisión, la deja escrita en la bitácora y termina.
 
-El **informe** no es lo que cuenta el agente, sino lo que el Gestor comprueba en su sesión y en git: órdenes
+El **informe** no es lo que cuenta el agente, sino lo que ManAgents comprueba en su sesión y en git: órdenes
 que ejecutó y cuáles fallaron, commits, ficheros, duración y coste. Cada afirmación del agente sale marcada
 según se haya encontrado o no su prueba. Con «Conservar» lo guardas en la bóveda.
 
@@ -135,7 +135,7 @@ con tu usuario. Con OpenCode, además, systemd deja en solo lectura el disco que
 
 ¹ Se leen de los registros locales de Codex. El formato no se ha podido comprobar con una cuenta real.
 
-OpenCode se detecta al arrancar y necesita un modelo fijado en su configuración. El Gestor depende de
+OpenCode se detecta al arrancar y necesita un modelo fijado en su configuración. ManAgents depende de
 opciones y formatos que estas herramientas cambian a menudo: con otra versión, algo puede dejar de
 funcionar.
 
@@ -158,13 +158,13 @@ funcionar.
 Con [pipx](https://pipx.pypa.io):
 
 ```bash
-pipx install git+https://github.com/jesussb-dev/gestor    # deja la orden `gestor` en ~/.local/bin
+pipx install git+https://github.com/jesussb-dev/managents    # deja la orden `managents` en ~/.local/bin
 ```
 
 No instala dependencias de Python. Las bibliotecas de la web (three.js, xterm.js) y la tipografía (Outfit)
 van incluidas, sin CDN.
 
-Para desarrollarlo, basta con un enlace: `ln -s "$PWD/bin/gestor" ~/.local/bin/gestor`. Usa una
+Para desarrollarlo, basta con un enlace: `ln -s "$PWD/bin/managents" ~/.local/bin/managents`. Usa una
 forma o la otra, porque las dos ocupan el mismo sitio.
 
 ## Primeros pasos
@@ -172,7 +172,7 @@ forma o la otra, porque las dos ocupan el mismo sitio.
 Pruébalo antes con proyectos inventados:
 
 ```bash
-gestor --demo
+managents --demo
 ```
 
 La demostración vive en una carpeta temporal que se borra al salir. No lee ni toca tus proyectos, no
@@ -181,29 +181,29 @@ escribes algo.
 
 Para usarlo con los tuyos:
 
-1. **Crea la bóveda** en `~/Boveda`, con [`gestor/ejemplo/es/Boveda`](gestor/ejemplo/es/Boveda) como modelo.
+1. **Crea la bóveda** en `~/Boveda`, con [`managents/ejemplo/es/Boveda`](managents/ejemplo/es/Boveda) como modelo.
    Copia al menos `Agente/`, `Plantillas/` e `Inicio.md`; los proyectos de ejemplo te enseñan el formato
    (`{{proyectos}}` y `{{hace:N}}` son huecos que rellena la demostración).
-2. **Arranca `gestor`.** Abre el navegador con un enlace que lleva la llave de ese arranque. Se para con
+2. **Arranca `managents`.** Abre el navegador con un enlace que lleva la llave de ese arranque. Se para con
    Ctrl+C.
 3. **Elige un proyecto.** Salen todas las carpetas de `~/Projects`. En las que no tienen ficha, «Crear
    ficha» abre una sesión que la redacta a partir del repo. Para empezar uno de cero, pulsa «+».
 4. **Pulsa «Nueva sesión»** y trabaja. Al acabar, escribe `/bitacora` (se instala aparte, ver abajo).
 
 ```bash
-gestor                 # arranca en un puerto libre y abre el navegador
-gestor --no-abrir      # solo imprime el enlace
-gestor --puerto 8800   # en un puerto fijo
+managents                 # arranca en un puerto libre y abre el navegador
+managents --no-abrir      # solo imprime el enlace
+managents --puerto 8800   # en un puerto fijo
 ```
 
-El Gestor arranca en el idioma del sistema, o en inglés si no tiene textos en él. El botón redondo de la
+ManAgents arranca en el idioma del sistema, o en inglés si no tiene textos en él. El botón redondo de la
 cabecera lo cambia sin cerrar las sesiones y lo recuerda. Las notas nuevas, los encargos a los agentes y sus
 informes salen en ese idioma; las notas que ya tienes no se tocan. La frase bajo el nombre del proyecto también
 cambia si la cabecera de su `Ficha.md` trae `resumen_en` además de `resumen`.
 
-La configuración es opcional y va en `~/.config/gestor/config.json`: otras carpetas, los servicios de cada
+La configuración es opcional y va en `~/.config/managents/config.json`: otras carpetas, los servicios de cada
 proyecto, el tope de los agentes o la terminal. Hay un
-[ejemplo](gestor/ejemplo/es/config.json) y una [tabla con todas las claves](docs/diseno.md#configuración-y-ficheros).
+[ejemplo](managents/ejemplo/es/config.json) y una [tabla con todas las claves](docs/diseno.md#configuración-y-ficheros).
 
 ## La skill `/bitacora`
 
@@ -231,7 +231,7 @@ La instalación con pipx no la incluye. Para tenerla en todos tus proyectos:
 
 ```bash
 mkdir -p ~/.claude/skills/bitacora
-curl -fsSL https://raw.githubusercontent.com/jesussb-dev/gestor/main/skills/bitacora/SKILL.md \
+curl -fsSL https://raw.githubusercontent.com/jesussb-dev/managents/main/skills/bitacora/SKILL.md \
   -o ~/.claude/skills/bitacora/SKILL.md
 ```
 
@@ -244,15 +244,15 @@ en otro sitio, cambia la ruta en ese fichero.
 python3 -m unittest discover -s tests -t .
 ```
 
-Cada texto de la pantalla está en español en el código y traducido en `gestor/textos/en.json`; una prueba
-falla si falta alguno. Para añadir un idioma, mira el principio de [`gestor/idioma.py`](gestor/idioma.py).
+Cada texto de la pantalla está en español en el código y traducido en `managents/textos/en.json`; una prueba
+falla si falta alguno. Para añadir un idioma, mira el principio de [`managents/idioma.py`](managents/idioma.py).
 
-Los estilos son de Tailwind y ya están compilados en `gestor/web/estilo.css`. Solo si cambias
+Los estilos son de Tailwind y ya están compilados en `managents/web/estilo.css`. Solo si cambias
 clases de la interfaz o `estilos/entrada.css`:
 
 ```bash
 npm install            # una vez: instala Tailwind como herramienta de desarrollo
-npm run css            # vuelve a generar gestor/web/estilo.css
+npm run css            # vuelve a generar managents/web/estilo.css
 ```
 
 ## Documentación
@@ -264,5 +264,5 @@ npm run css            # vuelve a generar gestor/web/estilo.css
 
 ## Licencia
 
-[MIT](LICENSE). Lo que hay en `gestor/web/vendor/` conserva la suya, en los `LICENSE-*.txt` de esa
+[MIT](LICENSE). Lo que hay en `managents/web/vendor/` conserva la suya, en los `LICENSE-*.txt` de esa
 carpeta.

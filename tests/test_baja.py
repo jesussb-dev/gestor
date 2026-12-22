@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import unquote
 
-from gestor import alta, baja, boveda, config, servicios
+from managents import alta, baja, boveda, config, servicios
 from tests.test_alta import IDENTIDAD, INICIO
 
 
@@ -171,14 +171,14 @@ class LoQueNoSeBorra(Base):
                 self.con_ruta(ruta, "Otro")
                 self.se_niega("la de «Otro»")
 
-    def test_la_que_guarda_algo_que_el_gestor_necesita(self):
+    def test_la_que_guarda_algo_que_managents_necesita(self):
         for clave in ("boveda", "papelera", "datos"):
             with self.subTest(clave):
                 suya = config.Configuracion(**{**vars(self.configuracion), clave: self.repo / clave})
                 self.assertIn(str(self.repo / clave), " ".join(baja.impedimentos(suya, self.proyecto())))
 
-    def test_el_gestor_que_esta_en_marcha(self):
-        with mock.patch.object(baja, "__file__", str(self.repo / "gestor" / "baja.py")):
+    def test_managents_que_esta_en_marcha(self):
+        with mock.patch.object(baja, "__file__", str(self.repo / "managents" / "baja.py")):
             self.se_niega("no se puede borrar a sí mismo")
 
     def test_con_la_papelera_en_otro_disco(self):

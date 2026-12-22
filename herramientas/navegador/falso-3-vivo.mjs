@@ -3,10 +3,10 @@ import { conectar, escucharFlujo } from './cdp.mjs';
 
 // «En vivo» y la órbita, con el `claude` de mentira: «v» hace que trabaje (lee, usa skills, edita
 // y se queda escribiendo un fichero) y «w» acaba el turno.
-const P = process.argv[2]; // carpeta de trabajo: registros del gestor y capturas
+const P = process.argv[2]; // carpeta de trabajo: registros de ManAgents y capturas
 if (!P) throw new Error('Falta la carpeta de trabajo (ver LEEME.md)');
 const PUERTO = 8791;
-const token = readFileSync(`${P}/gestor-falso.log`, 'utf8').match(/#t=([\w-]+)/)[1];
+const token = readFileSync(`${P}/managents-falso.log`, 'utf8').match(/#t=([\w-]+)/)[1];
 const paso = (texto) => console.log(`· ${texto}`);
 const TEXTO = (selector) => `(document.querySelector(${JSON.stringify(selector)})?.innerText || '').replace(/\\s*\\n\\s*/g, ' | ')`;
 const VIVO = '[aria-label="En vivo"]';
@@ -16,7 +16,7 @@ const ultimoVivo = () => flujo.sucesos.filter((s) => s.t === 'vivo').pop()?.vivo
 const c = await conectar(9333);
 await c.tamano(1500, 950);
 await c.ir(`http://127.0.0.1:${PUERTO}/#t=${token}`);
-await c.hasta(`document.querySelector('h1')?.textContent === 'Gestor'`, 20000, 'cabina pintada');
+await c.hasta(`document.querySelector('h1')?.textContent === 'ManAgents'`, 20000, 'cabina pintada');
 await c.dormir(1200);
 
 // 1. Sesión nueva: la columna está, vacía
@@ -32,7 +32,7 @@ paso(`botones de la cabecera: ${await c.evaluar(`[...document.querySelectorAll('
 
 // 2. La sesión trabaja: archivos, skills, contexto y un fichero a medio escribir
 await c.teclear('v');
-await flujo.hasta(() => ultimoVivo()?.archivos.lista.some((a) => a.ruta === 'gestor/terminal.py' && a.ahora), 15000, 'terminal.py escribiéndose');
+await flujo.hasta(() => ultimoVivo()?.archivos.lista.some((a) => a.ruta === 'managents/terminal.py' && a.ahora), 15000, 'terminal.py escribiéndose');
 await c.dormir(2500);
 await c.captura(`${P}/f3-trabajando.png`);
 paso(`columna trabajando: ${await c.evaluar(TEXTO(VIVO))}`);
@@ -59,7 +59,7 @@ await c.dormir(1000);
 
 // 5. Recargar: «En vivo» vuelve con la foto
 await c.enviar('Page.reload');
-await c.hasta(`!document.getElementById('sesiones-abiertas')?.hidden && document.querySelector(${JSON.stringify(VIVO)})?.innerText.includes('gestor/servidor.py')`, 20000, '«En vivo» tras recargar');
+await c.hasta(`!document.getElementById('sesiones-abiertas')?.hidden && document.querySelector(${JSON.stringify(VIVO)})?.innerText.includes('managents/servidor.py')`, 20000, '«En vivo» tras recargar');
 await c.dormir(2000);
 await c.captura(`${P}/f3-recargada.png`);
 paso(`tras recargar: ${await c.evaluar(TEXTO(VIVO))}`);

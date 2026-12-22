@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from gestor import boveda, idioma
+from managents import boveda, idioma
 
 PAQUETE = Path(idioma.__file__).parent
 FUNCIONES = {"t", "marca", "en_todos"}  # las que reciben un texto en español
@@ -99,7 +99,7 @@ class LosCatalogos(unittest.TestCase):
 class ElTexto(unittest.TestCase):
     def test_en_espanol_es_el_mismo_y_en_ingles_su_traduccion(self):
         self.assertEqual(idioma.t("Sin título"), "Sin título")
-        with mock.patch("gestor.idioma._actual", "en"):
+        with mock.patch("managents.idioma._actual", "en"):
             self.assertEqual(idioma.t("Sin título"), "Untitled")
 
     def test_sin_huecos_no_toca_las_llaves(self):
@@ -137,7 +137,7 @@ class ElRecordado(unittest.TestCase):
         temporal = tempfile.TemporaryDirectory()
         self.addCleanup(temporal.cleanup)
         self.datos = Path(temporal.name) / "datos"
-        parche = mock.patch("gestor.idioma._actual", "es")
+        parche = mock.patch("managents.idioma._actual", "es")
         parche.start()
         self.addCleanup(parche.stop)
 

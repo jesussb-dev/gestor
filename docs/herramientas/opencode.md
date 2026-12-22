@@ -1,6 +1,6 @@
-# OpenCode en el Gestor
+# OpenCode en ManAgents
 
-Cómo usa el Gestor [OpenCode](https://opencode.ai), qué hay que saber de su comportamiento y qué límites
+Cómo usa ManAgents [OpenCode](https://opencode.ai), qué hay que saber de su comportamiento y qué límites
 tiene la integración. Todo lo que sigue está comprobado con la versión **1.19.6**, salvo lo que se indica
 en [«Sin comprobar»](#sin-comprobar). El diseño general está en [`../diseno.md`](../diseno.md).
 
@@ -18,22 +18,22 @@ en [«Sin comprobar»](#sin-comprobar). El diseño general está en [`../diseno.
 | Poner nombre a la sesión al abrirla | No; el título lo genera OpenCode |
 | «Crear ficha» y «Definirlo con Claude» | No; se hace siempre con Claude Code |
 
-Código: `gestor/herramientas/opencode.py` (adaptador), `opencode_base.py` (lectura de su base),
+Código: `managents/herramientas/opencode.py` (adaptador), `opencode_base.py` (lectura de su base),
 `opencode_vivo.js` (plugin de «En vivo»), `opencode_agentes.py` (agente autónomo) y `detectar.py`.
 
 ## Detección
 
-El Gestor busca OpenCode una sola vez, al arrancar. Si se instala o se configura después, hay que
-reiniciar `gestor`.
+ManAgents busca OpenCode una sola vez, al arrancar. Si se instala o se configura después, hay que
+reiniciar `managents`.
 
 - **Ejecutable:** el que diga la configuración o, si no dice ninguno, `opencode` en el `PATH`.
 - **Modelo:** el que diga la configuración o, si no, el `model` que resuelve la propia herramienta con
   `opencode debug config --pure`.
 
-Sin modelo, OpenCode sale tachado en «Abrir con» y con el motivo. El Gestor nunca lo abre así porque
+Sin modelo, OpenCode sale tachado en «Abrir con» y con el motivo. ManAgents nunca lo abre así porque
 usaría un modelo gratuito sin avisar, y el código del proyecto acabaría en el servicio que lo sirve.
 
-Para fijar otro modelo u otro ejecutable, en `~/.config/gestor/config.json`:
+Para fijar otro modelo u otro ejecutable, en `~/.config/managents/config.json`:
 
 ```json
 {"herramientas": {"opencode": {"modelo": "proveedor/modelo", "ejecutable": "/ruta/a/opencode"}}}
@@ -57,7 +57,7 @@ bóveda puede pedir permiso.
 
 ## «En vivo»
 
-OpenCode no ejecuta órdenes como ganchos: carga plugins de JavaScript dentro de su proceso. El Gestor pone
+OpenCode no ejecuta órdenes como ganchos: carga plugins de JavaScript dentro de su proceso. ManAgents pone
 el suyo en las sesiones del panel, y escribe avisos con el mismo formato que los ganchos de Claude Code.
 Las sesiones de la terminal externa no lo llevan.
 
@@ -77,7 +77,7 @@ los que acepta la 1.19.6, aunque su documentación describa otros.
 ### El primer arranque
 
 La primera vez que OpenCode carga un plugin instala `@opencode-ai/plugin` en su carpeta de configuración, y
-puede tardar unos tres minutos con la pantalla en blanco. El Gestor lo adelanta al arrancar, en segundo
+puede tardar unos tres minutos con la pantalla en blanco. ManAgents lo adelanta al arrancar, en segundo
 plano. Si se pide una sesión antes de que acabe, el panel enseña una barra de carga y la abre al terminar.
 
 ### El freno del modelo
@@ -105,7 +105,7 @@ lectura.
 | `opencode db "<SQL>"` | Depende del mismo esquema y además arranca un proceso |
 
 Si el esquema cambia, el panel avisa de que no puede leer esas sesiones y sigue con las demás. La base
-guarda también cuentas y credenciales; el Gestor solo consulta las tablas `session`, `message` y `part`.
+guarda también cuentas y credenciales; ManAgents solo consulta las tablas `session`, `message` y `part`.
 
 - **Qué se lista:** las sesiones de la carpeta exacta del proyecto, sin las archivadas ni las de subagentes.
 - **Contexto:** el total de tokens de la última respuesta acabada, el mismo que enseña OpenCode.
@@ -113,14 +113,14 @@ guarda también cuentas y credenciales; el Gestor solo consulta las tablas `sess
 
 ### El coste de los subagentes
 
-El coste que OpenCode guarda en una sesión no incluye el de sus subagentes. El Gestor suma toda la familia,
+El coste que OpenCode guarda en una sesión no incluye el de sus subagentes. ManAgents suma toda la familia,
 así que su cifra puede ser mayor que la de OpenCode. Comprobado con un proveedor local de precios fijos: el
 coste coincide con multiplicar los tokens por su precio.
 
 ## El agente autónomo
 
 OpenCode no tiene sesiones en segundo plano, así que cada agente es una unidad de systemd de usuario,
-`gestor-opencode-<id>`, que ejecuta `opencode run --auto` y termina con su turno. El Gestor crea el worktree
+`managents-opencode-<id>`, que ejecuta `opencode run --auto` y termina con su turno. ManAgents crea el worktree
 y la rama en el mismo sitio que los de Claude Code. Las reglas, el informe y el borrado son los mismos.
 
 ### Tope, parada y final
@@ -142,7 +142,7 @@ Por eso la segunda es la **unidad de systemd**, que deja todo el disco en solo l
 (`ProtectSystem=strict`, `ProtectHome=read-only`) menos lo que el agente necesita:
 
 - su worktree y el `.git` del repo, sin el que no habría commits;
-- la bóveda y su carpeta en los datos del Gestor;
+- la bóveda y su carpeta en los datos de ManAgents;
 - `/tmp`, los datos de OpenCode y las cachés (`~/.cache`, npm y Maven).
 
 systemd puede omitir ese aislamiento sin avisar si no consigue aplicarlo. La unidad comprueba antes de

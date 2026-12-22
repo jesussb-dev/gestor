@@ -10,8 +10,8 @@ from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
-from gestor import agentes, boveda, config, demo, servidor, sesiones, vivo
-from gestor.herramientas.claude_code import ClaudeCode
+from managents import agentes, boveda, config, demo, servidor, sesiones, vivo
+from managents.herramientas.claude_code import ClaudeCode
 
 AHORA = datetime(2026, 12, 22, 12, 0).astimezone()
 
@@ -44,7 +44,7 @@ class Ejemplo(ConDemo):
             self.assertNotRegex(nota.read_text(encoding="utf-8"), r"\{\{", str(nota))
 
     def test_en_ingles_las_notas_y_las_sesiones_estan_en_ingles(self):
-        with tempfile.TemporaryDirectory() as raiz, mock.patch("gestor.idioma._actual", "en"):
+        with tempfile.TemporaryDirectory() as raiz, mock.patch("managents.idioma._actual", "en"):
             configuracion, claude = demo.preparar(Path(raiz), AHORA)
             faro = servidor.Panel(configuracion, claude=claude, operador=mock.Mock()).proyecto("Faro")
             self.assertEqual(faro["seguir_por"]["texto"], "store each harbour's threshold in `faro/avisos.py`")
@@ -97,7 +97,7 @@ class ClaudeDeMentira(ConDemo):
         resumen.write_text("Resumen de arranque de Faro\n", encoding="utf-8")
         hecho = subprocess.run([self.claude, "--append-system-prompt-file", str(resumen)],
                                input="hola\n/exit\nno llega\n", capture_output=True, text=True, timeout=20,
-                               env={**os.environ, "GESTOR_DEMO_RITMO": "0"}, cwd=self.raiz)
+                               env={**os.environ, "MANAGENTS_DEMO_RITMO": "0"}, cwd=self.raiz)
         self.assertEqual(hecho.returncode, 0, hecho.stderr)
         self.assertIn("Resumen de arranque de Faro", hecho.stdout)
         self.assertEqual(hecho.stdout.count("no hay ningún modelo"), 1)
@@ -109,7 +109,7 @@ class ClaudeDeMentira(ConDemo):
         nueva = "11111111-1111-4111-8111-111111111111"
         subprocess.run([self.claude, "--settings", str(ajustes), "--session-id", nueva], input="hola\n/exit\n",
                        capture_output=True, text=True, timeout=30, check=True, cwd=proyecto.ruta,
-                       env={**os.environ, "GESTOR_DEMO_RITMO": "0"})
+                       env={**os.environ, "MANAGENTS_DEMO_RITMO": "0"})
         seguimiento = vivo.Seguimiento(proyecto.ruta)
         for linea in avisos.read_text(encoding="utf-8").splitlines():
             seguimiento.apuntar(json.loads(linea))
@@ -133,7 +133,7 @@ class Arranque(unittest.TestCase):
             return vistas["panel"]
 
         with (
-            mock.patch("gestor.idioma._actual", "es"),  # `main` pone el del sistema: que no se quede para otras pruebas
+            mock.patch("managents.idioma._actual", "es"),  # `main` pone el del sistema: que no se quede para otras pruebas
             mock.patch.dict(servidor.os.environ, {"LC_ALL": "es_ES.UTF-8"}),
             mock.patch.object(servidor.config, "cargar", wraps=config.cargar) as cargar,
             mock.patch.object(servidor.detectar, "detectar") as detectar,
@@ -163,18 +163,18 @@ class Senales(unittest.TestCase):
         for senal in (signal.SIGTERM, signal.SIGHUP):
             with self.subTest(senal=senal), tempfile.TemporaryDirectory() as tmp:
                 proceso = subprocess.Popen(
-                    [sys.executable, str(Path(__file__).parents[1] / "bin" / "gestor"), "--demo", "--no-abrir"],
+                    [sys.executable, str(Path(__file__).parents[1] / "bin" / "managents"), "--demo", "--no-abrir"],
                     env={**os.environ, "TMPDIR": tmp, "LC_ALL": "es_ES.UTF-8"}, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
                 )
                 try:
                     while "http://" not in proceso.stdout.readline():
                         self.assertIsNone(proceso.poll())
-                    self.assertEqual(len(list(Path(tmp).glob("gestor-demo-*"))), 1)
+                    self.assertEqual(len(list(Path(tmp).glob("managents-demo-*"))), 1)
                     proceso.send_signal(senal)
                     proceso.communicate(timeout=20)
                 finally:
                     proceso.kill()
-                self.assertEqual(list(Path(tmp).glob("gestor-demo-*")), [])
+                self.assertEqual(list(Path(tmp).glob("managents-demo-*")), [])
 
 
 class PararServicios(ConDemo):

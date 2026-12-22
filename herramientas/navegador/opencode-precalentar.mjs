@@ -1,13 +1,13 @@
-// Precalentar OpenCode: con el gestor recién arrancado sobre un HOME nuevo (ver LEEME.md), «Nueva sesión»
+// Precalentar OpenCode: con ManAgents recién arrancado sobre un HOME nuevo (ver LEEME.md), «Nueva sesión»
 // con OpenCode enseña la barra de carga mientras se instala lo que pide el plugin de «En vivo»; «Cancelar»
 // la quita; al volver a pedirla sigue donde iba, y al acabar la sesión se abre sola. No envía nada al modelo.
 import { readFileSync } from 'node:fs';
 import { conectar, escucharFlujo } from './cdp.mjs';
 
-const P = process.argv[2]; // carpeta de trabajo: registros del gestor y capturas
+const P = process.argv[2]; // carpeta de trabajo: registros de ManAgents y capturas
 if (!P) throw new Error('Falta la carpeta de trabajo (ver LEEME.md)');
 const PUERTO = 8791;
-const token = readFileSync(`${P}/gestor-falso.log`, 'utf8').match(/#t=([\w-]+)/)[1];
+const token = readFileSync(`${P}/managents-falso.log`, 'utf8').match(/#t=([\w-]+)/)[1];
 const paso = (texto) => console.log(`· ${texto}`);
 const barra = `[...document.querySelectorAll('[role=status]')].find((n) => n.innerText.includes('Cargando los plugins'))`;
 const textoDeBarra = `(${barra})?.innerText.replace(/\\s+/g, ' ')`;

@@ -4,7 +4,7 @@ import subprocess
 import threading
 import unittest
 
-from gestor.precalentar import TOPE, Precalentado
+from managents.precalentar import TOPE, Precalentado
 
 
 class Lenta:

@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from gestor import alta, boveda, config, servicios
+from managents import alta, boveda, config, servicios
 
 INICIO = """# Inicio
 
@@ -54,7 +54,7 @@ class Base(unittest.TestCase):
 
 
 class Crear(Base):
-    def test_el_gestor_lo_descubre_con_su_ficha(self):
+    def test_managents_lo_descubre_con_su_ficha(self):
         self.assertEqual(self.crear(), "Mareógrafo")
         (proyecto,) = config.descubrir(self.configuracion)
         self.assertEqual(proyecto.nombre, "Mareógrafo")

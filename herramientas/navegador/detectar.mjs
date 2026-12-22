@@ -1,17 +1,17 @@
-// «Abrir con» según lo que el gestor detecta al arrancar: sin OpenCode no sale; con OpenCode sin modelo
+// «Abrir con» según lo que ManAgents detecta al arrancar: sin OpenCode no sale; con OpenCode sin modelo
 // sale atenuado y dice por qué; con modelo se elige y «Nueva sesión» abre el `opencode` de verdad.
 //
 // Uso: node detectar.mjs <carpeta> sin-opencode|sin-modelo|con-modelo
-// El gestor, con `lanzar.py falso` y, para los dos últimos, el `bin` de una instalación desechable de
+// ManAgents, con `lanzar.py falso` y, para los dos últimos, el `bin` de una instalación desechable de
 // OpenCode en el PATH y HOME y XDG_* a su carpeta (ver LEEME.md). No envía ningún mensaje al modelo.
 import { readFileSync } from 'node:fs';
 import { conectar, escucharFlujo, fotoDeTerminales } from './cdp.mjs';
 
-const P = process.argv[2]; // carpeta de trabajo: registros del gestor y capturas
+const P = process.argv[2]; // carpeta de trabajo: registros de ManAgents y capturas
 const CASO = process.argv[3];
 if (!P || !['sin-opencode', 'sin-modelo', 'con-modelo'].includes(CASO)) throw new Error('Uso: detectar.mjs <carpeta> sin-opencode|sin-modelo|con-modelo');
 const PUERTO = 8791;
-const token = readFileSync(`${P}/gestor-falso.log`, 'utf8').match(/#t=([\w-]+)/)[1];
+const token = readFileSync(`${P}/managents-falso.log`, 'utf8').match(/#t=([\w-]+)/)[1];
 const paso = (texto) => console.log(`· ${texto}`);
 const fallo = (texto) => { console.log(`✗ ${texto}`); process.exitCode = 1; };
 const GRUPO = `document.querySelector('[aria-label="Herramienta de la sesión nueva"]')`;

@@ -1,12 +1,12 @@
-# Diseño del Gestor
+# Diseño de ManAgents
 
-Cómo está hecho el Gestor y por qué. La sesión que se abre dentro del panel (terminal, «En vivo» y
+Cómo está hecho ManAgents y por qué. La sesión que se abre dentro del panel (terminal, «En vivo» y
 órbita) tiene su propio documento, [`diseno-sesion-en-navegador.md`](diseno-sesion-en-navegador.md).
-Lo que el Gestor sabe de cada herramienta de agentes está en [`herramientas/`](herramientas/).
+Lo que ManAgents sabe de cada herramienta de agentes está en [`herramientas/`](herramientas/).
 
 ## Qué problema resuelve
 
-El Gestor reúne en un sitio los proyectos de una persona que trabaja con agentes de terminal: de qué
+ManAgents reúne en un sitio los proyectos de una persona que trabaja con agentes de terminal: de qué
 trata cada uno, qué tareas tiene, sus sesiones, sus servicios y los agentes autónomos que trabajan en
 él. Su objetivo principal es gastar menos contexto.
 
@@ -23,7 +23,7 @@ cuánto contexto arrastra cada sesión y avisa cuando conviene empezar otra.
 ## Vista general
 
 ```
-   Bóveda de Obsidian                 Gestor                         Navegador
+   Bóveda de Obsidian                 ManAgents                      Navegador
  ┌────────────────────┐     ┌──────────────────────────┐     ┌──────────────────────┐
  │ ficha, tareas,     │◄───►│ servidor en 127.0.0.1    │◄───►│ cabina y modo sesión │
  │ bitácora, mapa     │     │ (biblioteca estándar de  │     └──────────────────────┘
@@ -49,24 +49,24 @@ Principios:
 
 | Módulo | Qué hace |
 |---|---|
-| `gestor/config.py` | Lee la configuración y descubre los proyectos |
-| `gestor/boveda.py` | Lee las notas, marca y archiva tareas y construye el resumen de arranque |
-| `gestor/alta.py` | Crea un proyecto: carpeta con git y notas |
-| `gestor/baja.py` | Borra un proyecto: carpeta y notas, a la papelera |
-| `gestor/sesiones.py` | Índice de las sesiones de Claude Code: título, fecha, contexto y coste |
-| `gestor/lanzador.py` | Compone la orden de `claude` y abre la terminal externa |
-| `gestor/terminales.py`, `vivo.py`, `gancho.py` | La sesión dentro del panel (ver su documento) |
-| `gestor/servicios.py` | docker compose y unidades de systemd de usuario |
-| `gestor/agentes.py`, `informe.py` | Agente autónomo de Claude Code e informe de cualquier agente |
-| `gestor/libro.py`, `cuota.py`, `linea_de_estado.py` | Libro de coste y cuota restante |
-| `gestor/herramientas/` | La interfaz común de las herramientas y lo propio de cada una |
-| `gestor/servidor.py` | API JSON, ficheros estáticos y arranque |
-| `gestor/web/` | La interfaz |
+| `managents/config.py` | Lee la configuración y descubre los proyectos |
+| `managents/boveda.py` | Lee las notas, marca y archiva tareas y construye el resumen de arranque |
+| `managents/alta.py` | Crea un proyecto: carpeta con git y notas |
+| `managents/baja.py` | Borra un proyecto: carpeta y notas, a la papelera |
+| `managents/sesiones.py` | Índice de las sesiones de Claude Code: título, fecha, contexto y coste |
+| `managents/lanzador.py` | Compone la orden de `claude` y abre la terminal externa |
+| `managents/terminales.py`, `vivo.py`, `gancho.py` | La sesión dentro del panel (ver su documento) |
+| `managents/servicios.py` | docker compose y unidades de systemd de usuario |
+| `managents/agentes.py`, `informe.py` | Agente autónomo de Claude Code e informe de cualquier agente |
+| `managents/libro.py`, `cuota.py`, `linea_de_estado.py` | Libro de coste y cuota restante |
+| `managents/herramientas/` | La interfaz común de las herramientas y lo propio de cada una |
+| `managents/servidor.py` | API JSON, ficheros estáticos y arranque |
+| `managents/web/` | La interfaz |
 
 ## La bóveda
 
-Es una carpeta de notas en Markdown, `~/Boveda` por defecto, pensada para abrirse con Obsidian. El
-Gestor accede a ella por ficheros: leer una nota a través de un servidor MCP cuesta los mismos tokens.
+Es una carpeta de notas en Markdown, `~/Boveda` por defecto, pensada para abrirse con Obsidian. ManAgents
+accede a ella por ficheros: leer una nota a través de un servidor MCP cuesta los mismos tokens.
 
 ```
 Inicio.md                     índice con un enlace a cada ficha
@@ -87,7 +87,7 @@ también salen en el panel y ofrecen «Crear ficha», que abre una sesión con e
 
 ### Crear un proyecto
 
-«+» pide un nombre, una frase sobre qué es y, si se quiere, la primera tarea. Con eso el Gestor crea en
+«+» pide un nombre, una frase sobre qué es y, si se quiere, la primera tarea. Con eso ManAgents crea en
 `~/Projects` la carpeta con un `README.md` y un primer commit (sin él no se podrían lanzar agentes) y, en
 la bóveda, sus notas y su línea en `Inicio.md`.
 
@@ -112,7 +112,7 @@ si lo hay, qué lo impide; la segunda pide escribir el nombre. El servidor vuelv
 - Se niega con una sesión abierta en el panel, un agente vivo o un servicio en marcha. Si no puede saber si
   hay agentes, también; si no puede saber el estado de un servicio, avisa y deja seguir.
 - La ruta sale de una ficha escrita a mano: solo vale una carpeta de dentro de la de proyectos, que no sea
-  un enlace ni lleve dentro otro proyecto, la bóveda, los datos del Gestor o el Gestor en marcha.
+  un enlace ni lleve dentro otro proyecto, la bóveda, los datos de ManAgents o ManAgents en marcha.
 - No copia entre discos: si la papelera está en otro, no borra.
 
 ### El resumen de arranque
@@ -163,7 +163,7 @@ rutas a las que se aplica.
 
 ## Varias herramientas
 
-El panel trata a cada herramienta a través de una interfaz común (`gestor/herramientas/base.py`), en
+El panel trata a cada herramienta a través de una interfaz común (`managents/herramientas/base.py`), en
 la que cada una declara sus capacidades: reanudar, listar sesiones, medir su uso, «En vivo», agente
 autónomo, cuota y borrar. El panel solo enseña lo que la herramienta ofrece.
 
@@ -198,7 +198,7 @@ ninguno caído; uno que terminó bien su trabajo no cuenta como caído. Mientras
 «arrancando», y si uno ha caído con los demás arriba, «incompleto».
 
 **`proceso`** se lanza como unidad transitoria de systemd de usuario
-(`gestor-<proyecto>-<id>.service`), con dos ventajas: sigue vivo al cerrar el panel y, al pararlo,
+(`managents-<proyecto>-<id>.service`), con dos ventajas: sigue vivo al cerrar el panel y, al pararlo,
 termina todo su grupo de procesos. El estado combina el de la unidad con el del puerto:
 
 | Unidad | Puerto | Estado |
@@ -234,14 +234,14 @@ y todo el disco en solo lectura, salvo lo que el agente necesita
 
 ### El informe
 
-El informe permite saber qué hizo un agente sin fiarse de lo que cuenta. Lo escribe el Gestor y tiene
+El informe permite saber qué hizo un agente sin fiarse de lo que cuenta. Lo escribe ManAgents y tiene
 dos partes:
 
-- **Lo que mide el Gestor**, de la transcripción, de git y de la bóveda: cómo acabó, cuánto duró y
+- **Lo que mide ManAgents**, de la transcripción, de git y de la bóveda: cómo acabó, cuánto duró y
   costó, qué órdenes ejecutó y cuáles fallaron, commits y ficheros de su rama, lo que dejó sin commit,
   lo que escribió fuera de su sitio y las órdenes que parecen ir contra las reglas.
 - **Lo que afirma el agente**, cotejado. Cada afirmación llega con su prueba, una orden que ejecutó o un
-  commit de su rama. El Gestor la busca y marca ✓ si la orden acabó con código 0 o el commit está en la
+  commit de su rama. ManAgents la busca y marca ✓ si la orden acabó con código 0 o el commit está en la
   rama, ✗ si la orden falló y — si no hay prueba.
 
 El informe dice «acabó con código 0» y no «salió bien», porque no es lo mismo: en una tubería, por
@@ -253,7 +253,7 @@ transcripción para distinguir «Ha terminado» de «Parado sin acabar».
 
 ### Conservar y borrar
 
-Al terminar el agente, su informe queda como borrador en los datos del Gestor. **«Conservar»** lo lleva
+Al terminar el agente, su informe queda como borrador en los datos de ManAgents. **«Conservar»** lo lleva
 a `Informes/`, en la bóveda, junto con el registro de lo que hizo; desde entonces no cambia. No marca la
 tarea ni toca la rama.
 
@@ -271,12 +271,12 @@ perder trabajo.
 - `claude logs` devuelve la pantalla con sus códigos de terminal. El registro del panel sale de la
   transcripción.
 - `claude rm` puede necesitar el servicio de fondo de Claude Code y no lo arranca. Si contesta que no
-  está disponible, lo arranca el Gestor y vuelve a intentarlo.
+  está disponible, lo arranca ManAgents y vuelve a intentarlo.
 
 ## Coste y cuota
 
-**Libro de coste** (`~/.local/share/gestor/libro.jsonl`). Las herramientas borran sus registros (Claude
-Code, a los 30 días) y las conversaciones se pueden borrar a mano, así que el Gestor anota lo que costó
+**Libro de coste** (`~/.local/share/managents/libro.jsonl`). Las herramientas borran sus registros (Claude
+Code, a los 30 días) y las conversaciones se pueden borrar a mano, así que ManAgents anota lo que costó
 cada sesión que llega a ver. Es un fichero al que solo se añade y, de cada sesión, vale el máximo
 anotado. Incluye el gasto de los agentes autónomos. De Codex solo hay tokens, sin precio.
 
@@ -284,7 +284,7 @@ anotado. Incluye el gasto de los agentes autónomos. De Codex solo hay tokens, s
 
 | Herramienta | Qué enseña | De dónde sale |
 |---|---|---|
-| Claude Code | Porcentaje usado de la ventana de 5 horas y de la semanal | La línea de estado que el Gestor pone en sus sesiones; solo con suscripción Pro o Max |
+| Claude Code | Porcentaje usado de la ventana de 5 horas y de la semanal | La línea de estado que ManAgents pone en sus sesiones; solo con suscripción Pro o Max |
 | Codex | Lo mismo | Sus registros locales |
 | OpenCode | Tokens y dólares de las últimas 5 horas; no tiene cuota propia | Su base de datos local |
 
@@ -297,7 +297,7 @@ seguir, los servicios y los agentes; en el centro, una escena 3D y la lista de s
 tareas, bitácora y ficha; arriba, los proyectos y el buscador. «Por dónde seguir» es la línea «Seguir
 por» de la última entrada de la bitácora o, si no la hay, la primera tarea abierta.
 
-**La escena** (`gestor/web/escena.js`, con three.js) es otra vista de la lista de sesiones. El proyecto
+**La escena** (`managents/web/escena.js`, con three.js) es otra vista de la lista de sesiones. El proyecto
 es un astro y sus sesiones lo orbitan:
 
 | En la escena | En la sesión |
@@ -311,25 +311,25 @@ El relieve se genera con sombreadores, sin imágenes. La escena no es imprescind
 y el panel funciona igual, con «reducir movimiento» no se anima y, si el equipo va justo, baja sola de
 resolución. `?escena=no` la apaga y `?escena=plana` la pinta sin posproceso.
 
-**Estilos.** Son de Tailwind. Se compilan con `npm run css` y el resultado, `gestor/web/estilo.css`, se
+**Estilos.** Son de Tailwind. Se compilan con `npm run css` y el resultado, `managents/web/estilo.css`, se
 guarda en el repo: el panel no compila nada al arrancar. La tipografía es Outfit, elegida por
 legibilidad a tamaños pequeños y por encajar con la escena; se agranda un 8 % porque sus minúsculas son
 bajas.
 
 ## Idiomas
 
-El Gestor está en español y en inglés. Hay un solo idioma para todo: la página, los errores, la terminal,
+ManAgents está en español y en inglés. Hay un solo idioma para todo: la página, los errores, la terminal,
 las notas nuevas, los encargos a los agentes y sus informes. Al arrancar es el del sistema (como gettext:
 `LC_ALL`, `LC_MESSAGES`, `LANG` y `LANGUAGE`) o el inglés si no hay textos en ese; si se elige otro en la
-cabecera, queda en `~/.local/share/gestor/idioma` y manda en los siguientes arranques.
+cabecera, queda en `~/.local/share/managents/idioma` y manda en los siguientes arranques.
 
 - **El texto en español es la clave.** En el código se escribe `t('Nueva sesión')`, igual en Python y en la
-  página, y `gestor/textos/en.json` da su traducción. Los textos largos (plantillas de notas, encargos)
-  están enteros en `gestor/textos/<idioma>/`. Una prueba saca los textos del código y falla si a un idioma le
+  página, y `managents/textos/en.json` da su traducción. Los textos largos (plantillas de notas, encargos)
+  están enteros en `managents/textos/<idioma>/`. Una prueba saca los textos del código y falla si a un idioma le
   falta uno, le sobra o no tiene los mismos huecos.
 - **La página recibe el catálogo antes de pintar**, en `/textos.js`. Cambiar de idioma la recarga: las
   terminales viven en el servidor y siguen abiertas.
-- **Lo que el Gestor busca no se traduce**: los nombres de los ficheros de la bóveda, las claves de sus
+- **Lo que ManAgents busca no se traduce**: los nombres de los ficheros de la bóveda, las claves de sus
   cabeceras, `#auto`, `#revisar` y las claves de `config.json`. Los campos de la bitácora sí («Seguir por»,
   «Next step»), y al leerlos valen los de cualquier idioma: cambiarlo no deja atrás las notas de antes.
 - **Las notas tampoco se traducen**: cada uno las escribe en su idioma. La única excepción es la frase que
@@ -337,12 +337,12 @@ cabecera, queda en `~/.local/share/gestor/idioma` y manda en los siguientes arra
   al elegirlo; si no, `resumen`.
 - **Un informe en borrador se rehace** si se abre en otro idioma; uno conservado ya no cambia.
 
-Añadir otro es su línea en `gestor/idioma.py`, su catálogo, sus textos largos y su demostración.
+Añadir otro es su línea en `managents/idioma.py`, su catálogo, sus textos largos y su demostración.
 
 ## Seguridad
 
 - El servidor escucha solo en `127.0.0.1`.
-- Cada arranque crea una llave aleatoria, que toda la API exige en la cabecera `X-Gestor-Token`. Viaja
+- Cada arranque crea una llave aleatoria, que toda la API exige en la cabecera `X-ManAgents-Token`. Viaja
   en el fragmento del enlace (`#t=…`), que el navegador no envía al servidor; la página la guarda en
   `sessionStorage` y la borra de la dirección.
 - Se rechaza cualquier petición con un `Host` o un `Origin` que no sea el del propio panel.
@@ -350,7 +350,7 @@ Añadir otro es su línea en `gestor/idioma.py`, su catálogo, sus textos largos
   única entrada libre son las pulsaciones hacia una terminal que abrió el panel
   ([por qué](diseno-sesion-en-navegador.md#seguridad)).
 - Los ficheros estáticos son una lista cerrada que se lee al arrancar; tras cambiar la web hay que
-  reiniciar `gestor`. La política de contenido solo admite recursos propios.
+  reiniciar `managents`. La política de contenido solo admite recursos propios.
 - El Markdown de la bóveda se muestra escapado.
 
 ## API
@@ -374,15 +374,15 @@ Todas las rutas de `/api/` exigen la llave. Las de la terminal están en el docu
 
 ## Configuración y ficheros
 
-`~/.config/gestor/config.json` es opcional. Una clave desconocida o mal escrita impide arrancar y el
+`~/.config/managents/config.json` es opcional. Una clave desconocida o mal escrita impide arrancar y el
 mensaje dice cuál es. Hay un ejemplo en
-[`gestor/ejemplo/es/config.json`](../gestor/ejemplo/es/config.json).
+[`managents/ejemplo/es/config.json`](../managents/ejemplo/es/config.json).
 
 | Clave | Qué es | Por defecto |
 |---|---|---|
 | `boveda`, `proyectos` | Carpetas de las notas y de los repos | `~/Boveda`, `~/Projects` |
 | `sesiones`, `codex`, `opencode` | Dónde guarda sus datos cada herramienta | Las suyas habituales |
-| `cache`, `datos` | Lo que se puede regenerar y lo que se conserva | `~/.cache/gestor`, `~/.local/share/gestor` |
+| `cache`, `datos` | Lo que se puede regenerar y lo que se conserva | `~/.cache/managents`, `~/.local/share/managents` |
 | `papelera` | La del sistema, a donde van los proyectos borrados | `~/.local/share/Trash` |
 | `terminal` | Orden que abre la terminal externa; `{dir}` es el proyecto | Konsole |
 | `aviso_contexto` | Tokens a partir de los que una sesión es pesada | 150000 |
@@ -398,7 +398,7 @@ mensaje dice cuál es. Hay un ejemplo en
 primera versión con `termios.tcsetwinsize`, que usa la terminal del panel. La web, la demostración, los
 textos de cada idioma y el plugin de OpenCode van dentro como datos; una prueba comprueba que no se quede fuera ningún fichero.
 
-**Demostración.** `gestor --demo` monta en una carpeta temporal una bóveda, sesiones, costes y cuota
+**Demostración.** `managents --demo` monta en una carpeta temporal una bóveda, sesiones, costes y cuota
 inventados. En lugar de Claude Code abre un programa que simula un turno, así que no gasta tokens ni
 toca los datos reales. Usa el `config.json` de ejemplo cargado como uno de verdad: si deja de ser válido,
 las pruebas fallan. Al salir para sus servicios y borra la carpeta.

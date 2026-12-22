@@ -1,6 +1,6 @@
 import unittest
 
-from gestor.cuota import Cuota, Ventana, a_json, vigente
+from managents.cuota import Cuota, Ventana, a_json, vigente
 
 
 class LaCuota(unittest.TestCase):

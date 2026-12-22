@@ -1,18 +1,18 @@
 // Fase 3 de OpenCode con el `opencode` de verdad: la lista mezclada, la etiqueta, el buscador,
 // «Reanudar» una sesión de OpenCode (que la recuerde), «Volver» y una sesión nueva que pasa a ser la suya.
 //
-// El gestor, con `lanzar.py falso` y OPENCODE, OPENCODE_MODELO, OPENCODE_DATOS y RUTA_DEL_PROYECTO
+// ManAgents, con `lanzar.py falso` y OPENCODE, OPENCODE_MODELO, OPENCODE_DATOS y RUTA_DEL_PROYECTO
 // sobre una carpeta con sesiones de OpenCode; HOME y XDG_* de una instalación desechable (ver LEEME.md).
 // Envía dos mensajes al modelo de OPENCODE_MODELO.
 import { readFileSync } from 'node:fs';
 import { conectar, escucharFlujo, fotoDeTerminales } from './cdp.mjs';
 
-const P = process.argv[2]; // carpeta de trabajo: registros del gestor y capturas
+const P = process.argv[2]; // carpeta de trabajo: registros de ManAgents y capturas
 const TITULO = process.argv[3] || 'prueba uno'; // la sesión de OpenCode que se reanuda
 const PALABRA = process.argv[4] || 'vale'; // lo que respondió en ella
 if (!P) throw new Error('Falta la carpeta de trabajo (ver LEEME.md)');
 const PUERTO = 8791;
-const token = readFileSync(`${P}/gestor-falso.log`, 'utf8').match(/#t=([\w-]+)/)[1];
+const token = readFileSync(`${P}/managents-falso.log`, 'utf8').match(/#t=([\w-]+)/)[1];
 const paso = (texto) => console.log(`· ${texto}`);
 const filas = `[...document.querySelectorAll('section[aria-label="Sesiones"] li[data-id]')]`;
 const resumenDeFilas = `${filas}.map((li) => li.innerText.replace(/\\s+/g, ' ').trim()).join(' ‖ ')`;

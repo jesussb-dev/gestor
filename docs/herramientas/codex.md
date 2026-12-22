@@ -1,11 +1,11 @@
-# Codex en el Gestor
+# Codex en ManAgents
 
-Qué lee el Gestor de [Codex CLI](https://learn.chatgpt.com/codex/cli) y qué haría falta para abrir sesiones con
+Qué lee ManAgents de [Codex CLI](https://learn.chatgpt.com/codex/cli) y qué haría falta para abrir sesiones con
 él. El diseño general está en [`../diseno.md`](../diseno.md).
 
 ## Estado de la integración
 
-El Gestor solo lee de Codex la **cuota** y los **tokens** de cada proyecto. No abre sus sesiones, no las lista
+ManAgents solo lee de Codex la **cuota** y los **tokens** de cada proyecto. No abre sus sesiones, no las lista
 y no lanza agentes con él.
 
 **Nada de esto se ha probado con una cuenta de Codex.** De la versión 0.179.0 se han comprobado las opciones
@@ -14,8 +14,8 @@ la versión instalada, o de fuentes de la comunidad.
 
 ## Cuota y tokens
 
-Se leen de los registros `<CODEX_HOME>/sessions/AAAA/MM/DD/rollout-*.jsonl` (`gestor/herramientas/codex_cuota.py`).
-La carpeta es `~/.codex`, salvo que la configuración del Gestor diga otra en `codex`.
+Se leen de los registros `<CODEX_HOME>/sessions/AAAA/MM/DD/rollout-*.jsonl` (`managents/herramientas/codex_cuota.py`).
+La carpeta es `~/.codex`, salvo que la configuración de ManAgents diga otra en `codex`.
 
 | Dato | Dónde se busca |
 |---|---|
@@ -40,7 +40,7 @@ La carpeta es `~/.codex`, salvo que la configuración del Gestor diga otra en `c
 | «En vivo» | Ganchos parecidos a los de Claude Code | Son de usuario o de proyecto, no de una sesión, y necesitan confianza |
 | Agente autónomo | `codex exec --json`, `--worktree`, `--sandbox`, `--ask-for-approval never` | Cómo listarlo y pararlo; el tope podría llevarlo systemd, como con OpenCode |
 
-Los dos puntos difíciles son el resumen de arranque y los ganchos. El Gestor los pasa solo a la sesión que
+Los dos puntos difíciles son el resumen de arranque y los ganchos. ManAgents los pasa solo a la sesión que
 abre, sin tocar el repo ni los ajustes de la persona, y Codex no documenta una forma directa de hacerlo.
 
 ## Comportamientos a tener en cuenta

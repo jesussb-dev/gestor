@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { conectar } from './cdp.mjs';
 
 // Crear un proyecto desde «+», con la demostración (no toca nada de nadie):
-//   gestor --demo --no-abrir > <carpeta>/demo.log
+//   managents --demo --no-abrir > <carpeta>/demo.log
 // Uso: [PUERTO_CHROME=9333] node proyecto-nuevo.mjs <carpeta>
 const P = process.argv[2];
 if (!P) throw new Error('Falta la carpeta de trabajo (ver LEEME.md)');

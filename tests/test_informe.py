@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from gestor import boveda, informe
+from managents import boveda, informe
 
 HORA = "2026-12-20T10:00:00.000Z"
 
@@ -330,7 +330,7 @@ class LasAfirmaciones(unittest.TestCase):
         self.assertEqual(informe.leer_afirmaciones(self.ruta), ([], [], "El agente no dejó sus afirmaciones."))
         self.assertIn("no es JSON válido", self.escribir("{ no")[2])
         self.assertEqual(self.escribir({"otra": 1})[2], "El fichero de afirmaciones no trae la lista «afirmaciones».")
-        self.assertIn("antes de que el gestor pidiera", informe.leer_afirmaciones(None)[2])
+        self.assertIn("antes de que ManAgents pidiera", informe.leer_afirmaciones(None)[2])
 
     def test_no_se_cotejan_mas_de_las_que_caben(self):
         afirmaciones, _, problema = self.escribir([{"afirmacion": str(n)} for n in range(informe.MAS_AFIRMACIONES + 5)])
@@ -506,7 +506,7 @@ class Componer(unittest.TestCase):
             setattr(datos, clave, valor)
         return datos
 
-    def test_lleva_lo_que_mide_el_gestor_y_lo_que_dice_el_agente_con_su_marca(self):
+    def test_lleva_lo_que_mide_managents_y_lo_que_dice_el_agente_con_su_marca(self):
         texto = informe.componer(self.datos())
         cabecera, cuerpo = boveda.leer_cabecera(texto)
         self.assertEqual((cabecera["agente"], cabecera["tarea"], cabecera["estado"]), ("cb35fa6e", "Añadir prueba", "terminado"))
@@ -627,7 +627,7 @@ class Guardar(unittest.TestCase):
         self.assertEqual(afirmaciones, datos / "agentes" / "Demo-2026-12-20-0905-auto-x.afirmaciones.json")
         self.assertEqual(guardado, self.notas / "Informes" / "2026-12-20-0905-auto-x.md")
 
-    def test_el_borrador_va_en_los_datos_del_gestor_y_el_registro_junto_al_informe(self):
+    def test_el_borrador_va_en_los_datos_de_managents_y_el_registro_junto_al_informe(self):
         datos = Path(self.notas).parent / "datos"
         self.assertEqual(informe.borrador(datos, "cb35fa6e"), datos / "agentes" / "cb35fa6e.informe.md")
         self.assertEqual(

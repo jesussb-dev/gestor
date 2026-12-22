@@ -6,10 +6,10 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from gestor import agentes, herramientas, sesiones
-from gestor.cuota import Cuota, Ventana
-from gestor.herramientas import Capacidades, FalloDeHerramienta
-from gestor.herramientas.claude_code import ClaudeCode
+from managents import agentes, herramientas, sesiones
+from managents.cuota import Cuota, Ventana
+from managents.herramientas import Capacidades, FalloDeHerramienta
+from managents.herramientas.claude_code import ClaudeCode
 from tests.test_servidor import ID, OTRO_ID, ConServidor
 
 PROYECTO = SimpleNamespace(nombre="Demo")

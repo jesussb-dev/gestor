@@ -1,17 +1,17 @@
-/* Fuente de los estilos del panel. Se compila con `npm run css` a gestor/web/estilo.css.
+/* Fuente de los estilos del panel. Se compila con `npm run css` a managents/web/estilo.css.
    La interfaz usa utilidades de Tailwind; aquí solo van el tema y lo que no cabe en clases:
    los rótulos que la escena 3D coloca sobre el visor, la casilla de las tareas, el Markdown
-   y el margen de la terminal (xterm.js trae su hoja en gestor/web/vendor/xterm/). */
+   y el margen de la terminal (xterm.js trae su hoja en managents/web/vendor/xterm/). */
 
 @import "tailwindcss" source(none);
-@source "../gestor/web/index.html";
-@source "../gestor/web/app.js";
-@source "../gestor/web/md.js";
-@source "../gestor/web/sesion.js";
-@source "../gestor/web/terminal.js";
-@source "../gestor/web/vivo.js";
+@source "../managents/web/index.html";
+@source "../managents/web/app.js";
+@source "../managents/web/md.js";
+@source "../managents/web/sesion.js";
+@source "../managents/web/terminal.js";
+@source "../managents/web/vivo.js";
 
-/* Tipografía del panel: Outfit, variable de 100 a 900, copiada en gestor/web/vendor/fuentes/.
+/* Tipografía del panel: Outfit, variable de 100 a 900, copiada en managents/web/vendor/fuentes/.
    Solo trae el juego latino: lo que le falte (≈, →) sale con la fuente del sistema.
    Su x es más baja que la de Noto Sans; `size-adjust` la agranda para que el texto no se vea
    más pequeño sin tocar los tamaños ni el código en línea. */

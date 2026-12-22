@@ -3,7 +3,7 @@
 import json
 import time
 
-from gestor import sesiones, vivo
+from managents import sesiones, vivo
 from tests.test_servidor import ID, ConServidor
 
 
@@ -100,7 +100,7 @@ class CodexEnElPanel(ConServidor):
 
 class OpenCodeEnElPanel(ConServidor):
     def con_uso(self, valores):
-        from gestor.herramientas.opencode import OpenCode
+        from managents.herramientas.opencode import OpenCode
 
         llamadas = []
 

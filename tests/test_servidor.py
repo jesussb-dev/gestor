@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from gestor import agentes, config, idioma, informe, servicios, servidor, sesiones, terminales, vivo
+from managents import agentes, config, idioma, informe, servicios, servidor, sesiones, terminales, vivo
 from tests.test_servicios import Maquina, contenedor
 
 TOKEN = "token-de-prueba"
@@ -155,11 +155,11 @@ class ConServidor(unittest.TestCase):
         conexion.putrequest(metodo, ruta, skip_host=True)
         conexion.putheader("Host", host or f"127.0.0.1:{self.puerto}")
         if token is not None:
-            conexion.putheader("X-Gestor-Token", token)
+            conexion.putheader("X-ManAgents-Token", token)
         if origen is not None:
             conexion.putheader("Origin", origen)
         if tamano is not None:
-            conexion.putheader("X-Gestor-Tamano", tamano)
+            conexion.putheader("X-ManAgents-Tamano", tamano)
         datos = crudo if crudo is not None else (json.dumps(cuerpo).encode() if cuerpo is not None else None)
         if datos is not None:
             conexion.putheader("Content-Type", "application/json")
@@ -185,7 +185,7 @@ class ConServidor(unittest.TestCase):
         conexion.putrequest("GET", "/api/terminales/flujo", skip_host=True)
         conexion.putheader("Host", f"127.0.0.1:{self.puerto}")
         if token is not None:
-            conexion.putheader("X-Gestor-Token", token)
+            conexion.putheader("X-ManAgents-Token", token)
         conexion.endheaders()
         respuesta = conexion.getresponse()
         self.addCleanup(respuesta.close)
@@ -249,7 +249,7 @@ class Seguridad(ConServidor):
         self.assertIn("<title>", pagina)
         self.assertNotIn(TOKEN, pagina)
 
-    def test_la_biblioteca_3d_se_sirve_desde_el_propio_gestor(self):
+    def test_la_biblioteca_3d_se_sirve_desde_el_propio_managents(self):
         for ruta in (
             "/vendor/three.module.js",
             "/vendor/three.core.js",
@@ -262,7 +262,7 @@ class Seguridad(ConServidor):
             self.assertTrue(self.tipo.startswith("text/javascript"), ruta)
             self.assertTrue(contenido, ruta)
 
-    def test_la_terminal_web_se_sirve_desde_el_propio_gestor(self):
+    def test_la_terminal_web_se_sirve_desde_el_propio_managents(self):
         for ruta, exporta in (
             ("/vendor/xterm/xterm.js", "Terminal"),
             ("/vendor/xterm/addon-fit.js", "FitAddon"),
@@ -300,7 +300,7 @@ class Seguridad(ConServidor):
         self.assertTrue(self.tipo.startswith("text/css"))
         self.assertIn("--color-oro", contenido)
 
-    def test_las_tipografias_se_sirven_desde_el_propio_gestor(self):
+    def test_las_tipografias_se_sirven_desde_el_propio_managents(self):
         _, estilos = self.pedir("GET", "/estilo.css", token=None)
         rutas = sorted(set(re.findall(r"url\([\"']?([^)\"']+)", estilos)))
         self.assertTrue(rutas, "la hoja de estilos no declara ninguna tipografía")
@@ -311,7 +311,7 @@ class Seguridad(ConServidor):
             self.assertEqual(self.tipo, "font/woff2", ruta)
             self.assertEqual(contenido[:4], b"wOF2", ruta)
 
-    def test_la_politica_solo_deja_cargar_tipografias_del_propio_gestor(self):
+    def test_la_politica_solo_deja_cargar_tipografias_del_propio_managents(self):
         self.pedir("GET", "/", token=None)
         self.assertIn("font-src 'self';", self.politica)
 
@@ -336,7 +336,7 @@ class Seguridad(ConServidor):
 class ElIdioma(ConServidor):
     def setUp(self):
         super().setUp()
-        parche = mock.patch("gestor.idioma._actual", "es")  # elegir uno lo cambia para todo el proceso
+        parche = mock.patch("managents.idioma._actual", "es")  # elegir uno lo cambia para todo el proceso
         parche.start()
         self.addCleanup(parche.stop)
 
@@ -360,7 +360,7 @@ class ElIdioma(ConServidor):
 
     def test_la_pagina_no_deja_huecos_sin_rellenar(self):
         for codigo in idioma.IDIOMAS:
-            with self.subTest(codigo), mock.patch("gestor.idioma._actual", codigo):
+            with self.subTest(codigo), mock.patch("managents.idioma._actual", codigo):
                 self.assertNotIn("{{", self.pedir("GET", "/", token=None)[1])
 
     def test_la_pagina_sabe_los_idiomas_que_hay_y_como_se_llama_cada_campo_de_la_bitacora(self):
@@ -399,7 +399,7 @@ class Proyectos(ConServidor):
             return (self.pedir("GET", "/api/proyectos")[1]["proyectos"][0]["resumen"], self.pedir("GET", "/api/proyecto?nombre=Demo")[1]["resumen"])
 
         self.assertEqual(resumenes(), ("De qué va la demo",) * 2)
-        with mock.patch("gestor.idioma._actual", "en"):
+        with mock.patch("managents.idioma._actual", "en"):
             self.assertEqual(resumenes(), ("What the demo is about",) * 2)
             ficha.write_text(ficha.read_text().replace("What the demo is about", ""))
             self.assertEqual(resumenes(), ("De qué va la demo",) * 2)  # vacío es como no tenerlo
@@ -732,12 +732,12 @@ class SesionesDentro(ConServidor):
         self.assertEqual(self.lanzamientos, [])
 
     def test_la_sesion_no_hereda_las_marcas_de_otra_sesion_de_claude(self):
-        marcas = {"CLAUDE_CODE_CHILD_SESSION": "1", "CLAUDECODE": "1", "GESTOR_DE_PRUEBA": "si"}
+        marcas = {"CLAUDE_CODE_CHILD_SESSION": "1", "CLAUDECODE": "1", "MANAGENTS_DE_PRUEBA": "si"}
         with mock.patch.dict("os.environ", marcas):
             self.pedir("POST", "/api/sesion", {"proyecto": "Demo"})
             self.pedir("POST", "/api/ficha", {"proyecto": "SinFicha"})
         for pedida in self.abiertas.pedidas:
-            self.assertEqual(pedida["entorno"].get("GESTOR_DE_PRUEBA"), "si")
+            self.assertEqual(pedida["entorno"].get("MANAGENTS_DE_PRUEBA"), "si")
             self.assertNotIn("CLAUDE_CODE_CHILD_SESSION", pedida["entorno"])
             self.assertNotIn("CLAUDECODE", pedida["entorno"])
         self.assertEqual(len(self.abiertas.pedidas), 2)
@@ -898,14 +898,14 @@ class EnVivo(ConServidor):
         self.hasta(respuesta, al_dia)
         apunte = {
             "s": "antes", "t": time.time(), "sesion": terminal["sesion"], "h": "Edit", "id": "t1",
-            "ruta": str(self.repo / "gestor" / "vivo.py"),
+            "ruta": str(self.repo / "managents" / "vivo.py"),
         }
         with open(avisos, "a", encoding="utf-8") as fichero:
             fichero.write(json.dumps(apunte) + "\n")
         self.panel.vigia.paso()
         ahora = self.vivo_de(respuesta, terminal["id"], lambda vivo: vivo["archivos"]["lista"])
         (archivo,) = ahora["archivos"]["lista"]
-        self.assertEqual((archivo["ruta"], archivo["ahora"], archivo["accion"]), ("gestor/vivo.py", True, "editando"))
+        self.assertEqual((archivo["ruta"], archivo["ahora"], archivo["accion"]), ("managents/vivo.py", True, "editando"))
 
     def test_el_gancho_de_verdad_avisa_al_panel(self):
         terminal, ajustes, _ = self.abrir()
@@ -1182,7 +1182,7 @@ class TerminalesPorHttp(ConServidor):
 
 
 class Parada(unittest.TestCase):
-    def test_al_parar_el_gestor_se_cierran_las_terminales(self):
+    def test_al_parar_managents_se_cierran_las_terminales(self):
         pasos = []
         panel = mock.Mock()
         panel.parar.side_effect = lambda: pasos.append("terminales")
@@ -1193,7 +1193,7 @@ class Parada(unittest.TestCase):
             cierre(este)
 
         with (
-            mock.patch("gestor.idioma._actual", "es"),  # `main` pone el del sistema: que no se quede para otras pruebas
+            mock.patch("managents.idioma._actual", "es"),  # `main` pone el del sistema: que no se quede para otras pruebas
             mock.patch.dict(servidor.os.environ, {"LC_ALL": "es_ES.UTF-8"}),
             mock.patch.object(servidor.config, "cargar", return_value=config.Configuracion(datos=Path("/no/existe"))),
             mock.patch.object(servidor.detectar, "detectar", return_value=([], [])),
@@ -1210,7 +1210,7 @@ class Parada(unittest.TestCase):
         configuracion = config.Configuracion(datos=Path("/no/existe"))
         detectadas = [mock.sentinel.opencode]
         with (
-            mock.patch("gestor.idioma._actual", "es"),  # `main` pone el del sistema: que no se quede para otras pruebas
+            mock.patch("managents.idioma._actual", "es"),  # `main` pone el del sistema: que no se quede para otras pruebas
             mock.patch.dict(servidor.os.environ, {"LC_ALL": "es_ES.UTF-8"}),
             mock.patch.object(servidor.config, "cargar", return_value=configuracion),
             mock.patch.object(servidor.detectar, "detectar", return_value=(detectadas, ["no se encuentra «/o/oc»"])) as detectar,
@@ -1222,7 +1222,7 @@ class Parada(unittest.TestCase):
 
         detectar.assert_called_once_with(configuracion)
         self.assertIs(panel.call_args.kwargs["detectadas"], detectadas)
-        imprimir.assert_any_call("gestor: no se encuentra «/o/oc»", file=sys.stderr)
+        imprimir.assert_any_call("managents: no se encuentra «/o/oc»", file=sys.stderr)
 
 
     def test_al_arrancar_se_pone_el_idioma_recordado_y_si_no_lo_hay_el_del_sistema(self):
@@ -1234,7 +1234,7 @@ class Parada(unittest.TestCase):
                     Path(datos, "idioma").write_text(guardado, encoding="utf-8")
                 with (
                     self.subTest(guardado=guardado, del_sistema=del_sistema),
-                    mock.patch("gestor.idioma._actual", "es"),
+                    mock.patch("managents.idioma._actual", "es"),
                     mock.patch.dict(servidor.os.environ, {"LC_ALL": del_sistema, "LANGUAGE": ""}),
                     mock.patch.object(servidor.config, "cargar", return_value=config.Configuracion(datos=Path(datos))),
                     mock.patch.object(servidor.detectar, "detectar", return_value=([], [])),
@@ -1244,11 +1244,11 @@ class Parada(unittest.TestCase):
                 ):
                     servidor.main(["--no-abrir"])
                     self.assertEqual(idioma.actual(), esperado)
-                    imprimir.assert_called_with({"es": "\nGestor parado.", "en": "\nGestor stopped."}[esperado])
+                    imprimir.assert_called_with({"es": "\nManAgents parado.", "en": "\nManAgents stopped."}[esperado])
 
 
 class Servicios(ConServidor):
-    UNIDAD = "gestor-Demo-api.service"
+    UNIDAD = "managents-Demo-api.service"
 
     def activo(self, palabra):
         self.maquina.responder(
@@ -1318,7 +1318,7 @@ class Servicios(ConServidor):
             self.assertNotIn(intruso, junta + " ")
 
     def test_un_servicio_que_no_esta_en_la_configuracion_da_404_y_no_ejecuta_nada(self):
-        for servicio in ("nada", "../api", "gestor-Demo-api.service"):
+        for servicio in ("nada", "../api", "managents-Demo-api.service"):
             with self.subTest(servicio):
                 estado, datos = self.pedir(
                     "POST", "/api/servicio", {"proyecto": "Demo", "servicio": servicio, "accion": "arrancar"}
@@ -1642,7 +1642,7 @@ class Agentes(ConServidor):
         self.acabado(*self.PRUEBAS, self.FIN, afirmaciones=self.DICE)
         informe = f"/api/informe?nombre=Demo&id={self.CORTO}"
         self.assertTrue(self.pedir("GET", informe)[1]["informe"].startswith("# Informe del agente"))
-        with mock.patch("gestor.idioma._actual", "en"):
+        with mock.patch("managents.idioma._actual", "en"):
             self.assertTrue(self.pedir("GET", informe)[1]["informe"].startswith("# Agent report"))
         self.assertIn("idioma: en\n", self.borrador().read_text(encoding="utf-8"))
 
@@ -1733,11 +1733,11 @@ class Agentes(ConServidor):
         self.assertIn("trabajando", datos["error"])
         self.assertEqual(self.en_la_boveda(), [])
 
-    def test_no_se_conserva_una_sesion_que_no_lanzo_el_gestor_ni_una_que_no_es_del_proyecto(self):
+    def test_no_se_conserva_una_sesion_que_no_lanzo_managents_ni_una_que_no_es_del_proyecto(self):
         self.hay(self.sesion(name="Errores backend", state="done"))
         estado, datos = self.conservar()
         self.assertEqual(estado, 409)
-        self.assertIn("lanza el gestor", datos["error"])
+        self.assertIn("lanza ManAgents", datos["error"])
         self.assertEqual(self.conservar("b67bcced")[0], 404)
         self.assertEqual(self.en_la_boveda(), [])
 
@@ -1813,7 +1813,7 @@ class Agentes(ConServidor):
         self.assertEqual(self.borrar_agente("b67bcced")[0], 404)
         self.assertEqual(self.maquina.lanzadas(["claude", "rm"]), [])
 
-    def test_una_sesion_que_no_lanzo_el_gestor_no_tiene_informe(self):
+    def test_una_sesion_que_no_lanzo_managents_no_tiene_informe(self):
         self.hay(self.sesion(name="Errores backend"))
         estado, _ = self.pedir("GET", f"/api/informe?nombre=Demo&id={self.CORTO}")
         self.assertEqual(estado, 409)
@@ -1821,7 +1821,7 @@ class Agentes(ConServidor):
 
 class PaginaQueSeVa(ConServidor):
     """La página corta conexiones sin avisar: al recargar, al cerrar la pestaña o si el navegador
-    descarta una petición de `vigilar` que aún espera. No es un fallo del gestor y no se cuenta en
+    descarta una petición de `vigilar` que aún espera. No es un fallo de ManAgents y no se cuenta en
     su terminal; un fallo de verdad, sí."""
 
     def setUp(self):
@@ -1848,7 +1848,7 @@ class PaginaQueSeVa(ConServidor):
     def cabeceras(self, metodo, ruta, *mas):
         return "".join(
             f"{linea}\r\n"
-            for linea in (f"{metodo} {ruta} HTTP/1.1", f"Host: 127.0.0.1:{self.puerto}", f"X-Gestor-Token: {TOKEN}", *mas)
+            for linea in (f"{metodo} {ruta} HTTP/1.1", f"Host: 127.0.0.1:{self.puerto}", f"X-ManAgents-Token: {TOKEN}", *mas)
         )
 
     @staticmethod
@@ -1907,7 +1907,7 @@ class PaginaQueSeVa(ConServidor):
         self.assertIn("RuntimeError: roto", self.terminal.getvalue())
 
     def test_un_corte_dentro_del_panel_no_se_confunde_con_la_pagina(self):
-        """Una tubería rota de una orden que lanza el panel es un fallo del gestor, no de la página."""
+        """Una tubería rota de una orden que lanza el panel es un fallo de ManAgents, no de la página."""
         with mock.patch.object(self.panel, "proyectos", side_effect=BrokenPipeError(32, "Broken pipe")):
             estado, _ = self.pedir("GET", "/api/proyectos")
         self.assertEqual(estado, 500)

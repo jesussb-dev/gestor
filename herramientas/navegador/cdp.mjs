@@ -86,7 +86,7 @@ export async function conectar(puerto, url) {
     })()`);
     if (!hecho) throw new Error(`No hay nada que pulsar: ${selectorOTexto}`);
   };
-  // Ir a una dirección. Si la página ya estaba en ese sitio con otra llave (un gestor anterior),
+  // Ir a una dirección. Si la página ya estaba en ese sitio con otra llave (un ManAgents anterior),
   // cambiar solo la llave no la recarga: se sale antes a una página en blanco.
   const ir = async (direccion) => {
     await enviar('Page.navigate', { url: 'about:blank' });
@@ -151,7 +151,7 @@ export function escucharFlujo(puerto, token) {
   const sucesos = [];
   const control = new AbortController();
   (async () => {
-    const respuesta = await fetch(`http://127.0.0.1:${puerto}/api/terminales/flujo`, { headers: { 'X-Gestor-Token': token }, signal: control.signal });
+    const respuesta = await fetch(`http://127.0.0.1:${puerto}/api/terminales/flujo`, { headers: { 'X-ManAgents-Token': token }, signal: control.signal });
     const lector = respuesta.body.getReader();
     const descodificador = new TextDecoder();
     const textos = new Map();

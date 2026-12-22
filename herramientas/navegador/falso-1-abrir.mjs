@@ -1,17 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { conectar, escucharFlujo, fotoDeTerminales } from './cdp.mjs';
 
-const P = process.argv[2]; // carpeta de trabajo: registros del gestor y capturas
+const P = process.argv[2]; // carpeta de trabajo: registros de ManAgents y capturas
 if (!P) throw new Error('Falta la carpeta de trabajo (ver LEEME.md)');
 const PUERTO = 8791;
-const token = readFileSync(`${P}/gestor-falso.log`, 'utf8').match(/#t=([\w-]+)/)[1];
+const token = readFileSync(`${P}/managents-falso.log`, 'utf8').match(/#t=([\w-]+)/)[1];
 const paso = (texto) => console.log(`· ${texto}`);
 
 const flujo = escucharFlujo(PUERTO, token);
 const c = await conectar(9333);
 await c.tamano(1500, 950);
 await c.ir(`http://127.0.0.1:${PUERTO}/#t=${token}`);
-await c.hasta(`document.querySelector('h1')?.textContent === 'Gestor'`, 20000, 'cabina pintada');
+await c.hasta(`document.querySelector('h1')?.textContent === 'ManAgents'`, 20000, 'cabina pintada');
 await c.dormir(1500);
 await c.captura(`${P}/f1-cabina.png`);
 paso(`cabina: botones ${await c.evaluar(`[...document.querySelectorAll('button')].filter(b => b.offsetParent).map(b => b.textContent.trim() || b.title).join(' | ')`)}`);

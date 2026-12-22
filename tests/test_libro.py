@@ -5,7 +5,7 @@ import time
 import unittest
 from pathlib import Path
 
-from gestor.libro import Libro
+from managents.libro import Libro
 
 ENERO = time.mktime((2026, 1, 15, 12, 0, 0, 0, 0, -1))
 FEBRERO = time.mktime((2026, 2, 15, 12, 0, 0, 0, 0, -1))

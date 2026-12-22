@@ -7,7 +7,7 @@ import time
 import unittest
 from pathlib import Path
 
-from gestor import config, servicios
+from managents import config, servicios
 
 CAMINO = "/usr/local/bin:/usr/bin"
 
@@ -75,7 +75,7 @@ class Base(unittest.TestCase):
             ejecutar=self.maquina.ejecutar, puerto_abierto=self.maquina.puerto_abierto, camino=CAMINO
         )
 
-    def activo(self, palabra, unidad="gestor-Demo-backend.service"):
+    def activo(self, palabra, unidad="managents-Demo-backend.service"):
         codigo = 0 if palabra == "active" else 3
         self.maquina.responder(
             ["systemctl", "--user", "is-active", unidad], servicios.Resultado(codigo, palabra + "\n", "")
@@ -141,11 +141,11 @@ class Definir(unittest.TestCase):
 
 class Unidad(unittest.TestCase):
     def test_lleva_el_proyecto_y_el_servicio(self):
-        self.assertEqual(servicios.unidad("MiProyecto", "backend"), "gestor-MiProyecto-backend.service")
+        self.assertEqual(servicios.unidad("MiProyecto", "backend"), "managents-MiProyecto-backend.service")
 
     def test_un_nombre_con_espacios_o_acentos_da_una_unidad_que_systemd_acepta(self):
         unidad = servicios.unidad("Mi diseño nº 2", "api")
-        self.assertRegex(unidad, r"^gestor-[A-Za-z0-9-]+-api\.service$")
+        self.assertRegex(unidad, r"^managents-[A-Za-z0-9-]+-api\.service$")
 
     def test_dos_proyectos_parecidos_no_comparten_unidad(self):
         self.assertNotEqual(servicios.unidad("Mi proyecto", "api"), servicios.unidad("Mi-proyecto", "api"))
@@ -163,7 +163,7 @@ class Ordenes(Base):
         corte = orden.index("--")
         opciones, lanzada = orden[:corte], orden[corte + 1 :]
         self.assertEqual(opciones[:2], ["systemd-run", "--user"])
-        self.assertIn("--unit=gestor-Demo-backend.service", opciones)
+        self.assertIn("--unit=managents-Demo-backend.service", opciones)
         self.assertIn(f"--working-directory={self.repo / 'backend'}", opciones)
         self.assertIn(f"--setenv=PATH={CAMINO}", opciones)
         self.assertIn("--setenv=PERFIL=local", opciones)
@@ -270,7 +270,7 @@ class Estado(Base):
                 self.assertEqual(estado["puerto"], 8080)
 
     def test_un_proceso_sin_puerto_esta_en_marcha_en_cuanto_su_unidad_esta_activa(self):
-        self.activo("active", "gestor-Demo-cola.service")
+        self.activo("active", "managents-Demo-cola.service")
         self.assertEqual(self.operador.estado(self.proyecto, self.cola)["estado"], "en_marcha")
 
     def test_si_falta_docker_no_se_sabe_y_se_dice_por_que(self):
@@ -305,7 +305,7 @@ class Arrancar(Base):
         resultado = self.operador.arrancar(self.proyecto, self.backend)
         self.assertEqual(resultado, {"pendiente": False})
         ordenes = [paso["orden"] for paso in self.maquina.ordenes]
-        limpiar = ordenes.index(["systemctl", "--user", "reset-failed", "gestor-Demo-backend.service"])
+        limpiar = ordenes.index(["systemctl", "--user", "reset-failed", "managents-Demo-backend.service"])
         (lanzar,) = self.maquina.lanzadas(["systemd-run"])
         self.assertLess(limpiar, ordenes.index(lanzar["orden"]))
         self.assertEqual(lanzar["orden"], servicios.orden_de_arranque(self.proyecto, self.backend, CAMINO))
@@ -360,8 +360,8 @@ class Parar(Base):
         self.assertEqual(
             [paso["orden"] for paso in self.maquina.ordenes],
             [
-                ["systemctl", "--user", "stop", "--no-block", "gestor-Demo-backend.service"],
-                ["systemctl", "--user", "reset-failed", "gestor-Demo-backend.service"],
+                ["systemctl", "--user", "stop", "--no-block", "managents-Demo-backend.service"],
+                ["systemctl", "--user", "reset-failed", "managents-Demo-backend.service"],
             ],
         )
 
@@ -390,7 +390,7 @@ class Registro(Base):
         texto = self.operador.registro(self.proyecto, self.backend)
         self.assertEqual(texto, "INFO arrancado\nlisto\n")
         (paso,) = self.maquina.ordenes
-        self.assertEqual(paso["orden"][:3], ["journalctl", "--user", "--unit=gestor-Demo-backend.service"])
+        self.assertEqual(paso["orden"][:3], ["journalctl", "--user", "--unit=managents-Demo-backend.service"])
         self.assertIn("--no-pager", paso["orden"])
 
     def test_el_de_compose_son_las_ultimas_lineas_de_sus_contenedores(self):
@@ -450,7 +450,7 @@ class Ejecutar(unittest.TestCase):
 
     def test_una_orden_que_no_existe_es_un_error_del_sistema(self):
         with self.assertRaises(OSError):
-            servicios.ejecutar(["/no/existe/gestor-prueba"])
+            servicios.ejecutar(["/no/existe/managents-prueba"])
 
 
 class PuertoAbierto(unittest.TestCase):

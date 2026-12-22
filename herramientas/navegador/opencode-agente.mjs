@@ -5,7 +5,7 @@ import { conectar } from './cdp.mjs';
 // (una que acaba sola, una que corta el tope y una que se para a mano), espera, mira su informe, conserva
 // el de la primera, abre su registro y su sesión, y borra los agentes. Gasta lo que cueste el modelo de
 // OpenCode configurado (con uno gratuito, nada; pero sus encargos y el repo de juguete van a quien lo sirve).
-// Uso: node opencode-agente.mjs <carpeta> [minutos de espera], con el gestor lanzado como dice LEEME.md
+// Uso: node opencode-agente.mjs <carpeta> [minutos de espera], con ManAgents lanzado como dice LEEME.md
 // («El agente autónomo con OpenCode»): el `claude` de mentira, un `HOME` nuevo y TOPE_AGENTE=3.
 const P = process.argv[2];
 if (!P) throw new Error('Falta la carpeta de trabajo (ver LEEME.md)');
@@ -13,7 +13,7 @@ const PUERTO = 8791;
 const ESPERA = Number(process.argv[3] || 8) * 60_000;
 const DATOS = `${P}/datos-falso`;
 const SALIDA = process.env.CAPTURAS || P;
-const token = readFileSync(`${P}/gestor-falso.log`, 'utf8').match(/#t=([\w-]+)/)[1];
+const token = readFileSync(`${P}/managents-falso.log`, 'utf8').match(/#t=([\w-]+)/)[1];
 const paso = (texto) => console.log(`· ${new Date().toLocaleTimeString()} ${texto}`);
 const TEXTO = (selector) => `(document.querySelector(${JSON.stringify(selector)})?.innerText || '').replace(/\\s*\\n\\s*/g, ' | ')`;
 const AGENTES = '[aria-label="Agentes"]';
@@ -24,7 +24,7 @@ const comprobar = (cierto, que) => {
   paso(`✓ ${que}`);
 };
 const enLaBoveda = () => {
-  const carpeta = `${DATOS}/Boveda/Proyectos/Gestor/Informes`;
+  const carpeta = `${DATOS}/Boveda/Proyectos/ManAgents/Informes`;
   return existsSync(carpeta) ? readdirSync(carpeta).sort() : [];
 };
 // La tarjeta de un agente, por un trozo de su tarea: su identificador y lo que dice.
@@ -34,7 +34,7 @@ const tarjeta = (trozo) => `(() => {
 })()`;
 const informeDe = async (id) => {
   await c.clic(`[data-foco="informe-${id}"]`);
-  await c.hasta(`document.querySelector('${VENTANA}')?.innerText.includes('Lo que mide el gestor')`, 15000, `informe de ${id}`);
+  await c.hasta(`document.querySelector('${VENTANA}')?.innerText.includes('Lo que mide ManAgents')`, 15000, `informe de ${id}`);
   await c.dormir(1200);
   const texto = await c.evaluar(`document.querySelector('${VENTANA}').innerText`);
   return texto;
@@ -44,7 +44,7 @@ const cerrar = () => c.evaluar(`document.querySelector('${VENTANA}')?.close()`);
 const c = await conectar(9333);
 await c.tamano(1500, 950);
 await c.ir(`http://127.0.0.1:${PUERTO}/?escena=no#t=${token}`);
-await c.hasta(`document.querySelector('h1')?.textContent === 'Gestor'`, 20000, 'cabina pintada');
+await c.hasta(`document.querySelector('h1')?.textContent === 'ManAgents'`, 20000, 'cabina pintada');
 await c.dormir(1500);
 
 // 1. Lanzar cada tarea #auto con OpenCode

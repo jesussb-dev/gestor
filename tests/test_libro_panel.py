@@ -2,7 +2,7 @@
 
 import json
 
-from gestor import sesiones
+from managents import sesiones
 from tests.test_servidor import ID, OTRO_ID, ConServidor
 
 

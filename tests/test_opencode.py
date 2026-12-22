@@ -11,11 +11,11 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from gestor import config, servicios, servidor, sesiones, vivo
-from gestor.herramientas import Capacidades, FalloDeHerramienta, opencode_base
-from gestor.herramientas.detectar import SIN_MODELO, Detectada
-from gestor.herramientas.opencode import FRENO, GANCHO, OpenCode
-from gestor.herramientas.opencode_agentes import AgentesDeOpenCode
+from managents import config, servicios, servidor, sesiones, vivo
+from managents.herramientas import Capacidades, FalloDeHerramienta, opencode_base
+from managents.herramientas.detectar import SIN_MODELO, Detectada
+from managents.herramientas.opencode import FRENO, GANCHO, OpenCode
+from managents.herramientas.opencode_agentes import AgentesDeOpenCode
 from tests.test_config import CarpetaTemporal
 from tests.test_precalentar import Lenta
 from tests.test_servicios import Maquina
@@ -25,7 +25,7 @@ PROYECTO = SimpleNamespace(nombre="Demo")
 MODELO = "opencode/deepseek-v4.1-flash-free"
 SES = "ses_d73bbef65ffeq3bCG7sgHzEyMd"  # un identificador como los de la 1.19.6
 
-# Las dos tablas que lee el Gestor, tal como las crea OpenCode 1.19.6 (copiadas de una base real).
+# Las dos tablas que lee ManAgents, tal como las crea OpenCode 1.19.6 (copiadas de una base real).
 ESQUEMA_1_19_6 = """
 CREATE TABLE `session` (
   `id` text PRIMARY KEY, `project_id` text NOT NULL, `workspace_id` text, `parent_id` text,
@@ -224,12 +224,12 @@ class Adaptador(unittest.TestCase):
         ajustes = json.loads(orden[1].split("=", 1)[1])
         self.assertEqual(ajustes["plugin"], [GANCHO.as_uri()])
         self.assertEqual(ajustes["instructions"], ["/r.md"])
-        self.assertEqual(orden[2:4], ["GESTOR_AVISOS=/c/avisos.jsonl", f"GESTOR_MODELO={MODELO}"])
-        self.assertEqual(orden[4], f"GESTOR_FRENO={FRENO}")
+        self.assertEqual(orden[2:4], ["MANAGENTS_AVISOS=/c/avisos.jsonl", f"MANAGENTS_MODELO={MODELO}"])
+        self.assertEqual(orden[4], f"MANAGENTS_FRENO={FRENO}")
         self.assertTrue(GANCHO.is_file())
         sin = OpenCode(MODELO).orden_de_sesion(PROYECTO, None, Path("/r.md"), "hoy")
         self.assertNotIn("plugin", json.loads(sin[1].split("=", 1)[1]))
-        self.assertFalse(any(parte.startswith("GESTOR_AVISOS") for parte in sin))
+        self.assertFalse(any(parte.startswith("MANAGENTS_AVISOS") for parte in sin))
 
     def test_precalentar_carga_el_mismo_plugin_sin_abrir_la_interfaz(self):
         herramienta = OpenCode(MODELO, ejecutable="/opt/opencode")
@@ -305,10 +305,10 @@ console.log(JSON.stringify(salidas));
 class ElFrenoDelModelo(unittest.TestCase):
     def enviar(self, *mensajes, pedido="p/bueno"):
         with tempfile.TemporaryDirectory() as carpeta:
-            entorno = {"PATH": "/usr/bin:/bin", "GESTOR_AVISOS": str(Path(carpeta) / "a.jsonl")}
+            entorno = {"PATH": "/usr/bin:/bin", "MANAGENTS_AVISOS": str(Path(carpeta) / "a.jsonl")}
             if pedido:
-                entorno["GESTOR_MODELO"] = pedido
-                entorno["GESTOR_FRENO"] = FRENO
+                entorno["MANAGENTS_MODELO"] = pedido
+                entorno["MANAGENTS_FRENO"] = FRENO
             resultado = subprocess.run(
                 [shutil.which("node"), "--input-type=module", "-e", PRUEBA_DEL_FRENO, GANCHO.as_uri(), json.dumps(mensajes)],
                 env=entorno, capture_output=True, text=True, timeout=30,
@@ -356,7 +356,7 @@ class ElPluginDeEnVivo(unittest.TestCase):
             return [json.loads(linea) for linea in avisos.read_text(encoding="utf-8").splitlines()] if avisos.exists() else None
 
     def test_apunta_lo_que_vivo_py_entiende_y_nada_mas(self):
-        lineas = self.ejecutar(lambda avisos: {"GESTOR_AVISOS": str(avisos)})
+        lineas = self.ejecutar(lambda avisos: {"MANAGENTS_AVISOS": str(avisos)})
         self.assertEqual(
             [(l["s"], l.get("h"), l.get("id")) for l in lineas],
             [("inicio", None, None), ("peticion", None, None), ("antes", "Read", "c1"), ("despues", "Read", "c1"),
@@ -389,7 +389,7 @@ class ElPluginDeEnVivo(unittest.TestCase):
             avisos = Path(carpeta) / "a.jsonl"
             hecho = subprocess.run(
                 [shutil.which("node"), "--input-type=module", "-e", guion, GANCHO.as_uri()],
-                env={"PATH": "/usr/bin:/bin", "GESTOR_AVISOS": str(avisos)}, capture_output=True, text=True, timeout=30,
+                env={"PATH": "/usr/bin:/bin", "MANAGENTS_AVISOS": str(avisos)}, capture_output=True, text=True, timeout=30,
             )
             self.assertEqual(hecho.returncode, 0, hecho.stderr)
             lineas = [json.loads(linea) for linea in avisos.read_text(encoding="utf-8").splitlines()] if avisos.exists() else []
@@ -441,15 +441,15 @@ class Configuracion(CarpetaTemporal):
 class ElPanelLasMontaDeLoDetectado(ConServidor):
     def test_las_otras_herramientas_salen_de_lo_detectado(self):
         panel = servidor.Panel(
-            config.Configuracion(opencode=Path("/datos/oc"), datos=Path("/datos/gestor")), detectadas=[Detectada("opencode", "/o/oc", MODELO)]
+            config.Configuracion(opencode=Path("/datos/oc"), datos=Path("/datos/managents")), detectadas=[Detectada("opencode", "/o/oc", MODELO)]
         )
         self.addCleanup(panel.vigia.parar)
         opencode = panel.otras["opencode"]
         self.assertEqual((opencode.modelo, opencode.ejecutable, opencode.datos), (MODELO, "/o/oc", Path("/datos/oc")))
-        # Sus agentes, en los datos del gestor de esa configuración, y con ese `opencode` y esa base.
+        # Sus agentes, en los datos de ManAgents de esa configuración, y con ese `opencode` y esa base.
         encargado = opencode.encargado
         self.assertEqual(
-            (encargado.carpeta, encargado.opencode, encargado.datos), (Path("/datos/gestor/opencode-agentes"), "/o/oc", Path("/datos/oc"))
+            (encargado.carpeta, encargado.opencode, encargado.datos), (Path("/datos/managents/opencode-agentes"), "/o/oc", Path("/datos/oc"))
         )
         self.assertEqual(panel.no_disponibles, {})
         # Lo configurado no basta: tiene que estar en el equipo.
@@ -596,7 +596,7 @@ class ConOpenCode(ConServidor):
         (pedida,) = self.abiertas.pedidas
         orden = pedida["orden"]
         self.assertEqual(orden[0], "env")
-        self.assertEqual([orden[3], *orden[5:7]], [f"GESTOR_MODELO={MODELO}", "opencode", "-m"])
+        self.assertEqual([orden[3], *orden[5:7]], [f"MANAGENTS_MODELO={MODELO}", "opencode", "-m"])
         instrucciones = json.loads(orden[1].split("=", 1)[1])["instructions"]
         self.assertIn("Una cosa de prueba.", Path(instrucciones[0]).read_text(encoding="utf-8"))
         self.assertEqual(pedida["directorio"], self.repo)
@@ -713,7 +713,7 @@ class ConOpenCode(ConServidor):
         self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "herramienta": "opencode", "fuera": True})
         orden = self.lanzamientos[0][1]
         self.assertNotIn("plugin", json.loads(orden[1].split("=", 1)[1]))
-        self.assertFalse(any(parte.startswith("GESTOR_AVISOS") for parte in orden))
+        self.assertFalse(any(parte.startswith("MANAGENTS_AVISOS") for parte in orden))
 
     def test_sin_herramienta_se_usa_la_del_proyecto(self):
         self.configuracion.herramienta = "opencode"

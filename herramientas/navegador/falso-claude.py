@@ -14,9 +14,9 @@ import sys
 import time
 import tty
 
-# Sesiones en segundo plano de mentira: las de `GESTOR_FALSO_AGENTES` (un JSON como el de
+# Sesiones en segundo plano de mentira: las de `MANAGENTS_FALSO_AGENTES` (un JSON como el de
 # `claude agents --json`), que `rm` quita de la lista y `stop` deja paradas. Sin él, no hay ninguna.
-AGENTES_FALSOS = os.environ.get("GESTOR_FALSO_AGENTES")
+AGENTES_FALSOS = os.environ.get("MANAGENTS_FALSO_AGENTES")
 if sys.argv[1:2] in (["agents"], ["rm"], ["stop"]):
     lista = json.loads(open(AGENTES_FALSOS, encoding="utf-8").read()) if AGENTES_FALSOS and os.path.exists(AGENTES_FALSOS) else []
     if sys.argv[1] == "agents":
@@ -45,7 +45,7 @@ def argumento(nombre):
 
 AJUSTES = argumento("--settings")
 SESION = argumento("--session-id") or argumento("--resume") or "33333333-3333-4333-8333-333333333333"
-TRANSCRIPCIONES = os.environ.get("GESTOR_FALSO_TRANSCRIPCIONES")
+TRANSCRIPCIONES = os.environ.get("MANAGENTS_FALSO_TRANSCRIPCIONES")
 SKILLS = ["bitacora", "code-review", "superpowers:brainstorming", "frontend-design"] + [f"skill-{n}" for n in range(37)]
 numeros = itertools.count(1)
 
@@ -117,15 +117,15 @@ def trabajar():
     )
     turno(82_100)
     transcribir({"type": "user", "message": {"role": "user", "content": "mete la sesión dentro del panel"}})
-    for ruta in ("docs/diseno.md", "gestor/lanzador.py", "gestor/sesiones.py"):
+    for ruta in ("docs/diseno.md", "managents/lanzador.py", "managents/sesiones.py"):
         usar("Read", file_path=f"{aqui}/{ruta}")
     usar("Skill", skill="frontend-design")
     for _ in range(3):
-        usar("Edit", file_path=f"{aqui}/gestor/servidor.py")
-    usar("Edit", file_path=f"{aqui}/gestor/web/app.js")
+        usar("Edit", file_path=f"{aqui}/managents/servidor.py")
+    usar("Edit", file_path=f"{aqui}/managents/web/app.js")
     usar("Skill", skill="superpowers:brainstorming")
     turno(84_200)
-    return antes("Write", file_path=f"{aqui}/gestor/terminal.py")
+    return antes("Write", file_path=f"{aqui}/managents/terminal.py")
 
 
 gancho("SessionStart", source="startup")

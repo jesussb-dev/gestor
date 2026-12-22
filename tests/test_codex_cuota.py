@@ -5,8 +5,8 @@ import unittest
 import unittest.mock
 from pathlib import Path
 
-from gestor.herramientas import codex_cuota
-from gestor.herramientas.codex_cuota import UsoCodex, leer_cuota, uso_de_sesiones
+from managents.herramientas import codex_cuota
+from managents.herramientas.codex_cuota import UsoCodex, leer_cuota, uso_de_sesiones
 
 AHORA = 1_000_000.0
 

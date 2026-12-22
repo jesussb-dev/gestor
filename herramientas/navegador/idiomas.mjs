@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { conectar } from './cdp.mjs';
 
 // La página en los dos idiomas y el cambio con una sesión abierta, con la demostración (no toca nada de nadie):
-//   LC_ALL=en_US.UTF-8 LANGUAGE= gestor --demo --no-abrir > <carpeta>/demo.log
+//   LC_ALL=en_US.UTF-8 LANGUAGE= managents --demo --no-abrir > <carpeta>/demo.log
 // Uso: [PUERTO_CHROME=9333] node idiomas.mjs <carpeta>
 const P = process.argv[2];
 if (!P) throw new Error('Falta la carpeta de trabajo (ver LEEME.md)');

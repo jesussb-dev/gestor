@@ -3,7 +3,7 @@ import { basename, dirname } from 'node:path';
 import { conectar } from './cdp.mjs';
 
 // Borrar un proyecto con sus dos confirmaciones, con la demostración (su papelera es también la suya):
-//   gestor --demo --no-abrir > <carpeta>/demo.log
+//   managents --demo --no-abrir > <carpeta>/demo.log
 // Vale en los dos idiomas. Uso: [PUERTO_CHROME=9333] node borrar-proyecto.mjs <carpeta>
 const P = process.argv[2];
 if (!P) throw new Error('Falta la carpeta de trabajo (ver LEEME.md)');
@@ -37,7 +37,7 @@ await c.dormir(800);
 // Con una sesión abierta dice por qué no y no deja seguir
 await ir(NOMBRE);
 const token = new URL(direccion).hash.slice(1).replace(/^.*=/, '');
-const pedir = (ruta, cuerpo) => c.evaluar(`fetch('${ruta}', { method: 'POST', headers: { 'X-Gestor-Token': ${JSON.stringify(token)}, 'Content-Type': 'application/json' }, body: ${JSON.stringify(JSON.stringify(cuerpo))} }).then((r) => r.json())`);
+const pedir = (ruta, cuerpo) => c.evaluar(`fetch('${ruta}', { method: 'POST', headers: { 'X-ManAgents-Token': ${JSON.stringify(token)}, 'Content-Type': 'application/json' }, body: ${JSON.stringify(JSON.stringify(cuerpo))} }).then((r) => r.json())`);
 const { terminal } = await pedir('/api/sesion', { proyecto: NOMBRE });
 comprobar(terminal?.id, 'hay una sesión abierta');
 await abrir();
