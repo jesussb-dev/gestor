@@ -213,7 +213,7 @@ Die Namen im Vault bleiben in jeder Sprache spanisch, weil Gestor nach ihnen suc
 | Name | Was es ist |
 |---|---|
 | `Boveda/` | Der Vault |
-| `Ficha.md` | Die Übersicht des Projekts. Ihr Kopf enthält `proyecto` (Name), `resumen` (Zusammenfassung), `ruta` (Pfad des Repos), `estado` (Status) und `actualizada` (aktualisiert) |
+| `Ficha.md` | Die Übersicht des Projekts. Ihr Kopf enthält `proyecto` (Name), `resumen` (Zusammenfassung; optional `resumen_en` und `resumen_es` für jede Sprache des Panels), `ruta` (Pfad des Repos), `estado` (Status) und `actualizada` (aktualisiert) |
 | `Tareas.md`, `Tareas-hechas.md` | Offene und erledigte Aufgaben |
 | `Bitacora.md` | Das Logbuch |
 | `Mapa.md` | Die Karte: wo was im Repo liegt |

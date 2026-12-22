@@ -273,9 +273,10 @@ class Panel:
         return self.configuracion.servicios.get(proyecto.nombre, [])
 
     def _basico(self, proyecto):
+        cabecera = proyecto.cabecera
         return {
             "nombre": proyecto.nombre,
-            "resumen": proyecto.cabecera.get("resumen", ""),
+            "resumen": cabecera.get(f"resumen_{idioma.actual()}") or cabecera.get("resumen", ""),
             "estado": proyecto.cabecera.get("estado", ""),
             "ruta": str(proyecto.ruta),
             "existe": proyecto.existe,

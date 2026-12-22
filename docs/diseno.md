@@ -314,6 +314,9 @@ cabecera, queda en `~/.local/share/gestor/idioma` y manda en los siguientes arra
 - **Lo que el Gestor busca no se traduce**: los nombres de los ficheros de la bóveda, las claves de sus
   cabeceras, `#auto`, `#revisar` y las claves de `config.json`. Los campos de la bitácora sí («Seguir por»,
   «Next step»), y al leerlos valen los de cualquier idioma: cambiarlo no deja atrás las notas de antes.
+- **Las notas tampoco se traducen**: cada uno las escribe en su idioma. La única excepción es la frase que
+  sale bajo el nombre del proyecto: si la ficha trae `resumen_en` (o el código de otro idioma), se ve esa
+  al elegirlo; si no, `resumen`.
 - **Un informe en borrador se rehace** si se abre en otro idioma; uno conservado ya no cambia.
 
 Añadir otro es su línea en `gestor/idioma.py`, su catálogo, sus textos largos y su demostración.

@@ -210,7 +210,7 @@ Les noms à l'intérieur du coffre restent en espagnol dans toutes les langues, 
 | Nom | Ce que c'est |
 |---|---|
 | `Boveda/` | Le coffre |
-| `Ficha.md` | La fiche du projet. Son en-tête contient `proyecto` (nom), `resumen` (résumé), `ruta` (chemin du dépôt), `estado` (état) et `actualizada` (mise à jour) |
+| `Ficha.md` | La fiche du projet. Son en-tête contient `proyecto` (nom), `resumen` (résumé ; en option, `resumen_en` et `resumen_es`, pour chaque langue du panneau), `ruta` (chemin du dépôt), `estado` (état) et `actualizada` (mise à jour) |
 | `Tareas.md`, `Tareas-hechas.md` | Tâches ouvertes et tâches terminées |
 | `Bitacora.md` | Le journal |
 | `Mapa.md` | La carte : où se trouve chaque chose dans le dépôt |

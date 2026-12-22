@@ -390,6 +390,19 @@ class Proyectos(ConServidor):
         self.assertTrue(demo["tiene_ficha"])
         self.assertFalse(sin_ficha["tiene_ficha"])
 
+    def test_el_resumen_sale_en_el_idioma_elegido_si_la_ficha_lo_trae(self):
+        ficha = self.notas / "Ficha.md"
+        ficha.write_text(ficha.read_text().replace("\nruta:", "\nresumen_en: What the demo is about\nruta:", 1))
+
+        def resumenes():
+            return (self.pedir("GET", "/api/proyectos")[1]["proyectos"][0]["resumen"], self.pedir("GET", "/api/proyecto?nombre=Demo")[1]["resumen"])
+
+        self.assertEqual(resumenes(), ("De qué va la demo",) * 2)
+        with mock.patch("gestor.idioma._actual", "en"):
+            self.assertEqual(resumenes(), ("What the demo is about",) * 2)
+            ficha.write_text(ficha.read_text().replace("What the demo is about", ""))
+            self.assertEqual(resumenes(), ("De qué va la demo",) * 2)  # vacío es como no tenerlo
+
     def test_el_detalle_trae_ficha_tareas_bitacora_y_sesiones(self):
         estado, datos = self.pedir("GET", "/api/proyecto?nombre=Demo")
         self.assertEqual(estado, 200)

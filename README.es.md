@@ -198,7 +198,8 @@ gestor --puerto 8800   # en un puerto fijo
 
 El Gestor arranca en el idioma del sistema, o en inglés si no tiene textos en él. El botón redondo de la
 cabecera lo cambia sin cerrar las sesiones y lo recuerda. Las notas nuevas, los encargos a los agentes y sus
-informes salen en ese idioma; las notas que ya tienes no se tocan.
+informes salen en ese idioma; las notas que ya tienes no se tocan. La frase bajo el nombre del proyecto también
+cambia si la cabecera de su `Ficha.md` trae `resumen_en` además de `resumen`.
 
 La configuración es opcional y va en `~/.config/gestor/config.json`: otras carpetas, los servicios de cada
 proyecto, el tope de los agentes o la terminal. Hay un

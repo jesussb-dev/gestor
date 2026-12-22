@@ -205,7 +205,7 @@ Names inside the vault stay in Spanish in every language, because Gestor looks f
 | Name | What it is |
 |---|---|
 | `Boveda/` | The vault |
-| `Ficha.md` | The project's overview. Its header has `proyecto` (name), `resumen` (summary), `ruta` (path of the repo), `estado` (status) and `actualizada` (updated) |
+| `Ficha.md` | The project's overview. Its header has `proyecto` (name), `resumen` (summary; optionally `resumen_en` and `resumen_es`, for each language of the panel), `ruta` (path of the repo), `estado` (status) and `actualizada` (updated) |
 | `Tareas.md`, `Tareas-hechas.md` | Open tasks and done tasks |
 | `Bitacora.md` | The journal |
 | `Mapa.md` | The map: where each thing is in the repo |

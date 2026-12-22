@@ -205,7 +205,7 @@ Os nomes dentro do cofre ficam em espanhol em todos os idiomas, porque o Gestor 
 | Nome | O que é |
 |---|---|
 | `Boveda/` | O cofre |
-| `Ficha.md` | A ficha do projeto. Seu cabeçalho tem `proyecto` (nome), `resumen` (resumo), `ruta` (caminho do repositório), `estado` (estado) e `actualizada` (atualizada) |
+| `Ficha.md` | A ficha do projeto. Seu cabeçalho tem `proyecto` (nome), `resumen` (resumo; opcionalmente `resumen_en` e `resumen_es`, para cada idioma do painel), `ruta` (caminho do repositório), `estado` (estado) e `actualizada` (atualizada) |
 | `Tareas.md`, `Tareas-hechas.md` | Tarefas abertas e tarefas concluídas |
 | `Bitacora.md` | O diário |
 | `Mapa.md` | O mapa: onde está cada coisa no repositório |
