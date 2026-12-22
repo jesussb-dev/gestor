@@ -1,6 +1,6 @@
 """La base de OpenCode (SQLite), leída en solo lectura: las sesiones de una carpeta y lo gastado.
 
-Comprobado con 1.19.6 (`docs/herramientas/opencode.md` · «Fase 3»). `session list` solo da las del
+Comprobado con 1.19.6 (`docs/herramientas/opencode.md` · «Sesiones, contexto y coste»). `session list` solo da las del
 proyecto de la carpeta desde la que se lanza y arranca Node en cada llamada; la base tiene lo mismo
 para todas las carpetas y se lee en milisegundos. Solo se consultan las tablas `session`, `message` y
 `part` (lo que hizo cada sesión, para el informe de los agentes): la base guarda también cuentas y

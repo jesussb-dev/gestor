@@ -5,7 +5,7 @@ OpenCode no tiene sesiones en segundo plano como `claude --bg`: cada agente es u
 de usuario (`gestor-opencode-<id>`) que ejecuta `opencode run --auto` y termina al acabar su turno. El
 tope lo lleva la propia unidad (`RuntimeMaxSec`), y cómo acabó lo escribe systemd al pararla
 (`ExecStopPost`) en la carpeta del agente, dentro de los datos del gestor. Lo comprobado con la 1.19.6,
-y por qué es así, está en `docs/herramientas/opencode.md` · «Fase 4».
+y por qué es así, está en `docs/herramientas/opencode.md` · «El agente autónomo».
 
 El worktree y su rama los crea el gestor, en el mismo sitio y con el mismo nombre que los de Claude
 Code (`<repo>/.claude/worktrees/auto-…`, rama `worktree-auto-…`): el informe y el borrado los tratan

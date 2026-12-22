@@ -1,68 +1,100 @@
-# Claude Code: qué usa el Gestor de él
+# Claude Code en el Gestor
 
-Fase 0 del plan de varias herramientas: lo que el Gestor necesita de un agente de terminal, escrito
-para Claude Code (la única integración que existe hoy). Es la plantilla con la que se investigan
-Codex y OpenCode. Comprobado con Claude Code 2.1.352 (`claude --help` y las pruebas con el
-`claude` de verdad, `herramientas/navegador/real.mjs`).
+Cómo usa el Gestor [Claude Code](https://claude.com/claude-code), qué opciones y ficheros necesita de él y
+qué comportamientos hay que conocer. Es la herramienta por defecto y la única que ofrece todas las funciones
+del panel. Última versión probada: **2.1.354**. El diseño general está en [`../diseno.md`](../diseno.md).
 
-## Capacidades que el panel ofrece y de qué dependen
+## De qué depende cada función
 
-1. **Abrir una sesión nueva en la terminal del panel** (`lanzador.py`, `terminales.py`).
-   Orden: `claude --add-dir <bóveda> --append-system-prompt-file <resumen>` y, si procede,
-   `--settings <ganchos>`. Pide: pasar instrucciones adicionales por fichero, abrir una carpeta extra y
-   arrancar interactivo en una terminal (pty).
-2. **Reanudar** una sesión: `--resume <id>`. Pide: poder retomar una conversación por identificador.
-3. **Nombrar** la sesión: `-n <nombre>`.
-4. **Listar sesiones y medir su contexto y coste** (`sesiones.py`): lee los registros de
-   `~/.claude/projects/<ruta con no alfanuméricos → «-»>/<id>.jsonl`. Cada línea es un objeto con
-   `type` (`user`/`assistant`), `message.usage` (`input_tokens`, `cache_creation_input_tokens`,
-   `cache_read_input_tokens`), `timestamp`, rama y modelo. Pide: un registro local legible y estable.
-5. **«En vivo»** (`gancho.py`, `vivo.py`): ganchos que Claude Code ejecuta por suceso
-   (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop`),
-   entregados por la entrada estándar como JSON. Viajan solo con la sesión del panel (`--settings`).
-   Pide: ganchos por herramienta y suceso, configurables por sesión.
-6. **Agente autónomo** (`agentes.py`): `--bg`, `-w <worktree>`, `-n`, `--permission-mode auto`,
-   `--add-dir`, `--append-system-prompt-file`, `--model`; y `claude agents --json --all` (el filtro por
-   carpeta lo hace el Gestor: desde la 2.1.353 la sesión del agente tiene por `cwd` su worktree y
-   `--cwd <repo>` ya no la devuelve), `claude stop|attach|logs|rm`. Su informe
-   (`informe.py`) lee de la transcripción `worktree-state.worktreeSession` (`originalHeadCommit`,
-   `worktreeBranch`, `worktreePath`), `cost-state` (`totalCostUSD`, `totalDuration`), el fin de turno
-   (`system`/`turn_duration`) y de cada `tool_result` su `is_error` y `toolUseResult`. El tope de tiempo es un temporizador de systemd que ejecuta
-   `claude stop <id>`. Pide: sesión en segundo plano, aislamiento en worktree, modo sin preguntas,
-   poder listarla y pararla.
+| Función | Qué usa de Claude Code | Código |
+|---|---|---|
+| Sesión nueva | `--add-dir`, `--append-system-prompt-file`, `--session-id`, `-n` | `gestor/lanzador.py` |
+| Reanudar | `--resume <id>` | `gestor/lanzador.py` |
+| Lista, contexto y coste | Transcripciones `.jsonl` | `gestor/sesiones.py` |
+| «En vivo» | Ganchos, con `--settings` | `gestor/vivo.py`, `gancho.py` |
+| Cuota | Línea de estado, con `--settings` | `gestor/linea_de_estado.py` |
+| Agente autónomo | `--bg`, `-w`, `--permission-mode auto`, `--model`; `claude agents`, `stop`, `attach`, `rm` | `gestor/agentes.py` |
+| Informe del agente | Transcripción de su sesión | `gestor/informe.py` |
 
-## Condiciones que han dado problemas
+Las opciones y los formatos cambian entre versiones. Tras actualizar Claude Code conviene abrir una sesión y
+lanzar un agente de prueba antes de fiarse.
 
-- `--add-dir` sobre una carpeta sin confianza aceptada hace que `--bg` se niegue («Added folder not
-  trusted…») con código 0 y sin identificador: el Gestor lo traduce (`agentes.explicar`).
-- Si el Gestor se lanza desde una sesión de Claude Code, las sesiones del panel no deben heredar
-  sus variables (`lanzador.entorno_de_sesion`).
-- Cada sesión real deja una carpeta vacía en `~/.claude/session-env/`.
-- La confianza no se hereda de la carpeta de arriba: un repo git nuevo dentro de `~/Projects` (que la
-  tiene) da «Workspace not trusted» hasta abrir `claude` en él una vez (visto en 2.1.353); una carpeta
-  sin git dentro de un repo de confianza no la pidió.
-- Un agente parado por el tope después de acabar su turno puede salir como `stopped`, igual que uno
-  cortado a medias (2026-12-20): el Gestor mira el fin de turno en la transcripción.
-- Los formatos y flags cambian entre versiones: toda integración debe tener una prueba real mínima
-  tras actualizar la herramienta (lección de proceso, 2026-12-18).
+## Abrir una sesión
 
-## Plantilla para investigar otra herramienta
+```
+claude --add-dir <bóveda> --append-system-prompt-file <resumen> --settings <ajustes>
+       --session-id <uuid> -n "<Proyecto> · <fecha>"
+```
 
-Para cada una de las seis capacidades: ¿existe?, ¿con qué orden o fichero exactos?, ¿cómo se
-comprueba?, ¿qué versión?. Y además: dónde guarda las sesiones y en qué formato; cómo se le pasan
-las instrucciones del proyecto (flag, `AGENTS.md`, fichero de reglas); si tiene modo en segundo
-plano o sin interfaz; si aísla en worktree; y qué pasa con la confianza de carpetas. Lo que no se
-pueda comprobar con una ejecución real se marca «sin comprobar» y no se asume.
+- El resumen de arranque se añade a las instrucciones de la sesión y `--add-dir` da acceso a la bóveda.
+- `--session-id` permite saber cuál es la sesión antes del primer turno. Al reanudar va `--resume <id>` en
+  lugar del identificador y el nombre.
+- `--settings` lleva los ganchos y la línea de estado solo a esa sesión. Los ajustes de la persona y el repo
+  no cambian. En la terminal externa no se usa.
 
-## Cuota restante (2026-12-19)
+## Transcripciones
 
-La línea de estado recibe `rate_limits.five_hour` y `seven_day` (`used_percentage`, `resets_at`), solo en
-suscripciones Pro/Max y tras la primera respuesta (doc: code.claude.com/docs/en/statusline; hay un issue
-abierto, anthropics/claude-code#45133, que dice que a veces falta). El Gestor la pasa por `--settings` en
-las sesiones que abre (`vivo.ajustes`, `gestor/linea_de_estado.py`) y no toca los ajustes del usuario.
+Claude Code guarda cada sesión en `~/.claude/projects/<carpeta>/<id>.jsonl`. El nombre de la carpeta es la
+ruta del proyecto con todo lo que no es letra o cifra cambiado por `-`. Cada línea es un objeto JSON.
 
-**Cuándo se pinta (medido el 2026-12-22 con la 2.1.354):** dos sesiones interactivas a la vez, con Haiku y
-tres turnos cortos cada una: en los seis, la línea de estado se ejecutó entre 0,29 y 0,31 s después del
-gancho `Stop`, ya con el coste del turno y con `rate_limits`. La página pide la cuota al acabar el turno,
-que puede ser antes, y otra vez a los 4 s (`alAcabarTurno`), que llega de sobra. Sin comprobar: que el
-porcentaje de ese pintado incluya ya el último turno (no se movió del 28 %) y los turnos largos.
+| Dato | Dónde está |
+|---|---|
+| Contexto | `message.usage`: `input_tokens`, `cache_creation_input_tokens` y `cache_read_input_tokens` |
+| Coste y duración | `cost-state`: `totalCostUSD` y `totalDuration` |
+| Fin de un turno | `system` con `turn_duration` |
+| Worktree y rama de un agente | `worktree-state.worktreeSession` |
+| Resultado de cada orden | `tool_result`: `is_error` y `toolUseResult` |
+
+Claude Code las borra a los 30 días (`cleanupPeriodDays`). El libro de coste conserva lo gastado. Las
+sesiones de un agente están en la carpeta de su worktree: cuentan en el libro del proyecto, pero no salen en
+su lista de sesiones.
+
+## Ganchos
+
+El Gestor usa `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure` y `Stop`.
+Los de herramienta solo se activan con `Read`, `Edit`, `Write`, `NotebookEdit` y `Skill`. Cada uno recibe el
+aviso como JSON por la entrada estándar. Qué se apunta y qué no está en
+[«Los ganchos»](../diseno-sesion-en-navegador.md#los-ganchos).
+
+## Cuota
+
+La línea de estado recibe `rate_limits` con dos ventanas, `five_hour` y `seven_day`, y de cada una el
+porcentaje usado y cuándo se reinicia. Solo llega con una suscripción Pro o Max y después de la primera
+respuesta. El Gestor guarda lo último que ve; sin datos, no pisa lo anterior.
+
+Se ejecuta unos 0,3 segundos después de acabar el turno. Por eso el panel pide la cuota al terminar y otra
+vez a los 4 segundos.
+
+## Agente autónomo
+
+El agente es una sesión en segundo plano (`claude --bg`) en su propio worktree (`-w`). Un temporizador de
+systemd ejecuta `claude stop <id>` al cumplirse el tope.
+
+`claude agents --json --all` da el estado de cada sesión:
+
+| Estado | Significado | En el panel |
+|---|---|---|
+| `working` | Trabaja | Trabajando… |
+| `blocked` | Acabó el turno con una pregunta | Espera una respuesta |
+| `done` | Acabó | Ha terminado |
+| `stopped` | La pararon | Parado sin acabar, o «Ha terminado» si su turno ya había acabado |
+
+## Comportamientos a tener en cuenta
+
+- **Confianza.** `--bg` se niega a trabajar si no se ha aceptado el aviso de confianza de la carpeta del
+  proyecto y de la bóveda. Un repo no la hereda de la carpeta superior. A veces se niega con código 0, así que
+  el Gestor busca el identificador de la sesión en la respuesta y, si no está, explica el motivo.
+- **Modelos.** Un modelo desconocido no se rechaza al arrancar, sino al trabajar. El panel ofrece una lista
+  cerrada: `fable`, `opus`, `sonnet` y `haiku`, que abren el último de cada familia.
+- **Carpeta del agente.** Su sesión tiene como carpeta el worktree, no el repo. El Gestor pide todas las
+  sesiones y filtra las del proyecto.
+- **Sesiones dentro de sesiones.** Claude Code marca el entorno de lo que lanza. Una sesión que hereda esas
+  marcas no guarda su transcripción, así que el Gestor las quita.
+- **Borrar un agente.** Sin remoto, `claude rm` se niega si la rama tiene commits, aunque ya estén mezclados.
+  El Gestor los descarta solo si están también en otra rama y no quedan cambios sin commit.
+- **Servicio de fondo.** `stop` y `rm` pueden necesitarlo y no lo arrancan. Si falta, lo arranca el Gestor.
+
+## Sin comprobar
+
+- Que el porcentaje de cuota que llega al acabar un turno incluya ya ese turno.
+- El borrado que necesita arrancar el servicio de fondo, con un caso real de principio a fin.
