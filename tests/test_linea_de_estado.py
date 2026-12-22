@@ -23,7 +23,7 @@ def ejecutar(aviso, fichero):
     entrada = io.StringIO(aviso if isinstance(aviso, str) else json.dumps(aviso))
     salida = io.StringIO()
     with contextlib.redirect_stdout(salida):
-        codigo = linea_de_estado.main([str(fichero)], entrada)
+        codigo = linea_de_estado.main([str(fichero), "5 h {uso} % usado"], entrada)
     return codigo, salida.getvalue()
 
 
@@ -100,7 +100,7 @@ class LaLineaDeEstado(unittest.TestCase):
 
     def test_suelto_con_python_aislado_funciona_de_verdad(self):
         proceso = subprocess.run(
-            [sys.executable, "-I", "-S", str(SCRIPT), str(self.fichero)],
+            [sys.executable, "-I", "-S", str(SCRIPT), str(self.fichero), "5 h {uso} % usado"],
             input=json.dumps(AVISO), text=True, capture_output=True, timeout=20,
         )
         self.assertEqual((proceso.returncode, proceso.stdout.strip()), (0, "5 h 62 % usado"))

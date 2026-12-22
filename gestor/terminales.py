@@ -18,6 +18,8 @@ import termios
 import threading
 import time
 
+from gestor.idioma import t
+
 FILAS = (2, 500)  # los tamaños que se aceptan
 COLUMNAS = (2, 1000)
 TAMANO_INICIAL = (30, 120)  # mientras la página no ha dicho cuánto mide su hueco
@@ -30,12 +32,13 @@ ATRASO = 256  # sucesos sin recoger tras los que se corta a quien escucha
 # control. Va en un proceso aparte (y no en `preexec_fn`) porque el servidor tiene hilos.
 TRAMPOLIN = """\
 import fcntl, os, sys, termios
+mensaje = sys.argv.pop(1)
 os.setsid()
 fcntl.ioctl(0, termios.TIOCSCTTY, 0)
 try:
     os.execvp(sys.argv[1], sys.argv[1:])
 except OSError as error:
-    sys.exit(f"gestor: no se pudo ejecutar {sys.argv[1]}: {error}")
+    sys.exit(mensaje.format(orden=sys.argv[1], error=error))
 """
 
 
@@ -136,7 +139,7 @@ class Terminales:
         try:
             termios.tcsetwinsize(esclavo, (filas, columnas))
             proceso = subprocess.Popen(
-                [sys.executable, "-I", "-c", TRAMPOLIN, *orden],
+                [sys.executable, "-I", "-c", TRAMPOLIN, t("gestor: no se pudo ejecutar {orden}: {error}"), *orden],
                 cwd=directorio,
                 stdin=esclavo,
                 stdout=esclavo,

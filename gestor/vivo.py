@@ -21,6 +21,7 @@ import traceback
 from pathlib import Path
 
 from gestor import sesiones
+from gestor.idioma import t
 
 GANCHO = Path(__file__).with_name("gancho.py")
 LINEA_DE_ESTADO = Path(__file__).with_name("linea_de_estado.py")
@@ -52,7 +53,7 @@ def ajustes(avisos, python=sys.executable, gancho=GANCHO, linea=None, cuota=None
         }
     }
     if linea is not None and cuota is not None:
-        comando = shlex.join([str(python), "-I", "-S", str(linea), str(cuota)])
+        comando = shlex.join([str(python), "-I", "-S", str(linea), str(cuota), t("5 h {uso} % usado")])
         resultado["statusLine"] = {"type": "command", "command": comando}
     return resultado
 

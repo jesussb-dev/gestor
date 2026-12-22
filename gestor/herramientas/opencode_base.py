@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from gestor.herramientas.base import FalloDeHerramienta
+from gestor.idioma import t
 from gestor.sesiones import Sesion
 
 BASE = "opencode.db"
@@ -100,7 +101,7 @@ def sesiones_de(datos, carpeta):
             for identificador, titulo, coste, actualizada, de_subagentes in filas
         ]
     except _ILEGIBLE as error:
-        raise FalloDeHerramienta(f"No se pudieron leer las sesiones de OpenCode: {error}") from error
+        raise FalloDeHerramienta(t("No se pudieron leer las sesiones de OpenCode: {error}", error=error)) from error
 
 
 # Los tokens y el coste de cada mensaje del asistente, solo si son números (`json_extract` daría 1 por
@@ -172,25 +173,25 @@ def _consultar(datos, que, *consultas):
                 return None
             return [conexion.execute(sql, parametros).fetchall() for sql, parametros in consultas]
     except _ILEGIBLE as error:
-        raise FalloDeHerramienta(f"No se pudo leer {que} de OpenCode: {error}") from error
+        raise FalloDeHerramienta(t("No se pudo leer {que} de OpenCode: {error}", que=que, error=error)) from error
 
 
 def carpeta_de_sesion(datos, sesion):
     """La carpeta en la que se abrió una sesión, o None si no está."""
-    filas = _consultar(datos, "la sesión", (_CARPETA_DE_SESION, (sesion,)))
+    filas = _consultar(datos, t("la sesión"), (_CARPETA_DE_SESION, (sesion,)))
     return filas[0][0][0] if filas and filas[0] and isinstance(filas[0][0][0], str) else None
 
 
 def ultima_de_la_carpeta(datos, carpeta):
     """La sesión de primer nivel más reciente abierta en `carpeta`, o None."""
-    filas = _consultar(datos, "la sesión", (_ULTIMA_DE_LA_CARPETA, (str(carpeta), os.path.realpath(carpeta))))
+    filas = _consultar(datos, t("la sesión"), (_ULTIMA_DE_LA_CARPETA, (str(carpeta), os.path.realpath(carpeta))))
     return filas[0][0][0] if filas and filas[0] else None
 
 
 def partes_de(datos, sesion):
     """Lo que hizo una sesión: sus partes `(creada, actualizada, data, papel)`, en orden, con las horas
     en milisegundos; `data` es None si no es JSON. Lista vacía si no hay base o no está."""
-    filas = _consultar(datos, "lo que hizo la sesión", (_PARTES, (sesion,)))
+    filas = _consultar(datos, t("lo que hizo la sesión"), (_PARTES, (sesion,)))
     partes = []
     for creada, actualizada, crudo, papel in filas[0] if filas else []:
         try:
@@ -204,5 +205,5 @@ def partes_de(datos, sesion):
 def carpetas_bajo(datos, raiz):
     """Las carpetas, dentro de `raiz`, en las que se abrió alguna sesión (las de los worktrees)."""
     prefijo = os.path.join(os.path.realpath(raiz), "")
-    filas = _consultar(datos, "las sesiones", (_CARPETAS_BAJO, (len(prefijo), prefijo)))
+    filas = _consultar(datos, t("las sesiones"), (_CARPETAS_BAJO, (len(prefijo), prefijo)))
     return sorted(fila[0] for fila in filas[0]) if filas else []

@@ -13,11 +13,22 @@ import time
 import uuid
 
 argumentos = sys.argv[1:]
+try:  # corre suelto, sin el paquete: el catálogo le llega por su ruta (en español no hay)
+    with open(os.environ.get("GESTOR_DEMO_TEXTOS", ""), encoding="utf-8") as fichero:
+        TEXTOS = json.load(fichero)
+except OSError:
+    TEXTOS = {}
+
+
+def t(texto):
+    return TEXTOS.get(texto, texto)
+
+
 if argumentos[:1] == ["agents"]:
     print("[]")
     sys.exit(0)
 if argumentos[:1] in (["rm"], ["stop"], ["attach"], ["daemon"]) or "--bg" in argumentos:
-    sys.exit("Esto es una demostración: aquí no se lanzan agentes de verdad.")
+    sys.exit(t("Esto es una demostración: aquí no se lanzan agentes de verdad."))
 
 
 def argumento(nombre):
@@ -93,19 +104,19 @@ def turno(peticion):
         gancho("PostToolUse", tool_name=herramienta, tool_input=entrada, tool_use_id=identificador)
         contexto += 2_300
         transcribir(respuesta())
-    transcribir({"type": "ai-title", "aiTitle": "Un umbral para cada puerto"}, {"type": "cost-state", "totalCostUSD": round(contexto / 60_000, 2)})
+    transcribir({"type": "ai-title", "aiTitle": t("Un umbral para cada puerto")}, {"type": "cost-state", "totalCostUSD": round(contexto / 60_000, 2)})
     gancho("Stop")
-    print("\x1b[32m●\x1b[0m Turno simulado: es una demostración, no hay ningún modelo y no se ha tocado ningún fichero.\n", flush=True)
+    print(f"\x1b[32m●\x1b[0m {t('Turno simulado: es una demostración, no hay ningún modelo y no se ha tocado ningún fichero.')}\n", flush=True)
 
 
-print("\x1b[1mDemostración de Gestor\x1b[0m · aquí se abriría Claude Code.\n")
+print(f"\x1b[1m{t('Demostración de Gestor')}\x1b[0m · {t('aquí se abriría Claude Code.')}\n")
 resumen = argumento("--append-system-prompt-file")
 if resumen:
-    print("La sesión empezaría con este resumen ya cargado:\n")
+    print(t("La sesión empezaría con este resumen ya cargado:") + "\n")
     with open(resumen, encoding="utf-8") as fichero:
         for linea in fichero:
             print(f"\x1b[2m│\x1b[0m {linea}", end="")
-print("\n\x1b[2mEscribe algo para ver un turno simulado, o /exit para cerrarla.\x1b[0m", flush=True)
+print(f"\n\x1b[2m{t('Escribe algo para ver un turno simulado, o /exit para cerrarla.')}\x1b[0m", flush=True)
 gancho("SessionStart", source="resume" if argumento("--resume") else "startup")
 if argumento("--resume") and transcripcion() and os.path.exists(transcripcion()):
     with open(transcripcion(), encoding="utf-8") as fichero:

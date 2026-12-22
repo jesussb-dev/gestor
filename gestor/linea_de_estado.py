@@ -5,7 +5,8 @@ primera respuesta, trae `rate_limits` con la ventana de 5 horas (`five_hour`) y 
 (`seven_day`). Se guarda lo último visto en el fichero que se le pasa, de una vez, y se pinta
 «5 h 62 % usado». Sin datos no se escribe nada: no se pisa lo anterior con vacío.
 
-Se ejecuta suelto (`python -I -S linea_de_estado.py <fichero>`), sin el paquete. Nunca estorba a
+Se ejecuta suelto (`python -I -S linea_de_estado.py <fichero> [<rótulo>]`), sin el paquete: por eso el
+rótulo, con su `{uso}`, le llega ya traducido. Nunca estorba a
 la sesión: pase lo que pase, sale con 0.
 """
 
@@ -65,7 +66,8 @@ def main(argumentos, entrada=None):
                 json.dump({"t": time.time(), "five_hour": cinco, "seven_day": semana}, fichero)
             os.replace(provisional, destino)
         if cinco is not None:
-            print(f"5 h {cinco['used_percentage']:.0f} % usado")
+            rotulo = argumentos[1] if len(argumentos) > 1 else "5 h {uso} %"
+            print(rotulo.replace("{uso}", f"{cinco['used_percentage']:.0f}"))
     except Exception:
         pass
     return 0

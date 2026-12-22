@@ -15,6 +15,8 @@ import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from gestor.idioma import t
+
 TIPOS = ("compose", "proceso")
 CLAVES = {
     "compose": {"id", "tipo", "nombre", "directorio"},
@@ -62,18 +64,18 @@ class Resultado:
 def definir(crudo):
     """Convierte la clave `servicios` de la configuración en {proyecto: [Servicio, …]}."""
     if not isinstance(crudo, dict):
-        raise DefinicionInvalida("«servicios» debe ser un objeto: nombre del proyecto → lista de servicios")
+        raise DefinicionInvalida(t("«servicios» debe ser un objeto: nombre del proyecto → lista de servicios"))
     return {proyecto: _servicios_de(proyecto, lista) for proyecto, lista in crudo.items()}
 
 
 def _servicios_de(proyecto, lista):
     if not isinstance(lista, list):
-        raise DefinicionInvalida(f"servicios de «{proyecto}»: debe ser una lista")
+        raise DefinicionInvalida(t("servicios de «{proyecto}»: debe ser una lista", proyecto=proyecto))
     servicios = []
     for numero, datos in enumerate(lista, 1):
-        servicio = _servicio(f"servicios de «{proyecto}», n.º {numero}", datos)
+        servicio = _servicio(t("servicios de «{proyecto}», n.º {numero}", proyecto=proyecto, numero=numero), datos)
         if any(servicio.id == otro.id for otro in servicios):
-            raise DefinicionInvalida(f"servicios de «{proyecto}»: el identificador «{servicio.id}» está repetido")
+            raise DefinicionInvalida(t("servicios de «{proyecto}»: el identificador «{id}» está repetido", proyecto=proyecto, id=servicio.id))
         servicios.append(servicio)
     return servicios
 
@@ -83,33 +85,33 @@ def _servicio(donde, datos):
         return DefinicionInvalida(f"{donde}: {mensaje}")
 
     if not isinstance(datos, dict):
-        raise mal("debe ser un objeto")
+        raise mal(t("debe ser un objeto"))
     identificador, tipo = datos.get("id"), datos.get("tipo")
     if not (isinstance(identificador, str) and _ID.fullmatch(identificador)):
-        raise mal("«id» debe ser un texto corto en minúsculas, con cifras y guiones")
+        raise mal(t("«id» debe ser un texto corto en minúsculas, con cifras y guiones"))
     if tipo not in TIPOS:
-        raise mal(f"«tipo» debe ser {' o '.join(TIPOS)}")
+        raise mal(t("«tipo» debe ser {tipos}", tipos=t(' o ').join(TIPOS)))
     sobran = sorted(set(datos) - CLAVES[tipo])
     if sobran:
-        raise mal(f"«{sobran[0]}» no vale en un servicio de tipo {tipo}. Valen: {', '.join(sorted(CLAVES[tipo]))}")
+        raise mal(t("«{clave}» no vale en un servicio de tipo {tipo}. Valen: {validas}", clave=sobran[0], tipo=tipo, validas=', '.join(sorted(CLAVES[tipo]))))
 
     for clave in ("nombre", "directorio"):
         if clave in datos and not isinstance(datos[clave], str):
-            raise mal(f"«{clave}» debe ser un texto")
+            raise mal(t("«{clave}» debe ser un texto", clave=clave))
     orden = datos.get("orden", [])
     if tipo == "proceso" and not (
         isinstance(orden, list) and orden and all(isinstance(parte, str) and parte for parte in orden)
     ):
-        raise mal("«orden» debe ser una lista de textos: el ejecutable y sus argumentos")
+        raise mal(t("«orden» debe ser una lista de textos: el ejecutable y sus argumentos"))
     entorno = datos.get("entorno", {})
     if not (
         isinstance(entorno, dict)
         and all(_VARIABLE.fullmatch(clave) and isinstance(valor, str) for clave, valor in entorno.items())
     ):
-        raise mal("«entorno» debe ser un objeto de variable → texto")
+        raise mal(t("«entorno» debe ser un objeto de variable → texto"))
     puerto = datos.get("puerto")
     if puerto is not None and not (isinstance(puerto, int) and not isinstance(puerto, bool) and 0 < puerto < 65536):
-        raise mal("«puerto» debe ser un número entre 1 y 65535")
+        raise mal(t("«puerto» debe ser un número entre 1 y 65535"))
 
     return Servicio(
         id=identificador,
@@ -189,7 +191,7 @@ def estado_de_compose(salida):
         estado = "arrancando" if verde else "en_marcha"
     return {
         "estado": estado,
-        "detalle": f"{arriba} de {len(contenedores)} contenedores en marcha" if contenedores else "",
+        "detalle": t("{arriba} de {total} contenedores en marcha", arriba=arriba, total=len(contenedores)) if contenedores else "",
         "contenedores": [{clave: c[clave] for clave in ("servicio", "estado", "salud")} for c in contenedores],
     }
 
@@ -213,19 +215,19 @@ def _objetos(salida):
 def estado_de_proceso(activo, puerto, abierto):
     """Une lo que dice systemd de la unidad con lo que dice el puerto."""
     if activo == "failed":
-        return {"estado": "fallido", "detalle": "La orden terminó con error. El motivo está en el registro."}
+        return {"estado": "fallido", "detalle": t("La orden terminó con error. El motivo está en el registro.")}
     if activo == "deactivating":
         return {"estado": "parando", "detalle": ""}
     if activo in ("active", "activating", "reloading"):
         if puerto is None:
             return {"estado": "en_marcha" if activo == "active" else "arrancando", "detalle": ""}
         if abierto and activo == "active":
-            return {"estado": "en_marcha", "detalle": f"Responde en el puerto {puerto}"}
-        return {"estado": "arrancando", "detalle": f"Aún no responde en el puerto {puerto}"}
+            return {"estado": "en_marcha", "detalle": t("Responde en el puerto {puerto}", puerto=puerto)}
+        return {"estado": "arrancando", "detalle": t("Aún no responde en el puerto {puerto}", puerto=puerto)}
     if puerto is not None and abierto:
         return {
             "estado": "externo",
-            "detalle": f"El puerto {puerto} lo ocupa otro proceso, que no se lanzó desde el panel",
+            "detalle": t("El puerto {puerto} lo ocupa otro proceso, que no se lanzó desde el panel", puerto=puerto),
         }
     return {"estado": "parado", "detalle": ""}
 
@@ -275,7 +277,7 @@ def puerto_abierto(puerto, espera=0.3):
 def motivo(resultado):
     """Las últimas líneas de lo que la orden dejó dicho al fallar."""
     lineas = [linea.strip() for linea in _limpiar(resultado.error or resultado.salida).splitlines() if linea.strip()]
-    return " · ".join(lineas[-3:])[-500:] or f"la orden terminó con el código {resultado.codigo}"
+    return " · ".join(lineas[-3:])[-500:] or t("la orden terminó con el código {codigo}", codigo=resultado.codigo)
 
 
 def camino_heredado():
@@ -321,7 +323,7 @@ class Operador:
         resultado = self._correr(orden, directorio)
         palabra = resultado.salida.strip()
         if not palabra:
-            raise Fallo("systemd no ha contestado." if resultado.codigo is None else motivo(resultado))
+            raise Fallo(t("systemd no ha contestado.") if resultado.codigo is None else motivo(resultado))
         abierto = self.puerto_abierto(servicio.puerto) if servicio.puerto is not None else False
         return estado_de_proceso(palabra, servicio.puerto, abierto)
 
@@ -332,7 +334,7 @@ class Operador:
             if actual["estado"] in ("en_marcha", "arrancando"):
                 return {"pendiente": False}
             if actual["estado"] == "externo":
-                raise Fallo(f"{actual['detalle']}. Páralo antes de arrancar «{servicio.nombre}» desde aquí.")
+                raise Fallo(t("{detalle}. Páralo antes de arrancar «{servicio}» desde aquí.", detalle=actual['detalle'], servicio=servicio.nombre))
             # Una unidad que falló sigue cargada y no deja lanzar otra con su nombre.
             self._correr(["systemctl", "--user", "reset-failed", unidad(proyecto.nombre, servicio.id)], directorio)
         return self._actuar(orden_de_arranque(proyecto, servicio, self.camino), directorio)
@@ -364,19 +366,19 @@ class Operador:
     def _carpeta(self, proyecto, servicio):
         directorio = carpeta(proyecto, servicio)
         if not directorio.is_dir():
-            raise Fallo(f"No existe la carpeta {directorio}.")
+            raise Fallo(t("No existe la carpeta {directorio}.", directorio=directorio))
         return directorio
 
     def _correr(self, orden, directorio, **opciones):
         try:
             return self.ejecutar(orden, directorio=directorio, **opciones)
         except OSError as error:
-            raise Fallo(f"No se pudo ejecutar «{orden[0]}»: {error.strerror or error}.") from error
+            raise Fallo(t("No se pudo ejecutar «{orden}»: {error}.", orden=orden[0], error=error.strerror or error)) from error
 
     def _consultar(self, orden, directorio):
         resultado = self._correr(orden, directorio, espera=ESPERA_DE_CONSULTA)
         if resultado.codigo is None:
-            raise Fallo(f"«{orden[0]}» no ha contestado en {ESPERA_DE_CONSULTA} segundos.")
+            raise Fallo(t("«{orden}» no ha contestado en {espera} segundos.", orden=orden[0], espera=ESPERA_DE_CONSULTA))
         if resultado.codigo != 0:
             raise Fallo(motivo(resultado))
         return resultado

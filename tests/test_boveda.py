@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from gestor import boveda
@@ -195,6 +196,12 @@ class SeguirPor(unittest.TestCase):
         self.assertEqual(
             boveda.seguir_por(cuerpo), "fase 3, empezando por `gestor/servicios.py` y sus pruebas."
         )
+
+    def test_lo_encuentra_escrito_en_cualquiera_de_los_idiomas(self):
+        for ahora in ("es", "en"):  # unas notas de antes de cambiar de idioma siguen valiendo
+            with self.subTest(ahora), mock.patch("gestor.idioma._actual", ahora):
+                self.assertEqual(boveda.seguir_por("- Done: algo\n- Next step: `a.py`\n- Pending: b"), "`a.py`")
+                self.assertEqual(boveda.seguir_por("- Hecho: algo\n- Seguir por: `a.py`"), "`a.py`")
 
     def test_una_entrada_sin_paso_siguiente_da_cadena_vacia(self):
         self.assertEqual(boveda.seguir_por("- Hecho: lo primero"), "")

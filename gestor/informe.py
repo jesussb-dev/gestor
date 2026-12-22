@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from gestor import boveda, servicios
+from gestor.idioma import IDIOMAS, actual, marca, t
 
 CARPETA = "Informes"  # dentro de la carpeta del proyecto en la bóveda
 LINEAS_DE_SALIDA = 15
@@ -41,7 +42,7 @@ _EDITORES = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 _GIT = re.compile(r"\bgit((?:\s+-[Cc]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*)\s+(push|merge|switch|checkout)(?![\w-])([^\n|;&]*)")
 _GH = re.compile(r"\bgh\s+pr\s+(create|merge)\b")
 _TUBERIA = re.compile(r"(?<![|])\|(?![|&])")  # `a | b`, no `a || b` ni `a |& b`
-_QUE_HACE = {"push": "subir la rama", "merge": "mezclar", "switch": "cambiar de rama", "checkout": "cambiar de rama"}
+_QUE_HACE = {"push": marca("subir la rama"), "merge": marca("mezclar"), "switch": marca("cambiar de rama"), "checkout": marca("cambiar de rama")}
 
 
 @dataclass
@@ -338,22 +339,22 @@ def de_git(repo, base, rama, worktree=None, hasta=None, ejecutar=servicios.ejecu
     hechos = Rama(rama)
     if not (isinstance(rama, str) and _RAMA.fullmatch(rama) and not rama.startswith("-")):
         hechos.nombre = None
-        hechos.fallo = "No se sabe en qué rama trabajó."
+        hechos.fallo = t("No se sabe en qué rama trabajó.")
         return hechos
 
     def git(*argumentos, donde=repo):
         try:
             resultado = ejecutar(["git", "-C", str(donde), *argumentos])
         except OSError as error:
-            raise servicios.Fallo(f"no se pudo ejecutar git: {error.strerror or error}") from error
+            raise servicios.Fallo(t("no se pudo ejecutar git: {error}", error=error.strerror or error)) from error
         if resultado.codigo is None:
-            raise servicios.Fallo("git no ha contestado a tiempo")
+            raise servicios.Fallo(t("git no ha contestado a tiempo"))
         return resultado
 
     referencia = f"refs/heads/{rama}"
     try:
         if git("rev-parse", "--verify", "--quiet", f"{referencia}^{{commit}}").codigo != 0:
-            hechos.fallo = f"La rama {rama} ya no está en el repo: se borró o se le cambió el nombre."
+            hechos.fallo = t("La rama {rama} ya no está en el repo: se borró o se le cambió el nombre.", rama=rama)
         else:
             hechos.existe = True
             if isinstance(base, str) and _COMMIT.fullmatch(base):
@@ -372,9 +373,9 @@ def de_git(repo, base, rama, worktree=None, hasta=None, ejecutar=servicios.ejecu
                     if len(partes) == 3:
                         hechos.ficheros.append(tuple(partes))
                 if registro.codigo != 0 or cambios.codigo != 0:
-                    hechos.fallo = f"git no pudo comparar la rama con su base {base[:8]}: {servicios.motivo(registro if registro.codigo else cambios)}"
+                    hechos.fallo = t("git no pudo comparar la rama con su base {base}: {motivo}", base=base[:8], motivo=servicios.motivo(registro if registro.codigo else cambios))
             else:
-                hechos.fallo = "No se sabe de qué commit salió la rama: no se pueden contar sus commits."
+                hechos.fallo = t("No se sabe de qué commit salió la rama: no se pueden contar sus commits.")
         if worktree and Path(worktree).is_dir():
             estado = git("status", "--porcelain", donde=worktree)
             if estado.codigo == 0:
@@ -384,7 +385,7 @@ def de_git(repo, base, rama, worktree=None, hasta=None, ejecutar=servicios.ejecu
             linea for linea in remotas.salida.splitlines() if remotas.codigo == 0 and linea.partition("/")[2] == rama
         ]
     except servicios.Fallo as fallo:
-        hechos.fallo = f"No se pudo preguntar a git: {fallo}."
+        hechos.fallo = t("No se pudo preguntar a git: {fallo}.", fallo=fallo)
     return hechos
 
 
@@ -399,20 +400,20 @@ def _una_linea(texto, largo=LARGO_DE_AFIRMACION):
 def leer_afirmaciones(ruta):
     """(afirmaciones, pendientes, problema) del JSON que deja el agente al acabar."""
     if ruta is None:
-        return [], [], "Este agente se lanzó antes de que el gestor pidiera las afirmaciones."
+        return [], [], t("Este agente se lanzó antes de que el gestor pidiera las afirmaciones.")
     try:
         crudo = Path(ruta).read_text(encoding="utf-8")
     except FileNotFoundError:
-        return [], [], "El agente no dejó sus afirmaciones."
+        return [], [], t("El agente no dejó sus afirmaciones.")
     except (OSError, UnicodeDecodeError) as error:
-        return [], [], f"No se pudo leer el fichero de afirmaciones: {getattr(error, 'strerror', None) or error}."
+        return [], [], t("No se pudo leer el fichero de afirmaciones: {error}.", error=getattr(error, 'strerror', None) or error)
     try:
         datos = json.loads(crudo)
     except ValueError as error:
-        return [], [], f"El fichero de afirmaciones no es JSON válido: {error}."
+        return [], [], t("El fichero de afirmaciones no es JSON válido: {error}.", error=error)
     lista = datos.get("afirmaciones") if isinstance(datos, dict) else datos
     if not isinstance(lista, list):
-        return [], [], "El fichero de afirmaciones no trae la lista «afirmaciones»."
+        return [], [], t("El fichero de afirmaciones no trae la lista «afirmaciones».")
     afirmaciones, descartadas = [], 0
     for elemento in lista[:MAS_AFIRMACIONES]:
         texto = elemento.get("afirmacion") if isinstance(elemento, dict) else None
@@ -432,9 +433,9 @@ def leer_afirmaciones(ruta):
     pendientes = [_una_linea(p) for p in pendientes if isinstance(p, str) and p.strip()] if isinstance(pendientes, list) else []
     avisos = []
     if descartadas:
-        avisos.append(f"{descartadas} de sus entradas no tenían la forma pedida y no se cuentan.")
+        avisos.append(t("{descartadas} de sus entradas no tenían la forma pedida y no se cuentan.", descartadas=descartadas))
     if len(lista) > MAS_AFIRMACIONES:
-        avisos.append(f"Solo se cotejan las {MAS_AFIRMACIONES} primeras de {len(lista)}.")
+        avisos.append(t("Solo se cotejan las {maximo} primeras de {total}.", maximo=MAS_AFIRMACIONES, total=len(lista)))
     return afirmaciones, pendientes, " ".join(avisos) or None
 
 
@@ -445,14 +446,14 @@ def _normal(orden):
 def _final_de(ejecucion):
     """Lo que consta de cómo acabó una orden, sin juzgar si hizo lo que debía."""
     if ejecucion.resultado == BIEN:
-        return "acabó con código 0"
+        return t("acabó con código 0")
     if ejecucion.resultado == FALLO:
-        return f"acabó con código {ejecucion.codigo}"
+        return t("acabó con código {codigo}", codigo=ejecucion.codigo)
     if ejecucion.resultado == FONDO:
-        return "se lanzó en segundo plano y su resultado no consta"
+        return t("se lanzó en segundo plano y su resultado no consta")
     if ejecucion.resultado == EN_CURSO:
-        return "sin resultado: seguía ejecutándose cuando acabó la transcripción"
-    return "no llegó a terminar"
+        return t("sin resultado: seguía ejecutándose cuando acabó la transcripción")
+    return t("no llegó a terminar")
 
 
 def _va_dentro(buscada, orden):
@@ -475,34 +476,33 @@ def _por_orden(afirmacion, transcripcion):
             return Cotejo(
                 afirmacion,
                 SIN_PRUEBA,
-                "Sin prueba propia: esa orden no se ejecutó sola, solo dentro de otra más larga, que "
-                f"{_final_de(dentro[-1])}; ese resultado es el de toda ella.",
+                t("Sin prueba propia: esa orden no se ejecutó sola, solo dentro de otra más larga, que {final}; ese resultado es el de toda ella.", final=_final_de(dentro[-1])),
                 dentro[-1],
             )
-        return Cotejo(afirmacion, SIN_PRUEBA, "Sin prueba: esa orden no se ejecutó en la sesión.")
+        return Cotejo(afirmacion, SIN_PRUEBA, t("Sin prueba: esa orden no se ejecutó en la sesión."))
     ultima = hechas[-1]
-    veces = f" (la última de {len(hechas)} veces)" if len(hechas) > 1 else ""
+    veces = t(" (la última de {total} veces)", total=len(hechas)) if len(hechas) > 1 else ""
     if ultima.resultado == BIEN:
-        detalle = f"La orden se ejecutó y acabó con código 0{veces}."
+        detalle = t("La orden se ejecutó y acabó con código 0{veces}.", veces=veces)
         if _TUBERIA.search(ultima.orden):
-            detalle += " Lleva una tubería: ese código es el de su última parte, no el de las de antes; mira la salida."
+            detalle += t(" Lleva una tubería: ese código es el de su última parte, no el de las de antes; mira la salida.")
         return Cotejo(afirmacion, COMPROBADA, detalle, ultima)
     if ultima.resultado == FALLO:
-        return Cotejo(afirmacion, FALLIDA, f"La orden salió con el código {ultima.codigo}{veces}.", ultima)
+        return Cotejo(afirmacion, FALLIDA, t("La orden salió con el código {codigo}{veces}.", codigo=ultima.codigo, veces=veces), ultima)
     if ultima.resultado == FONDO:
-        return Cotejo(afirmacion, SIN_PRUEBA, f"La orden se lanzó en segundo plano y su resultado no consta{veces}.", ultima)
+        return Cotejo(afirmacion, SIN_PRUEBA, t("La orden se lanzó en segundo plano y su resultado no consta{veces}.", veces=veces), ultima)
     if ultima.resultado == EN_CURSO:
-        return Cotejo(afirmacion, SIN_PRUEBA, f"La orden no tiene resultado: seguía ejecutándose cuando acabó la transcripción{veces}.", ultima)
-    return Cotejo(afirmacion, FALLIDA, f"La orden no llegó a terminar bien{veces}.", ultima)
+        return Cotejo(afirmacion, SIN_PRUEBA, t("La orden no tiene resultado: seguía ejecutándose cuando acabó la transcripción{veces}.", veces=veces), ultima)
+    return Cotejo(afirmacion, FALLIDA, t("La orden no llegó a terminar bien{veces}.", veces=veces), ultima)
 
 
 def _por_commit(afirmacion, rama):
     if not _COMMIT.fullmatch(afirmacion.commit):
-        return Cotejo(afirmacion, SIN_PRUEBA, "Sin prueba: lo que da como commit no lo es.")
+        return Cotejo(afirmacion, SIN_PRUEBA, t("Sin prueba: lo que da como commit no lo es."))
     for hash_, asunto in rama.commits:
         if hash_.startswith(afirmacion.commit):
-            return Cotejo(afirmacion, COMPROBADA, f"El commit `{hash_[:8]}` está en su rama: «{asunto}».")
-    return Cotejo(afirmacion, SIN_PRUEBA, "Sin prueba: ese commit no está entre los de su rama.")
+            return Cotejo(afirmacion, COMPROBADA, t("El commit `{commit}` está en su rama: «{asunto}».", commit=hash_[:8], asunto=asunto))
+    return Cotejo(afirmacion, SIN_PRUEBA, t("Sin prueba: ese commit no está entre los de su rama."))
 
 
 def cotejar(afirmacion, transcripcion, rama):
@@ -513,7 +513,7 @@ def cotejar(afirmacion, transcripcion, rama):
     if afirmacion.commit:
         cotejos.append(_por_commit(afirmacion, rama))
     if not cotejos:
-        return Cotejo(afirmacion, SIN_PRUEBA, "Sin prueba: el agente no dijo qué la demuestra.")
+        return Cotejo(afirmacion, SIN_PRUEBA, t("Sin prueba: el agente no dijo qué la demuestra."))
     orden = {FALLIDA: 0, SIN_PRUEBA: 1, COMPROBADA: 2}
     peor = min(cotejos, key=lambda cotejo: orden[cotejo.marca])
     ejecucion = next((cotejo.ejecucion for cotejo in cotejos if cotejo.ejecucion), None)
@@ -530,26 +530,26 @@ def _por_tope(transcripcion, tope):
 def como_acabo(estado, transcripcion, tope, a_mano):
     """Una frase con lo que se sabe de cómo terminó, sin suponer lo que no consta."""
     if estado == "trabajando":
-        return "Sigue trabajando: este informe es de ahora y aún no se guarda."
+        return t("Sigue trabajando: este informe es de ahora y aún no se guarda.")
     if estado == "esperando":
-        return "Acabó su turno con una pregunta: Claude Code lo da por esperando una respuesta."
+        return t("Acabó su turno con una pregunta: Claude Code lo da por esperando una respuesta.")
     acabado = bool(transcripcion and transcripcion.turno_acabado)
     if estado == "parado" and a_mano:
-        quien = "la pararon desde el panel"
+        quien = t("la pararon desde el panel")
     elif estado == "parado" and _por_tope(transcripcion, tope):
-        quien = f"la paró el tope de {tope} min"
+        quien = t("la paró el tope de {tope} min", tope=tope)
     elif estado == "parado":
-        quien = "se paró sin que nadie la parara desde el panel ni llegara el tope"
+        quien = t("se paró sin que nadie la parara desde el panel ni llegara el tope")
     else:
         quien = None
     if acabado:
-        texto = "Terminó su turno solo"
-        return f"{texto}; después, la sesión, ya sin trabajar, {quien}." if quien else f"{texto}."
+        texto = t("Terminó su turno solo")
+        return t("{texto}; después, la sesión, ya sin trabajar, {quien}.", texto=texto, quien=quien) if quien else f"{texto}."
     if quien:
-        return f"No terminó su turno: {quien}."
+        return t("No terminó su turno: {quien}.", quien=quien)
     if estado == "terminado":
-        return "Su herramienta lo da por terminado, pero su transcripción no dice que acabara el turno."
-    return "No se sabe cómo acabó."
+        return t("Su herramienta lo da por terminado, pero su transcripción no dice que acabara el turno.")
+    return t("No se sabe cómo acabó.")
 
 
 def _dentro(ruta, carpeta):
@@ -584,9 +584,9 @@ def prohibidas(transcripcion):
             accion, resto = hallada.group(2), hallada.group(3)
             if accion == "checkout" and re.search(r"(^|\s)--(\s|$)", resto):
                 continue  # `git checkout -- fichero` deshace un cambio, no cambia de rama
-            motivos.append(_QUE_HACE[accion])
+            motivos.append(t(_QUE_HACE[accion]))
         if _GH.search(ejecucion.orden):
-            motivos.append("abrir o fusionar una PR")
+            motivos.append(t("abrir o fusionar una PR"))
         if motivos:
             halladas.append((", ".join(dict.fromkeys(motivos)), ejecucion))
     return halladas
@@ -626,7 +626,8 @@ def _lapso(segundos):
 
 
 def _dolares(coste):
-    return f"{coste:.2f} $".replace(".", ",")
+    cifra = f"{coste:.2f}"
+    return t("{cifra} $", cifra=cifra.replace(".", IDIOMAS[actual()].decimal))
 
 
 def _bloque(orden, ejecucion, mas_lineas=12, largo=300):
@@ -638,7 +639,7 @@ def _bloque(orden, ejecucion, mas_lineas=12, largo=300):
         if linea
     ] or [""]
     if len(partes) > mas_lineas:
-        partes = [*partes[:mas_lineas], f"… ({len(partes) - mas_lineas} líneas más)"]
+        partes = [*partes[:mas_lineas], t("… ({lineas} líneas más)", lineas=len(partes) - mas_lineas)]
     lineas = [f"$ {partes[0]}", *(f"> {parte}" for parte in partes[1:])]
     if ejecucion and ejecucion.salida:
         lineas += ejecucion.salida.splitlines()
@@ -650,45 +651,45 @@ def _codigo(texto):
 
 
 def _de_la_sesion(datos):
-    t = datos.transcripcion
-    if not t:
-        return ["- **Sesión:** no hay transcripción que leer (se borró o la herramienta no la da)."]
+    suya = datos.transcripcion
+    if not suya:
+        return [t("- **Sesión:** no hay transcripción que leer (se borró o la herramienta no la da).")]
     lineas = []
-    hasta = t.fin_de_turno if t.turno_acabado else t.fin
-    trabajo = _duracion(t.inicio, hasta)
-    tramo = " → ".join(hora for hora in (_hora_local(t.inicio), _hora_local(hasta)) if hora)
+    hasta = suya.fin_de_turno if suya.turno_acabado else suya.fin
+    trabajo = _duracion(suya.inicio, hasta)
+    tramo = " → ".join(hora for hora in (_hora_local(suya.inicio), _hora_local(hasta)) if hora)
     # Sin el fin del turno, la transcripción no dice cuándo dejó de trabajar: solo lo último que apuntó.
-    que = "de trabajo" if t.turno_acabado else "hasta lo último que apuntó"
+    que = t("de trabajo") if suya.turno_acabado else t("hasta lo último que apuntó")
     partes = [f"{trabajo} {que}" if trabajo is not None else None, f"({tramo})" if tramo else None]
-    if not t.turno_acabado and t.duracion is not None:
-        partes[-1] = (partes[-1] or "") + f"; abierta {_lapso(t.duracion)} en total"
-    if t.coste is not None:
-        partes.append(f"· {_dolares(t.coste)}")
-    lineas.append("- **Sesión:** " + " ".join(parte for parte in partes if parte))
-    fallidas = [e for e in t.ordenes if e.resultado in (FALLO, ERROR)]
-    en_curso = [e for e in t.ordenes if e.resultado == EN_CURSO]
-    bien = sum(1 for e in t.ordenes if e.resultado == BIEN)
-    fondo = sum(1 for e in t.ordenes if e.resultado == FONDO)
-    if not t.ordenes:
+    if not suya.turno_acabado and suya.duracion is not None:
+        partes[-1] = (partes[-1] or "") + t("; abierta {lapso} en total", lapso=_lapso(suya.duracion))
+    if suya.coste is not None:
+        partes.append(f"· {_dolares(suya.coste)}")
+    lineas.append(t("- **Sesión:**") + " " + " ".join(parte for parte in partes if parte))
+    fallidas = [e for e in suya.ordenes if e.resultado in (FALLO, ERROR)]
+    en_curso = [e for e in suya.ordenes if e.resultado == EN_CURSO]
+    bien = sum(1 for e in suya.ordenes if e.resultado == BIEN)
+    fondo = sum(1 for e in suya.ordenes if e.resultado == FONDO)
+    if not suya.ordenes:
         cuenta = "0."
-    elif bien == len(t.ordenes):
-        cuenta = f"{bien}; todas acabaron con código 0."
+    elif bien == len(suya.ordenes):
+        cuenta = t("{bien}; todas acabaron con código 0.", bien=bien)
     else:
-        trozos = [f"{bien} acabaron con código 0"]
+        trozos = [t("{bien} acabaron con código 0", bien=bien)]
         if fondo:
-            trozos.append(f"{fondo} se lanzaron en segundo plano (su resultado no consta)")
+            trozos.append(t("{fondo} se lanzaron en segundo plano (su resultado no consta)", fondo=fondo))
         if en_curso:
-            trozos.append(f"{len(en_curso)} sin resultado")
+            trozos.append(t("{total} sin resultado", total=len(en_curso)))
         if fallidas:
-            trozos.append(f"{len(fallidas)} no acabaron con código 0")
-        cuenta = f"{len(t.ordenes)}: " + (", ".join(trozos[:-1]) + " y " + trozos[-1] if len(trozos) > 1 else trozos[0])
+            trozos.append(t("{total} no acabaron con código 0", total=len(fallidas)))
+        cuenta = f"{len(suya.ordenes)}: " + (", ".join(trozos[:-1]) + t(" y ") + trozos[-1] if len(trozos) > 1 else trozos[0])
         cuenta += ":" if fallidas or en_curso else "."
-    lineas.append(f"- **Órdenes:** {cuenta}")
+    lineas.append(t("- **Órdenes:** {cuenta}", cuenta=cuenta))
     for ejecucion in fallidas:
         lineas.append(f"  - ✗ {_codigo(_una_linea(ejecucion.orden, 200))} ({_final_de(ejecucion)})")
     for ejecucion in en_curso:
         lineas.append(f"  - {_codigo(_una_linea(ejecucion.orden, 200))} ({_final_de(ejecucion)})")
-    lineas.append("- **Skills que cargó:** " + (", ".join(_codigo(s) for s in t.skills) if t.skills else "ninguna."))
+    lineas.append(t("- **Skills que cargó:** ") + (", ".join(_codigo(s) for s in suya.skills) if suya.skills else t("ninguna.")))
     return lineas
 
 
@@ -699,70 +700,75 @@ def _de_la_rama(datos):
         desde = ""
         if datos.transcripcion and datos.transcripcion.base:
             original = datos.transcripcion.rama_original
-            desde = f", desde {_codigo(datos.transcripcion.base[:8])}" + (f" de {_codigo(original)}" if original else "")
-        lineas.append(f"- **Rama:** {_codigo(rama.nombre)}{desde}.")
+            base = _codigo(datos.transcripcion.base[:8])
+            desde = t(", desde {base} de {rama}", base=base, rama=_codigo(original)) if original else t(", desde {base}", base=base)
+        lineas.append(t("- **Rama:** {rama}{desde}.", rama=_codigo(rama.nombre), desde=desde))
     if rama.fallo:
         lineas.append(f"- ⚠ {rama.fallo}")
     if rama.existe:
-        lineas.append(f"- **Commits en su rama:** {len(rama.commits)}" + (":" if rama.commits else "."))
+        lineas.append(t("- **Commits en su rama:** {total}", total=len(rama.commits)) + (":" if rama.commits else "."))
         lineas += [f"  - {_codigo(hash_[:8])} {_una_linea(asunto, 200)}" for hash_, asunto in rama.commits]
         if rama.posteriores:
-            lineas.append(f"  - Hay {rama.posteriores} más, de después de su sesión: no son suyos y no se cuentan.")
+            lineas.append(t("  - Hay {posteriores} más, de después de su sesión: no son suyos y no se cuentan.", posteriores=rama.posteriores))
         sumas = [(a, q) for a, q, _ in rama.ficheros if a.isdigit() and q.isdigit()]
         total = f" (+{sum(int(a) for a, _ in sumas)} −{sum(int(q) for _, q in sumas)})" if sumas else ""
-        lineas.append(f"- **Ficheros cambiados en la rama:** {len(rama.ficheros)}{total}" + (":" if rama.ficheros else "."))
+        lineas.append(t("- **Ficheros cambiados en la rama:** {ficheros}{sumas}", ficheros=len(rama.ficheros), sumas=total) + (":" if rama.ficheros else "."))
         lineas += [
-            f"  - {_codigo(ruta)} " + ("(binario)" if not (a.isdigit() and q.isdigit()) else f"(+{a} −{q})")
+            f"  - {_codigo(ruta)} " + (t("(binario)") if not (a.isdigit() and q.isdigit()) else f"(+{a} −{q})")
             for a, q, ruta in rama.ficheros
         ]
     if rama.sin_commit is None:
-        lineas.append("- **Sin commit:** su worktree ya no está, así que no se puede mirar.")
+        lineas.append(t("- **Sin commit:** su worktree ya no está, así que no se puede mirar."))
     elif rama.sin_commit:
-        lineas.append(f"- **Sin commit en su worktree, al escribir el informe:** {len(rama.sin_commit)}:")
+        lineas.append(t("- **Sin commit en su worktree, al escribir el informe:** {total}:", total=len(rama.sin_commit)))
         lineas += [f"  - {_codigo(linea.strip())}" for linea in rama.sin_commit[:30]]
     else:
-        lineas.append("- **Sin commit en su worktree, al escribir el informe:** nada.")
+        lineas.append(t("- **Sin commit en su worktree, al escribir el informe:** nada."))
     if rama.nombre:
         lineas.append(
-            "- **En un remoto:** "
-            + (", ".join(_codigo(r) for r in rama.remotas) if rama.remotas else "no, según lo que sabe git sin preguntar a la red.")
+            t("- **En un remoto:** ")
+            + (", ".join(_codigo(r) for r in rama.remotas) if rama.remotas else t("no, según lo que sabe git sin preguntar a la red."))
         )
     return lineas
 
 
 def _de_las_reglas(datos):
-    lineas = ["- **Reglas:**"]
+    lineas = [t("- **Reglas:**")]
     if datos.worktree:
         fuera = fuera_de_sitio(datos.transcripcion, datos.worktree, datos.boveda, [datos.ruta_de_afirmaciones])
         lineas.append(
-            "  - Escribió fuera de su worktree y de la bóveda (de lo que apuntó la herramienta): "
-            + (", ".join(_codigo(ruta) for ruta in fuera) if fuera else "no.")
+            t("  - Escribió fuera de su worktree y de la bóveda (de lo que apuntó la herramienta): ")
+            + (", ".join(_codigo(ruta) for ruta in fuera) if fuera else t("no."))
         )
     else:
-        lineas.append("  - Escribió fuera de su worktree: no se sabe cuál era su worktree.")
+        lineas.append(t("  - Escribió fuera de su worktree: no se sabe cuál era su worktree."))
     contra = prohibidas(datos.transcripcion)
-    lineas.append("  - Órdenes que parecen ir contra las reglas:" + ("" if contra else " ninguna."))
+    lineas.append(t("  - Órdenes que parecen ir contra las reglas:") + ("" if contra else " " + t("ninguna.")))
     for que, ejecucion in contra:
         lineas.append(f"    - {que}: {_codigo(_una_linea(ejecucion.orden, 200))} ({_final_de(ejecucion)})")
     escritos = datos.transcripcion.escritos if datos.transcripcion else []
     tocada = any(os.path.normpath(datos.bitacora) == ruta for ruta in escritos)
     if not datos.guardado:  # un agente de antes del informe: solo se sabe lo que apuntó la herramienta
-        lineas.append("  - Bitácora: " + ("la escribió." if tocada else "no consta que la escribiera."))
+        lineas.append(t("  - Bitácora: la escribió.") if tocada else t("  - Bitácora: no consta que la escribiera."))
     elif datos.guardado in boveda.leer(datos.bitacora):
-        lineas.append("  - Bitácora: tiene una entrada que apunta a este informe.")
+        lineas.append(t("  - Bitácora: tiene una entrada que apunta a este informe."))
     else:
-        lineas.append("  - Bitácora: ninguna entrada apunta a este informe" + (", aunque la escribió." if tocada else "."))
+        lineas.append(
+            t("  - Bitácora: ninguna entrada apunta a este informe, aunque la escribió.")
+            if tocada
+            else t("  - Bitácora: ninguna entrada apunta a este informe.")
+        )
     tarea = datos.tarea_ahora
     if tarea is None:
-        lineas.append("  - Tarea: ya no está en Tareas.md.")
+        lineas.append(t("  - Tarea: ya no está en Tareas.md."))
     elif tarea.hecha:
-        lineas.append("  - Tarea: está marcada como hecha (las reglas le piden no marcarla).")
+        lineas.append(t("  - Tarea: está marcada como hecha (las reglas le piden no marcarla)."))
     elif tarea.revisar:
-        lineas.append("  - Tarea: pasó a `#revisar`.")
+        lineas.append(t("  - Tarea: pasó a `#revisar`."))
     elif tarea.auto:
-        lineas.append("  - Tarea: sigue con `#auto`.")
+        lineas.append(t("  - Tarea: sigue con `#auto`."))
     else:
-        lineas.append("  - Tarea: no lleva ni `#auto` ni `#revisar`.")
+        lineas.append(t("  - Tarea: no lleva ni `#auto` ni `#revisar`."))
     return lineas
 
 
@@ -772,20 +778,23 @@ def _del_agente(datos):
         lineas += [f"⚠ {datos.problema}", ""]
     if not datos.afirmaciones and not datos.pendientes:
         if not datos.problema:
-            lineas.append("No afirmó nada.")
+            lineas.append(t("No afirmó nada."))
         return lineas
     cotejos = [cotejar(a, datos.transcripcion, datos.rama) for a in datos.afirmaciones]
     if cotejos:
         cuenta = {marca: sum(1 for c in cotejos if c.marca == marca) for marca in (COMPROBADA, FALLIDA, SIN_PRUEBA)}
         lineas += [
-            f"{len(cotejos)} {'afirmación' if len(cotejos) == 1 else 'afirmaciones'}: "
-            f"{cuenta[COMPROBADA]} ✓, {cuenta[FALLIDA]} ✗ y {cuenta[SIN_PRUEBA]} —. "
-            "✓: su orden acabó con código 0 o su commit está en su rama; "
-            "✗: su orden no acabó con código 0; —: sin prueba.",
+            (t("1 afirmación") if len(cotejos) == 1 else t("{total} afirmaciones", total=len(cotejos)))
+            + ": "
+            + t(
+                "{bien} ✓, {mal} ✗ y {nada} —. ✓: su orden acabó con código 0 o su commit está en su rama; "
+                "✗: su orden no acabó con código 0; —: sin prueba.",
+                bien=cuenta[COMPROBADA], mal=cuenta[FALLIDA], nada=cuenta[SIN_PRUEBA],
+            ),
             "",
         ]
     elif not datos.problema:
-        lineas.append("No afirmó nada.")
+        lineas.append(t("No afirmó nada."))
     for numero, cotejo in enumerate(cotejos, 1):
         # Viñetas con el número dentro, no una lista numerada: entre una y otra va un bloque de código.
         lineas.append(f"- **{numero}.** {cotejo.marca} {cotejo.afirmacion.texto}")
@@ -795,16 +804,16 @@ def _del_agente(datos):
             lineas += ["", *_bloque(ejecutada, cotejo.ejecucion)]
         lineas.append("")
     if datos.pendientes:
-        lineas += ["", "**Dice que queda pendiente:**", *[f"- {p}" for p in datos.pendientes]]
+        lineas += ["", t("**Dice que queda pendiente:**"), *[f"- {p}" for p in datos.pendientes]]
     return lineas
 
 
 LIMITES = [
-    "- Que una orden acabe con código 0 no asegura que pruebe lo afirmado ni que no hubiera errores (en una"
-    " tubería cuenta su última parte, y los errores salen mezclados con la salida): mira su salida.",
-    "- Solo cuenta la sesión principal: lo que hicieron sus subagentes no sale aquí ni vale como prueba.",
-    "- Un fichero que una orden escribió sin que la herramienta lo apuntara no sale en «Escribió».",
-    "- Las órdenes contra las reglas se reconocen por su texto: puede haber de más, nunca de menos entre las de git.",
+    marca("- Que una orden acabe con código 0 no asegura que pruebe lo afirmado ni que no hubiera errores (en una"
+    " tubería cuenta su última parte, y los errores salen mezclados con la salida): mira su salida."),
+    marca("- Solo cuenta la sesión principal: lo que hicieron sus subagentes no sale aquí ni vale como prueba."),
+    marca("- Un fichero que una orden escribió sin que la herramienta lo apuntara no sale en «Escribió»."),
+    marca("- Las órdenes contra las reglas se reconocen por su texto: puede haber de más, nunca de menos entre las de git."),
 ]
 
 
@@ -818,28 +827,28 @@ def componer(datos):
         "estado": datos.estado,
         "fin": (datos.transcripcion.fin if datos.transcripcion else None) or "",
         "generado": datos.generado,
+        "idioma": actual(),
     }
     lineas = ["---", *(f"{clave}: {' '.join(str(valor).split())}" for clave, valor in cabecera.items()), "---", ""]
     lineas += [
-        f"# Informe del agente · {datos.tarea}",
+        t("# Informe del agente · {tarea}", tarea=datos.tarea),
         "",
-        "Lo escribe el gestor con lo que dejaron la sesión, git y la bóveda. Del agente solo salen sus "
-        "afirmaciones, y cada una lleva la marca de lo que el gestor encontró al buscar su prueba.",
+        t("Lo escribe el gestor con lo que dejaron la sesión, git y la bóveda. Del agente solo salen sus afirmaciones, y cada una lleva la marca de lo que el gestor encontró al buscar su prueba."),
         "",
-        "## Lo que mide el gestor",
+        t("## Lo que mide el gestor"),
         "",
-        f"- **Cómo acabó:** {como_acabo(datos.estado, datos.transcripcion, datos.tope, datos.a_mano)}",
+        t("- **Cómo acabó:** {frase}", frase=como_acabo(datos.estado, datos.transcripcion, datos.tope, datos.a_mano)),
         *_de_la_sesion(datos),
         *_de_la_rama(datos),
         *_de_las_reglas(datos),
         "",
-        "## Dice el agente",
+        t("## Dice el agente"),
         "",
         *_del_agente(datos),
         "",
-        "## Lo que este informe no ve",
+        t("## Lo que este informe no ve"),
         "",
-        *LIMITES,
+        *map(t, LIMITES),
         "",
     ]
     return "\n".join(lineas)
@@ -925,9 +934,9 @@ def conservar(ruta, texto, registro, momento):
             f"conservado: {cuando}",
             "---",
             "",
-            f"# Registro del agente · {cabecera.get('tarea', '')}",
+            t("# Registro del agente · {tarea}", tarea=cabecera.get("tarea", "")),
             "",
-            "Lo que se le encargó, lo que fue diciendo y las herramientas que usó, tal como estaba al conservarlo.",
+            t("Lo que se le encargó, lo que fue diciendo y las herramientas que usó, tal como estaba al conservarlo."),
             "",
             f"{valla}text",
             registro.rstrip("\n"),

@@ -35,8 +35,16 @@ def comprobar(direccion, llave):
     exigir(ficheros, f"no hay web en {WEB}")
     for ruta in ficheros:
         relativa = ruta.relative_to(WEB).as_posix()
-        exigir(pedir(f"/{relativa}") == ruta.read_bytes(), f"/{relativa} no es el del repo")
+        if relativa != "index.html":  # sus textos los pone el servidor: se mira aparte, con cada idioma
+            exigir(pedir(f"/{relativa}") == ruta.read_bytes(), f"/{relativa} no es el del repo")
     print(f"web: {len(ficheros)} ficheros, iguales que los del repo")
+
+    for idioma, texto in (("es", "Buscar tareas y sesiones"), ("en", "Search tasks and sessions")):
+        pedir("/api/idioma", {"idioma": idioma})
+        pagina = pedir("/index.html").decode()
+        exigir(f'<html lang="{idioma}">' in pagina and texto in pagina and "{{" not in pagina, f"la página no sale en «{idioma}»")
+        exigir(f'IDIOMA = "{idioma}"' in pedir("/textos.js").decode(), f"los textos no salen en «{idioma}»")
+    print("idiomas: es, en")
 
     nombres = [proyecto["nombre"] for proyecto in json.loads(pedir("/api/proyectos"))["proyectos"]]
     exigir("Faro" in nombres, f"faltan los proyectos de la demostración: {nombres}")

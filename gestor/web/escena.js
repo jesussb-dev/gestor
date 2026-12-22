@@ -13,6 +13,7 @@
 // Todo el relieve (astro, planetas, nebulosa) se genera con sombreadores: no hay imágenes.
 
 import * as THREE from './vendor/three.module.js';
+import { ACCIONES, t, enMilesConDecimal as conDecimal, enDolares } from './idioma.js';
 import { EffectComposer } from './vendor/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from './vendor/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from './vendor/addons/postprocessing/UnrealBloomPass.js';
@@ -795,10 +796,9 @@ function soltar(objeto) {
   objeto.removeFromParent();
 }
 
-const enMiles = (tokens) => (tokens < 10000 ? `${(tokens / 1000).toFixed(1).replace('.', ',')}k` : `${Math.round(tokens / 1000)}k`);
+const enMiles = (tokens) => (tokens < 10000 ? conDecimal(tokens) : `${Math.round(tokens / 1000)}k`);
 // La cifra del centro del aro lleva un decimal mientras quepa: «84,2k».
-const enMilesConDecimal = (tokens) => (tokens < 100000 ? `${(tokens / 1000).toFixed(1).replace('.', ',')}k` : `${Math.round(tokens / 1000)}k`);
-const enDolares = (coste) => `${coste.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`;
+const enMilesConDecimal = (tokens) => (tokens < 100000 ? conDecimal(tokens) : `${Math.round(tokens / 1000)}k`);
 
 // ---------- La escena ----------
 
@@ -1293,7 +1293,7 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
       u.uOpacidad.value = estado === 'leido' ? 0.8 : 1;
     }
     luna.nombre = archivo.ruta.split('/').pop();
-    luna.accion = archivo.ahora && archivo.accion ? `${archivo.accion}…` : '';
+    luna.accion = archivo.ahora && archivo.accion ? `${ACCIONES[archivo.accion] || archivo.accion}…` : '';
   }
 
   function vestirRombo(rombo, skill) {
@@ -1303,7 +1303,7 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
   function pintarOrbita(datos) {
     const pesada = datos.contexto != null && datos.contexto >= datos.aviso;
     rotulos.cifra.textContent = datos.contexto == null ? '—' : enMilesConDecimal(datos.contexto);
-    rotulos.pie.textContent = datos.contexto == null ? 'sin turnos' : 'contexto';
+    rotulos.pie.textContent = datos.contexto == null ? t('sin turnos') : t('contexto');
     rotulos.contexto.classList.toggle('pesada', pesada);
     rotulos.umbral.textContent = enMiles(datos.aviso);
 
@@ -1890,7 +1890,7 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
       if (abierta !== cuerpo.rotulada && !cuerpo.muere) {
         cuerpo.rotulada = abierta;
         const cifra = cuerpo.sesion.contexto == null ? '' : enMiles(cuerpo.sesion.contexto);
-        cuerpo.cifra.textContent = abierta ? `${cifra}${cifra ? ' · ' : ''}sesión abierta` : cifra;
+        cuerpo.cifra.textContent = abierta ? [cifra, t('sesión abierta')].filter(Boolean).join(' · ') : cifra;
         cuerpo.cifra.classList.toggle('abierta', abierta);
       }
       if (!cuerpo.muere) {
@@ -1919,8 +1919,10 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
     if (conFicha) {
       const { sesion } = conFicha;
       const pesada = sesion.contexto != null && sesion.contexto >= aviso;
-      fichaTitulo.textContent = sesion.titulo || 'Sin título';
-      fichaDatos.textContent = sesion.contexto == null ? 'Sin turnos' : `${enMiles(sesion.contexto)} de contexto${pesada ? ', pasa del umbral' : ''}`;
+      fichaTitulo.textContent = sesion.titulo || t('Sin título');
+      fichaDatos.textContent = sesion.contexto == null ? t('Sin turnos') : pesada
+        ? t('{tokens} de contexto, pasa del umbral', { tokens: enMiles(sesion.contexto) })
+        : t('{tokens} de contexto', { tokens: enMiles(sesion.contexto) });
       fichaCoste.textContent = sesion.coste == null ? '' : enDolares(sesion.coste);
       ficha.classList.toggle('pesada', pesada);
       const aLaIzquierda = conFicha.pantalla.x - caja.x > caja.ancho * 0.62;

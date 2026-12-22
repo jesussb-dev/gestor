@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from gestor.cuota import Cuota, Ventana
+from gestor.idioma import t
 
 COLA = 1_048_576  # bytes del final de un registro que se leen: ahí está lo último
 CABEZA = 65_536  # bytes del principio: ahí está `session_meta`
@@ -77,7 +78,7 @@ def leer_cuota(home, ahora):
     """La cuota del último `token_count` con `rate_limits` de los registros más recientes."""
     registros = _registros(home)
     if not registros:
-        return Cuota(None, None, None, f"No hay sesiones de Codex en {Path(home) / 'sessions'}.")
+        return Cuota(None, None, None, t("No hay sesiones de Codex en {carpeta}.", carpeta=Path(home) / 'sessions'))
     reconocida = False
     for ruta in registros[:RECIENTES]:
         try:
@@ -95,8 +96,8 @@ def leer_cuota(home, ahora):
                 continue
             return Cuota(cinco, semana, ruta.stat().st_mtime, None)
     if reconocida:
-        return Cuota(None, None, None, "Codex ha cambiado el formato de rate_limits: el Gestor no lo reconoce.")
-    return Cuota(None, None, None, "Los registros de Codex no traen rate_limits (¿otro plan o modo exec?).")
+        return Cuota(None, None, None, t("Codex ha cambiado el formato de rate_limits: el Gestor no lo reconoce."))
+    return Cuota(None, None, None, t("Los registros de Codex no traen rate_limits (¿otro plan o modo exec?)."))
 
 
 _usos = {}  # ruta → ((tamaño, mtime), UsoCodex o None): un registro que no ha cambiado no se relee

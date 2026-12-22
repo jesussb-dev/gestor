@@ -14,6 +14,7 @@ requires-python = ">=3.11"
 dependencies = []  # solo la biblioteca estándar, a propósito
 classifiers = [
     "Environment :: Web Environment",
+    "Natural Language :: English",
     "Natural Language :: Spanish",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
@@ -26,7 +27,7 @@ gestor = "gestor.servidor:main"
 packages = ["gestor", "gestor.herramientas"]
 include-package-data = false
 
-# Lo que no es código: la web, la demostración y el plugin de OpenCode.
+# Lo que no es código: la web, la demostración, los textos de cada idioma y el plugin de OpenCode.
 [tool.setuptools.package-data]
-gestor = ["web/**/*", "ejemplo/**/*"]
+gestor = ["web/**/*", "ejemplo/**/*", "textos/**/*"]
 "gestor.herramientas" = ["*.js"]

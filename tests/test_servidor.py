@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from gestor import agentes, config, informe, servicios, servidor, sesiones, terminales, vivo
+from gestor import agentes, config, idioma, informe, servicios, servidor, sesiones, terminales, vivo
 from tests.test_servicios import Maquina, contenedor
 
 TOKEN = "token-de-prueba"
@@ -330,6 +330,53 @@ class Seguridad(ConServidor):
         ):
             estado, _ = self.pedir("GET", ruta, token=None)
             self.assertEqual(estado, 404, ruta)
+
+
+class ElIdioma(ConServidor):
+    def setUp(self):
+        super().setUp()
+        parche = mock.patch("gestor.idioma._actual", "es")  # elegir uno lo cambia para todo el proceso
+        parche.start()
+        self.addCleanup(parche.stop)
+
+    def textos(self):
+        """Las constantes de `/textos.js`, que la página importa sin llave."""
+        estado, modulo = self.pedir("GET", "/textos.js", token=None)
+        self.assertEqual(estado, 200)
+        self.assertTrue(self.tipo.startswith("text/javascript"), self.tipo)
+        return {nombre: json.loads(valor) for nombre, valor in re.findall(r"^export const (\w+) = (.*);$", modulo, re.M)}
+
+    def test_elegirlo_cambia_la_pagina_los_textos_y_los_errores_y_se_recuerda(self):
+        self.assertIn('<html lang="es">', self.pedir("GET", "/", token=None)[1])
+        self.assertEqual(self.pedir("POST", "/api/idioma", {"idioma": "en"}), (200, {"idioma": "en"}))
+        pagina = self.pedir("GET", "/", token=None)[1]
+        self.assertIn('<html lang="en">', pagina)
+        self.assertIn('placeholder="Tasks and sessions"', pagina)
+        textos = self.textos()
+        self.assertEqual((textos["IDIOMA"], textos["REGION"], textos["TEXTOS"]["Nueva sesión"]), ("en", "en-GB", "New session"))
+        self.assertEqual(self.pedir("GET", "/api/proyecto?nombre=Nada")[1]["error"], "There is no project called “Nada”.")
+        self.assertEqual(idioma.recordado(self.configuracion.datos), "en")
+
+    def test_la_pagina_no_deja_huecos_sin_rellenar(self):
+        for codigo in idioma.IDIOMAS:
+            with self.subTest(codigo), mock.patch("gestor.idioma._actual", codigo):
+                self.assertNotIn("{{", self.pedir("GET", "/", token=None)[1])
+
+    def test_la_pagina_sabe_los_idiomas_que_hay_y_como_se_llama_cada_campo_de_la_bitacora(self):
+        textos = self.textos()
+        self.assertEqual(textos["IDIOMAS"], {"es": "Español", "en": "English"})
+        self.assertEqual(textos["TEXTOS"], {})  # en español cada texto es el suyo
+        self.assertEqual(textos["CAMPOS_DE_BITACORA"]["Seguir por"], ["Seguir por", "Next step"])
+
+    def test_uno_que_no_esta_se_rechaza_y_no_cambia_nada(self):
+        estado, datos = self.pedir("POST", "/api/idioma", {"idioma": "fr"})
+        self.assertEqual((estado, datos["error"]), (400, "No hay textos en ese idioma."))
+        self.assertEqual((idioma.actual(), idioma.recordado(self.configuracion.datos)), ("es", None))
+        self.assertEqual(self.pedir("POST", "/api/idioma", {})[0], 400)
+
+    def test_sin_llave_no_se_cambia(self):
+        self.assertEqual(self.pedir("POST", "/api/idioma", {"idioma": "en"}, token=None)[0], 403)
+        self.assertEqual(idioma.actual(), "es")
 
 
 class Proyectos(ConServidor):
@@ -1049,7 +1096,9 @@ class Parada(unittest.TestCase):
             cierre(este)
 
         with (
-            mock.patch.object(servidor.config, "cargar", return_value=config.Configuracion()),
+            mock.patch("gestor.idioma._actual", "es"),  # `main` pone el del sistema: que no se quede para otras pruebas
+            mock.patch.dict(servidor.os.environ, {"LC_ALL": "es_ES.UTF-8"}),
+            mock.patch.object(servidor.config, "cargar", return_value=config.Configuracion(datos=Path("/no/existe"))),
             mock.patch.object(servidor.detectar, "detectar", return_value=([], [])),
             mock.patch.object(servidor, "Panel", return_value=panel),
             mock.patch.object(servidor.ThreadingHTTPServer, "serve_forever", side_effect=KeyboardInterrupt),
@@ -1061,9 +1110,11 @@ class Parada(unittest.TestCase):
         self.assertEqual(pasos, ["terminales", "servidor"])
 
     def test_al_arrancar_se_detectan_las_herramientas_y_se_avisa_de_las_que_faltan(self):
-        configuracion = config.Configuracion()
+        configuracion = config.Configuracion(datos=Path("/no/existe"))
         detectadas = [mock.sentinel.opencode]
         with (
+            mock.patch("gestor.idioma._actual", "es"),  # `main` pone el del sistema: que no se quede para otras pruebas
+            mock.patch.dict(servidor.os.environ, {"LC_ALL": "es_ES.UTF-8"}),
             mock.patch.object(servidor.config, "cargar", return_value=configuracion),
             mock.patch.object(servidor.detectar, "detectar", return_value=(detectadas, ["no se encuentra «/o/oc»"])) as detectar,
             mock.patch.object(servidor, "Panel", return_value=mock.Mock()) as panel,
@@ -1075,6 +1126,28 @@ class Parada(unittest.TestCase):
         detectar.assert_called_once_with(configuracion)
         self.assertIs(panel.call_args.kwargs["detectadas"], detectadas)
         imprimir.assert_any_call("gestor: no se encuentra «/o/oc»", file=sys.stderr)
+
+
+    def test_al_arrancar_se_pone_el_idioma_recordado_y_si_no_lo_hay_el_del_sistema(self):
+        with tempfile.TemporaryDirectory() as datos:
+            for guardado, del_sistema, esperado in (
+                (None, "es_ES.UTF-8", "es"), (None, "de_DE.UTF-8", "en"), ("es", "en_US.UTF-8", "es"), ("en", "es_ES.UTF-8", "en"),
+            ):
+                if guardado:
+                    Path(datos, "idioma").write_text(guardado, encoding="utf-8")
+                with (
+                    self.subTest(guardado=guardado, del_sistema=del_sistema),
+                    mock.patch("gestor.idioma._actual", "es"),
+                    mock.patch.dict(servidor.os.environ, {"LC_ALL": del_sistema, "LANGUAGE": ""}),
+                    mock.patch.object(servidor.config, "cargar", return_value=config.Configuracion(datos=Path(datos))),
+                    mock.patch.object(servidor.detectar, "detectar", return_value=([], [])),
+                    mock.patch.object(servidor, "Panel", return_value=mock.Mock()),
+                    mock.patch.object(servidor.ThreadingHTTPServer, "serve_forever", side_effect=KeyboardInterrupt),
+                    mock.patch("builtins.print") as imprimir,
+                ):
+                    servidor.main(["--no-abrir"])
+                    self.assertEqual(idioma.actual(), esperado)
+                    imprimir.assert_called_with({"es": "\nGestor parado.", "en": "\nGestor stopped."}[esperado])
 
 
 class Servicios(ConServidor):
@@ -1467,6 +1540,14 @@ class Agentes(ConServidor):
         with self.transcripcion.open("a", encoding="utf-8") as fichero:
             fichero.write(json.dumps({**self.FIN, "timestamp": "2026-12-20T10:05:00.000Z"}) + "\n")
         self.assertNotIn("TOCADO", self.pedir("GET", f"/api/informe?nombre=Demo&id={self.CORTO}")[1]["informe"])
+
+    def test_el_borrador_se_rehace_en_el_idioma_que_se_elija(self):
+        self.acabado(*self.PRUEBAS, self.FIN, afirmaciones=self.DICE)
+        informe = f"/api/informe?nombre=Demo&id={self.CORTO}"
+        self.assertTrue(self.pedir("GET", informe)[1]["informe"].startswith("# Informe del agente"))
+        with mock.patch("gestor.idioma._actual", "en"):
+            self.assertTrue(self.pedir("GET", informe)[1]["informe"].startswith("# Agent report"))
+        self.assertIn("idioma: en\n", self.borrador().read_text(encoding="utf-8"))
 
     def test_si_su_sesion_ya_no_esta_se_queda_el_guardado(self):
         self.acabado(*self.PRUEBAS, self.FIN, afirmaciones=self.DICE)

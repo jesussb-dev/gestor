@@ -10,9 +10,11 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 
+from gestor.idioma import marca, t
+
 ESPERA = 15  # segundos que se espera a `opencode debug config` (con 1.19.6 tarda 1,3 s)
 
-SIN_MODELO = (
+SIN_MODELO = marca(
     "Falta el modelo: ponlo en «model» de la configuración de OpenCode (~/.config/opencode/opencode.json) "
     "o en «herramientas.opencode.modelo» de ~/.config/gestor/config.json. Sin él, OpenCode usaría uno "
     "gratuito que recibe el código del proyecto."
@@ -41,7 +43,7 @@ def detectar(configuracion, buscar=shutil.which, ejecutar=subprocess.run):
     ejecutable = buscar(buscado)
     if ejecutable is None:
         if "opencode" in configuracion.herramientas:
-            avisos.append(f"«herramientas.opencode» de la configuración: no se encuentra «{buscado}»; no se ofrece OpenCode")
+            avisos.append(t("«herramientas.opencode» de la configuración: no se encuentra «{buscado}»; no se ofrece OpenCode", buscado=buscado))
         return detectadas, avisos
     modelo, motivo = ajustes.get("modelo"), None
     if modelo is None:
@@ -59,25 +61,24 @@ def modelo_de_opencode(ejecutable, ejecutar=subprocess.run):
             [ejecutable, "debug", "config", "--pure"], cwd="/", capture_output=True, text=True, timeout=ESPERA
         )
     except subprocess.TimeoutExpired:
-        return None, _ilegible(f"tardó más de {ESPERA} s")
+        return None, _ilegible(t("tardó más de {espera} s", espera=ESPERA))
     except OSError as error:
         return None, _ilegible(str(error))
     if hecho.returncode != 0:
-        return None, _ilegible(hecho.stderr.strip() or f"salió con el código {hecho.returncode}")
+        return None, _ilegible(hecho.stderr.strip() or t("salió con el código {codigo}", codigo=hecho.returncode))
     try:
         resuelta = json.loads(hecho.stdout)
     except ValueError:
         resuelta = None
     if not isinstance(resuelta, dict):
-        return None, _ilegible("`opencode debug config` no devolvió JSON")
+        return None, _ilegible(t("`opencode debug config` no devolvió JSON"))
     modelo = resuelta.get("model")
     if not isinstance(modelo, str) or not modelo:
-        return None, SIN_MODELO
+        return None, t(SIN_MODELO)
     return modelo, None
 
 
 def _ilegible(detalle):
     return (
-        f"No se pudo leer el modelo de la configuración de OpenCode ({detalle}). "
-        "Ponlo en «herramientas.opencode.modelo» de ~/.config/gestor/config.json."
+        t("No se pudo leer el modelo de la configuración de OpenCode ({detalle}). Ponlo en «herramientas.opencode.modelo» de ~/.config/gestor/config.json.", detalle=detalle)
     )

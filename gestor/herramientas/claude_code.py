@@ -10,6 +10,7 @@ from pathlib import Path
 from gestor import agentes, lanzador, sesiones, vivo
 from gestor.cuota import Cuota, Ventana
 from gestor.herramientas.base import Capacidades
+from gestor.idioma import t
 
 
 class ClaudeCode:
@@ -96,7 +97,7 @@ class ClaudeCode:
         """Lo último que vio la línea de estado de una sesión abierta desde el panel."""
         sin_datos = Cuota(
             None, None, None,
-            "Hace falta una suscripción Pro o Max y una sesión abierta desde el panel que ya haya respondido.",
+            t("Hace falta una suscripción Pro o Max y una sesión abierta desde el panel que ya haya respondido."),
         )
         try:
             datos = json.loads(vivo.fichero_de_cuota(configuracion.cache).read_text(encoding="utf-8"))

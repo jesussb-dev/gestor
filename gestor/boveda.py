@@ -5,6 +5,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from gestor.idioma import en_todos, t
+
 TOPE_RESUMEN = 7000
 TOPE_LECCIONES = 4500
 LECCIONES_SIEMPRE = "Proceso"
@@ -14,7 +16,7 @@ _CASILLA = re.compile(r"^(\s*[-*] \[)([ xX])(\] )(.*)$")
 _AUTO = re.compile(r"(^|\s)#auto\b")
 _REVISAR = re.compile(r"(^|\s)#revisar\b")
 _ITEM = re.compile(r"^\s*[-*]\s+")
-_SEGUIR_POR = re.compile(r"^\s*[-*]\s+Seguir por:\s*(.*)$", re.IGNORECASE)
+_SEGUIR_POR = re.compile(rf"^\s*[-*]\s+(?:{'|'.join(map(re.escape, en_todos('Seguir por')))}):\s*(.*)$", re.IGNORECASE)
 
 
 class TareaNoEncontrada(Exception):
@@ -151,7 +153,7 @@ def archivar_hechas(carpeta, fecha):
         del lineas[tarea.linea]
 
     ruta_hechas = carpeta / "Tareas-hechas.md"
-    archivo = leer(ruta_hechas) or f"# Tareas hechas — {carpeta.name}\n\n"
+    archivo = leer(ruta_hechas) or t("# Tareas hechas — {carpeta}\n\n", carpeta=carpeta.name)
     if not archivo.endswith("\n"):
         archivo += "\n"
     lineas_archivo = archivo.splitlines(keepends=True)
@@ -216,9 +218,9 @@ def lecciones_de(raiz, tope=TOPE_LECCIONES):
     lineas = _reglas_de_lecciones(leer(Path(raiz) / "Agente" / "Lecciones" / f"{LECCIONES_SIEMPRE}.md"))
     if not lineas:
         return ""
-    texto = "## Lecciones de proceso\n\n" + "\n".join(lineas) + "\n"
+    texto = t("## Lecciones de proceso\n\n") + "\n".join(lineas) + "\n"
     if len(texto) > tope:
-        texto = texto[:tope].rsplit("\n", 1)[0] + "\n\n[Recortadas: enteras en `Agente/Lecciones/Proceso.md`]\n"
+        texto = texto[:tope].rsplit("\n", 1)[0] + t("\n\n[Recortadas: enteras en `Agente/Lecciones/Proceso.md`]\n")
     return texto
 
 
@@ -234,25 +236,24 @@ def construir_resumen(nombre, carpeta, reglas, tope=TOPE_RESUMEN, lecciones=""):
     entradas = leer_bitacora(leer(carpeta / "Bitacora.md"), 1)
 
     entrada = (
-        f"Resumen de arranque de {nombre}, sacado de la bóveda (`{carpeta}`). "
-        "Ya está cargado: no vuelvas a leer estas notas.\n"
+        t("Resumen de arranque de {nombre}, sacado de la bóveda (`{carpeta}`). Ya está cargado: no vuelvas a leer estas notas.\n", nombre=nombre, carpeta=carpeta)
     )
 
     if abiertas:
         primeras = abiertas[:TAREAS_EN_RESUMEN]
         cuantas = (
-            f"{len(primeras)} de {len(abiertas)}; el resto, en `Tareas.md`"
+            t("{primeras} de {abiertas}; el resto, en `Tareas.md`", primeras=len(primeras), abiertas=len(abiertas))
             if len(abiertas) > len(primeras)
             else str(len(abiertas))
         )
-        tareas = f"## Tareas abiertas ({cuantas})\n\n" + "".join(f"- [ ] {t.texto}\n" for t in primeras)
+        tareas = t("## Tareas abiertas ({cuantas})\n\n", cuantas=cuantas) + "".join(f"- [ ] {t.texto}\n" for t in primeras)
     else:
-        tareas = "## Tareas abiertas\n\nNinguna.\n"
+        tareas = t("## Tareas abiertas\n\nNinguna.\n")
 
     partes_fijas = [tareas]
     if entradas:
         partes_fijas.append(
-            f"## Última entrada de la bitácora\n\n### {entradas[0].titulo}\n\n{entradas[0].cuerpo}\n"
+            t("## Última entrada de la bitácora\n\n### {titulo}\n\n{cuerpo}\n", titulo=entradas[0].titulo, cuerpo=entradas[0].cuerpo)
         )
     partes_fijas.append(reglas.strip("\n") + "\n")
 
@@ -260,7 +261,7 @@ def construir_resumen(nombre, carpeta, reglas, tope=TOPE_RESUMEN, lecciones=""):
     ocupado = len(entrada) + sum(len(p) for p in partes_fijas) + len(partes_fijas) + 1
     hueco = tope - ocupado
     if len(ficha) > hueco:
-        aviso = f"\n\n[Ficha recortada: entera, en `{carpeta / 'Ficha.md'}`]\n"
+        aviso = t("\n\n[Ficha recortada: entera, en `{ruta}`]\n", ruta=carpeta / "Ficha.md")
         ficha = ficha[: max(0, hueco - len(aviso))].rstrip() + aviso
 
     resumen = "\n".join([entrada, ficha, *partes_fijas])[:tope]

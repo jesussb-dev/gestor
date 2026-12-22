@@ -13,9 +13,15 @@ from gestor.config import Configuracion
 from gestor.herramientas import opencode_base
 from gestor.herramientas.base import Capacidades, FalloDeHerramienta
 from gestor.herramientas.opencode_agentes import AgentesDeOpenCode
+from gestor.idioma import marca, t
 
 GANCHO = Path(__file__).with_name("opencode_vivo.js")  # el plugin de «En vivo»
 PLUGINS = [GANCHO.as_uri()]  # lo que carga cada sesión del panel, y lo que se precalienta
+
+# Lo que dice el plugin al frenar un mensaje que iba a otro modelo; él rellena los huecos.
+FRENO = marca(
+    "Gestor: no se ha enviado. Iba a {modelo} y el panel pidió {pedido}. Si lo quieres así, envíalo otra vez."
+)
 
 
 class OpenCode:
@@ -59,7 +65,7 @@ class OpenCode:
         entorno = []
         if avisos is not None:
             ajustes["plugin"] = list(PLUGINS)
-            entorno += [f"GESTOR_AVISOS={avisos}", f"GESTOR_MODELO={self.modelo}"]
+            entorno += [f"GESTOR_AVISOS={avisos}", f"GESTOR_MODELO={self.modelo}", f"GESTOR_FRENO={t(FRENO)}"]
         contenido = json.dumps(ajustes, ensure_ascii=False)
         orden = ["env", f"OPENCODE_CONFIG_CONTENT={contenido}", *entorno, self.ejecutable, "-m", self.modelo]
         if reanudar is not None:
@@ -88,7 +94,7 @@ class OpenCode:
 
     def lanzar_agente(self, proyecto, configuracion, tarea, modelo=None):
         if modelo is not None:
-            raise FalloDeHerramienta("El agente de OpenCode usa el modelo que se detectó; no se elige otro.")
+            raise FalloDeHerramienta(t("El agente de OpenCode usa el modelo que se detectó; no se elige otro."))
         return self.encargado.lanzar(proyecto, configuracion, tarea, self.modelo)
 
     def parar_agente(self, proyecto, identificador):
@@ -111,4 +117,4 @@ class OpenCode:
 
     def opciones_de_modelo(self, configuracion):
         """Una sola: el modelo con el que se detectó OpenCode."""
-        return [{"id": None, "nombre": self.modelo, "nota": "El modelo de OpenCode con el que arrancó el gestor", "defecto": True}]
+        return [{"id": None, "nombre": self.modelo, "nota": t("El modelo de OpenCode con el que arrancó el gestor"), "defecto": True}]

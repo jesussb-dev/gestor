@@ -29,7 +29,7 @@ class ConDemo(unittest.TestCase):
 
 class Ejemplo(ConDemo):
     def test_el_config_de_ejemplo_es_valido_y_usa_las_rutas_de_siempre(self):
-        ejemplo = config.cargar(demo.EJEMPLO / "config.json")
+        ejemplo = config.cargar(demo.EJEMPLO / "es" / "config.json")
         self.assertEqual(ejemplo.boveda, Path.home() / "Boveda")
         self.assertIn("Faro", ejemplo.servicios)
 
@@ -42,6 +42,14 @@ class Ejemplo(ConDemo):
         self.assertGreater(len(notas), 10)
         for nota in notas:
             self.assertNotRegex(nota.read_text(encoding="utf-8"), r"\{\{", str(nota))
+
+    def test_en_ingles_las_notas_y_las_sesiones_estan_en_ingles(self):
+        with tempfile.TemporaryDirectory() as raiz, mock.patch("gestor.idioma._actual", "en"):
+            configuracion, claude = demo.preparar(Path(raiz), AHORA)
+            faro = servidor.Panel(configuracion, claude=claude, operador=mock.Mock()).proyecto("Faro")
+            self.assertEqual(faro["seguir_por"]["texto"], "store each harbour's threshold in `faro/avisos.py`")
+            self.assertIn("Email alerts", [sesion["titulo"] for sesion in faro["sesiones"]])
+            self.assertEqual([servicio.nombre for servicio in configuracion.servicios["Faro"]], ["Faro website"])
 
     def test_las_fechas_son_recientes(self):
         bitacora = boveda.leer(self.configuracion.boveda / "Proyectos" / "Faro" / "Bitacora.md")
@@ -125,6 +133,8 @@ class Arranque(unittest.TestCase):
             return vistas["panel"]
 
         with (
+            mock.patch("gestor.idioma._actual", "es"),  # `main` pone el del sistema: que no se quede para otras pruebas
+            mock.patch.dict(servidor.os.environ, {"LC_ALL": "es_ES.UTF-8"}),
             mock.patch.object(servidor.config, "cargar", wraps=config.cargar) as cargar,
             mock.patch.object(servidor.detectar, "detectar") as detectar,
             mock.patch.object(servidor.signal, "signal"),
@@ -137,7 +147,7 @@ class Arranque(unittest.TestCase):
 
     def test_no_lee_la_configuracion_de_nadie_ni_detecta_herramientas(self):
         vistas, cargar, detectar = self.arrancar()
-        self.assertEqual([llamada.args for llamada in cargar.call_args_list], [(demo.EJEMPLO / "config.json",)])
+        self.assertEqual([llamada.args for llamada in cargar.call_args_list], [(demo.EJEMPLO / "es" / "config.json",)])
         detectar.assert_not_called()
         self.assertEqual(vistas["detectadas"], [])
 
@@ -154,7 +164,7 @@ class Senales(unittest.TestCase):
             with self.subTest(senal=senal), tempfile.TemporaryDirectory() as tmp:
                 proceso = subprocess.Popen(
                     [sys.executable, str(Path(__file__).parents[1] / "bin" / "gestor"), "--demo", "--no-abrir"],
-                    env={**os.environ, "TMPDIR": tmp}, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                    env={**os.environ, "TMPDIR": tmp, "LC_ALL": "es_ES.UTF-8"}, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
                 )
                 try:
                     while "http://" not in proceso.stdout.readline():

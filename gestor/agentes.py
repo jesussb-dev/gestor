@@ -17,6 +17,7 @@ from pathlib import Path
 
 from gestor import boveda, informe, servicios, sesiones
 from gestor.herramientas.base import FalloDeHerramienta
+from gestor.idioma import largo, marca, t
 
 LARGO_DEL_TITULO = 60
 ESPERA_DE_LANZAMIENTO = 30  # segundos; `claude --bg` vuelve en uno o dos
@@ -29,10 +30,10 @@ ESTADOS = {"working": "trabajando", "blocked": "esperando", "done": "terminado",
 # el último de cada familia), cómo se enseña y para qué sirve. Lista cerrada: del navegador
 # solo llega una de estas claves.
 MODELOS = {
-    "fable": ("Fable", "El más capaz, y el que más gasta"),
-    "opus": ("Opus", "Muy capaz, para tareas difíciles"),
-    "sonnet": ("Sonnet", "Equilibrado: basta para la mayoría de las tareas"),
-    "haiku": ("Haiku", "El más rápido y barato, para tareas sencillas"),
+    "fable": ("Fable", marca("El más capaz, y el que más gasta")),
+    "opus": ("Opus", marca("Muy capaz, para tareas difíciles")),
+    "sonnet": ("Sonnet", marca("Equilibrado: basta para la mayoría de las tareas")),
+    "haiku": ("Haiku", marca("El más rápido y barato, para tareas sencillas")),
 }
 
 _ID = re.compile(r"[0-9a-f]{8}")
@@ -40,36 +41,6 @@ _DESCARTAR = re.compile(r"--discard-unpushed ([0-9a-f]{7,64}@[0-9A-Za-z_-]{1,128
 _LANZADO = re.compile(r"^backgrounded · ([0-9a-f]{8})\b", re.MULTILINE)
 _ETIQUETA = re.compile(r"(^|\s)#(auto|revisar)\b")
 _CLAVES_DE_RESUMEN = ("command", "file_path", "path", "pattern", "url", "description", "prompt")
-
-REGLAS = """## Agente autónomo
-
-Esta sesión la ha lanzado el gestor, sin nadie delante, para una sola tarea de `{tareas}`.
-Tienes {tope} minutos: pasado ese tiempo la sesión se para sola. Reglas:
-
-1. Trabaja solo dentro de tu worktree, en la rama `{rama}`. No cambies de rama ni toques la
-   copia principal del repo.
-2. No hagas `git push`, ni merge, ni abras una PR.
-3. No preguntes: nadie va a contestar. Si la tarea toca un área que el proyecto manda revisar
-   a mano, o falta una decisión que no te corresponde, no sigas: deja la pregunta en la
-   bitácora y termina.
-4. Antes de escribir código, carga la skill `escribir-y-verificar-codigo` con la herramienta Skill,
-   y vuelve a cargarla antes de hacer el commit: dice cómo probar y verificar lo que afirmes. Si la
-   tarea toca una herramienta con su propia skill (`servidores-http`, `postgresql`…), cárgala también.
-5. Al acabar, haz commit en tu rama. Después escribe en `{afirmaciones}` lo que has conseguido,
-   en JSON: `{{"afirmaciones": [{{"afirmacion": "…", "orden": "…"}}, {{"afirmacion": "…", "commit": "…"}}],
-   "pendiente": ["…"]}}`. Cada afirmación es un hecho que se puede comprobar y lleva su prueba: en
-   `orden`, una orden que ejecutaste en esta sesión, copiada tal cual, cuya salida lo demuestra
-   (cuenta la última vez que la ejecutaste), o en `commit`, el commit de tu rama que lo contiene.
-   Una orden que vayas a dar como prueba ejecútala sola, en su propia llamada: si va junto a
-   otras (con `;`, `&&` o en varias líneas), su resultado es el de todas y no le vale de prueba.
-   El gestor busca cada prueba en tu sesión y en git y escribe con eso el informe: lo que no tenga
-   prueba saldrá como «sin prueba». Lo que no hayas comprobado no lo afirmes: va en `pendiente`.
-6. Después añade en `{bitacora}`, encima de la entrada más reciente, una entrada
-   `## AAAA-MM-DD · Agente · <tarea>` de cuatro líneas como mucho: «Hecho» (una línea), «Pregunta»
-   (si la hay), «Informe → `{informe}`» y «Rama y commit». Por último, en `{tareas}` cambia
-   `#auto` por `#revisar` en la línea de la tarea, sin marcar su casilla.
-7. No escribas en la bóveda secretos, credenciales ni datos personales.
-"""
 
 
 class Fallo(FalloDeHerramienta):
@@ -86,9 +57,7 @@ def explicar(resultado):
     if sin_confianza:
         carpeta = sin_confianza.group(1)
         return (
-            f"Claude Code no se fía todavía de la carpeta {carpeta}, y el agente la necesita para escribir la "
-            f"bitácora y las tareas. Ábrela una vez a mano y acepta el aviso de confianza: "
-            f"`cd {carpeta} && claude`, acepta, sal con /exit y vuelve a lanzar el agente."
+            t("Claude Code no se fía todavía de la carpeta {carpeta}, y el agente la necesita para escribir la bitácora y las tareas. Ábrela una vez a mano y acepta el aviso de confianza: `cd {carpeta} && claude`, acepta, sal con /exit y vuelve a lanzar el agente.", carpeta=carpeta)
         )
     return servicios.motivo(resultado)
 
@@ -135,7 +104,8 @@ def instrucciones(proyecto, configuracion, tarea, rutas=None):
     return (
         resumen.rstrip()
         + "\n\n"
-        + REGLAS.format(
+        + largo(
+            "reglas-del-agente",
             tareas=proyecto.notas / "Tareas.md",
             bitacora=proyecto.notas / "Bitacora.md",
             rama=f"worktree-{worktree(tarea.texto)}",
@@ -151,11 +121,11 @@ def opciones_de_modelo(configuracion):
     configuración no sale ninguno marcado: se elige por su nombre, no «el que use Claude Code»."""
     fijado = configuracion.modelo_agente
     opciones = [
-        {"id": clave, "nombre": nombre, "nota": nota, "defecto": clave == fijado}
+        {"id": clave, "nombre": nombre, "nota": t(nota), "defecto": clave == fijado}
         for clave, (nombre, nota) in MODELOS.items()
     ]
     if fijado is not None and fijado not in MODELOS:
-        nota = "El que fija «modelo_agente» en la configuración"
+        nota = t("El que fija «modelo_agente» en la configuración")
         opciones.insert(0, {"id": None, "nombre": fijado, "nota": nota, "defecto": True})
     return opciones
 
@@ -165,7 +135,7 @@ def _modelo(configuracion, elegido):
     if elegido is None:
         return configuracion.modelo_agente
     if not isinstance(elegido, str) or elegido not in MODELOS:
-        raise Fallo("Ese modelo no está entre los que puede usar el agente.")
+        raise Fallo(t("Ese modelo no está entre los que puede usar el agente."))
     return elegido
 
 
@@ -193,8 +163,7 @@ def orden_de_lanzamiento(proyecto, configuracion, tarea, fichero, claude="claude
 def encargo(proyecto, tarea):
     """El mensaje con el que empieza la sesión del agente, sea de la herramienta que sea."""
     return (
-        f"Tarea de {proyecto.notas / 'Tareas.md'}: «{tarea.texto}». "
-        "Hazla siguiendo las reglas del agente autónomo de tus instrucciones."
+        t("Tarea de {fichero}: «{texto}». Hazla siguiendo las reglas del agente autónomo de tus instrucciones.", fichero=proyecto.notas / "Tareas.md", texto=tarea.texto)
     )
 
 
@@ -206,7 +175,7 @@ def id_lanzado(salida):
 
 def _exigir_id(identificador):
     if not (isinstance(identificador, str) and _ID.fullmatch(identificador)):
-        raise Fallo("Eso no es el identificador de una sesión en segundo plano.")
+        raise Fallo(t("Eso no es el identificador de una sesión en segundo plano."))
 
 
 def es_del_proyecto(carpeta, ruta):
@@ -231,7 +200,7 @@ def orden_de_tope(identificador, minutos, claude, camino):
         "--quiet",
         "--collect",
         f"--unit={unidad_de_tope(identificador)}",
-        f"--description=Gestor · tope de tiempo del agente {identificador}",
+        t("--description=Gestor · tope de tiempo del agente {identificador}", identificador=identificador),
         f"--on-active={minutos * 60}",
         "--timer-property=AccuracySec=1s",
         *([f"--setenv=PATH={camino}"] if camino else []),
@@ -261,7 +230,7 @@ def orden_del_servicio(claude, camino):
         "--quiet",
         "--collect",
         f"--unit={UNIDAD_DEL_SERVICIO}",
-        "--description=Gestor · servicio de fondo de Claude Code",
+        t("--description=Gestor · servicio de fondo de Claude Code"),
         *([f"--setenv=PATH={camino}"] if camino else []),
         "--",
         claude,
@@ -344,7 +313,7 @@ def _lineas(entrada):
         clase = bloque.get("type")
         if clase == "text" and str(bloque.get("text", "")).strip():
             if tipo == "user":
-                yield f"{hora}Encargo: {_una_linea(bloque['text'], 600)}"
+                yield f"{hora}{t('Encargo:')} {_una_linea(bloque['text'], 600)}"
             else:
                 yield f"{hora}{str(bloque['text']).strip()}"
         elif clase == "tool_use":
@@ -368,9 +337,9 @@ class Agentes:
         try:
             resultado = self.ejecutar(orden, directorio=directorio, espera=espera)
         except OSError as error:
-            raise Fallo(f"No se pudo ejecutar «{orden[0]}»: {error.strerror or error}.") from error
+            raise Fallo(t("No se pudo ejecutar «{orden}»: {error}.", orden=orden[0], error=error.strerror or error)) from error
         if resultado.codigo is None:
-            raise Fallo(f"«{Path(orden[0]).name} {orden[1]}» no ha contestado a tiempo.")
+            raise Fallo(t("«{orden}» no ha contestado a tiempo.", orden=f"{Path(orden[0]).name} {orden[1]}"))
         return resultado
 
     def listar(self, proyecto):
@@ -386,7 +355,7 @@ class Agentes:
         except ValueError:
             datos = None
         if not isinstance(datos, list):
-            raise Fallo("claude no ha devuelto la lista de sesiones en segundo plano.")
+            raise Fallo(t("claude no ha devuelto la lista de sesiones en segundo plano."))
         agentes = [
             _agente(dato, proyecto.nombre)
             for dato in datos
@@ -399,14 +368,13 @@ class Agentes:
 
     def lanzar(self, proyecto, configuracion, tarea, modelo=None):
         if tarea.hecha or not tarea.auto:
-            raise Fallo("El agente solo toma tareas abiertas marcadas con #auto.")
+            raise Fallo(t("El agente solo toma tareas abiertas marcadas con #auto."))
         modelo = _modelo(configuracion, modelo)
         nombre = worktree(tarea.texto)
         carpeta = Path(proyecto.ruta) / ".claude" / "worktrees" / nombre
         if carpeta.exists():
             raise Fallo(
-                f"Esa tarea ya tiene el worktree de un agente anterior ({carpeta}). "
-                "Revisa su rama y bórralo con `claude rm` antes de lanzar otro."
+                t("Esa tarea ya tiene el worktree de un agente anterior ({carpeta}). Revisa su rama y bórralo con `claude rm` antes de lanzar otro.", carpeta=carpeta)
             )
         afirmaciones, guardado = informe.rutas(proyecto.notas, configuracion.datos, proyecto.nombre, nombre, self.ahora())
         afirmaciones.parent.mkdir(parents=True, exist_ok=True)
@@ -423,14 +391,14 @@ class Agentes:
         if not identificador:
             motivo = explicar(resultado)
             # Claude puede negarse sin fallar (código 0): entonces el motivo ya es la explicación.
-            raise Fallo(motivo if motivo != servicios.motivo(resultado) else f"claude no ha dicho qué sesión ha abierto: {motivo}")
+            raise Fallo(motivo if motivo != servicios.motivo(resultado) else t("claude no ha dicho qué sesión ha abierto: {motivo}", motivo=motivo))
 
         minutos = configuracion.tope_agente
         tope = self._correr(orden_de_tope(identificador, minutos, self.claude, self.camino))
         if tope.codigo != 0:
             # Sin tope no hay agente: nada lo pararía si se queda dando vueltas.
             self._correr([self.claude, "stop", identificador], directorio=proyecto.ruta)
-            raise Fallo(f"No se pudo poner el tope de tiempo ({servicios.motivo(tope)}), así que el agente se ha parado.")
+            raise Fallo(t("No se pudo poner el tope de tiempo ({motivo}), así que el agente se ha parado.", motivo=servicios.motivo(tope)))
         return {
             "id": identificador,
             "tope": minutos,
@@ -473,14 +441,13 @@ class Agentes:
         )
         if otras.codigo != 0 or not [ref for ref in otras.salida.split() if ref != f"refs/heads/{rama}"]:
             raise Fallo(
-                f"Su rama `{rama}` tiene commits que no están en ninguna otra rama: mézclala (o bórrala a mano) "
-                "antes de borrar el agente, o se perderían."
+                t("Su rama `{rama}` tiene commits que no están en ninguna otra rama: mézclala (o bórrala a mano) antes de borrar el agente, o se perderían.", rama=rama)
             )
         carpeta = Path(proyecto.ruta) / ".claude" / "worktrees" / rama.removeprefix("worktree-")
         # Si su worktree ya no está, no queda nada sin commit que perder.
         cambios = self._correr(["git", "-C", str(carpeta), "status", "--porcelain", "--untracked-files=all"]) if carpeta.is_dir() else None
         if cambios and (cambios.codigo != 0 or cambios.salida.strip()):
-            raise Fallo(f"Su worktree ({carpeta}) tiene cambios sin commit: haz commit o descártalos a mano antes de borrarlo.")
+            raise Fallo(t("Su worktree ({carpeta}) tiene cambios sin commit: haz commit o descártalos a mano antes de borrarlo.", carpeta=carpeta))
         resultado = self._correr([self.claude, "rm", identificador, "--discard-unpushed", descartar.group(1)], directorio=proyecto.ruta)
         if resultado.codigo != 0:
             raise Fallo(servicios.motivo(resultado))
@@ -498,13 +465,12 @@ class Agentes:
             if self._servicio_en_marcha():
                 return
         raise Fallo(
-            "Claude Code no la quita sin su servicio de fondo, y su servicio de fondo no arrancó a tiempo. "
-            "Vuelve a intentarlo en un momento."
+            t("Claude Code no la quita sin su servicio de fondo, y su servicio de fondo no arrancó a tiempo. Vuelve a intentarlo en un momento.")
         )
 
     def _transcripcion_de(self, configuracion, sesion):
         if not sesiones.es_id(sesion):
-            raise Fallo("Eso no es el identificador de una sesión.")
+            raise Fallo(t("Eso no es el identificador de una sesión."))
         rutas = sorted(Path(configuracion.sesiones).glob(f"*/{sesion}.jsonl"))
         return rutas[0] if rutas else None
 

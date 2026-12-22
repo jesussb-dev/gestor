@@ -6,6 +6,7 @@ from pathlib import Path
 
 from gestor import servicios
 from gestor.boveda import TOPE_RESUMEN, leer, leer_cabecera
+from gestor.idioma import t
 
 RUTA = Path.home() / ".config" / "gestor" / "config.json"
 _RUTAS = ("boveda", "proyectos", "sesiones", "cache", "datos", "codex", "opencode")
@@ -55,39 +56,39 @@ def cargar(ruta=RUTA):
     except FileNotFoundError:
         return Configuracion()
     except ValueError as error:
-        raise ConfiguracionInvalida(f"{ruta} no es JSON válido: {error}") from error
+        raise ConfiguracionInvalida(t("{ruta} no es JSON válido: {error}", ruta=ruta, error=error)) from error
     if not isinstance(datos, dict):
-        raise ConfiguracionInvalida(f"{ruta} debe contener un objeto JSON")
+        raise ConfiguracionInvalida(t("{ruta} debe contener un objeto JSON", ruta=ruta))
 
     conocidas = {campo.name for campo in fields(Configuracion)}
     desconocidas = sorted(set(datos) - conocidas)
     if desconocidas:
         raise ConfiguracionInvalida(
-            f"{ruta}: clave desconocida {', '.join(desconocidas)}. Valen: {', '.join(sorted(conocidas))}"
+            t("{ruta}: clave desconocida {claves}. Valen: {validas}", ruta=ruta, claves=', '.join(desconocidas), validas=', '.join(sorted(conocidas)))
         )
 
     for clave in _RUTAS:
         if clave in datos:
             if not isinstance(datos[clave], str):
-                raise ConfiguracionInvalida(f"{ruta}: «{clave}» debe ser una ruta entre comillas")
+                raise ConfiguracionInvalida(t("{ruta}: «{clave}» debe ser una ruta entre comillas", ruta=ruta, clave=clave))
             datos[clave] = Path(datos[clave]).expanduser()
     for clave in ("aviso_contexto", "tope_resumen", "tope_agente"):
         if clave in datos and (not isinstance(datos[clave], int) or datos[clave] <= 0):
-            raise ConfiguracionInvalida(f"{ruta}: «{clave}» debe ser un número entero mayor que cero")
+            raise ConfiguracionInvalida(t("{ruta}: «{clave}» debe ser un número entero mayor que cero", ruta=ruta, clave=clave))
     if "terminal" in datos:
         terminal = datos["terminal"]
         if not (isinstance(terminal, list) and terminal and all(isinstance(parte, str) for parte in terminal)):
-            raise ConfiguracionInvalida(f"{ruta}: «terminal» debe ser una lista de textos")
+            raise ConfiguracionInvalida(t("{ruta}: «terminal» debe ser una lista de textos", ruta=ruta))
     if not isinstance(datos.get("modelo_agente", "x"), str) or datos.get("modelo_agente") == "":
-        raise ConfiguracionInvalida(f"{ruta}: «modelo_agente» debe ser el nombre de un modelo, como \"sonnet\"")
+        raise ConfiguracionInvalida(t("{ruta}: «modelo_agente» debe ser el nombre de un modelo, como \"sonnet\"", ruta=ruta))
     if "herramientas" in datos:
         datos["herramientas"] = _herramientas(ruta, datos["herramientas"])
     if not isinstance(datos.get("herramienta", ""), str):
-        raise ConfiguracionInvalida(f"{ruta}: «herramienta» debe ser el nombre de una herramienta")
+        raise ConfiguracionInvalida(t("{ruta}: «herramienta» debe ser el nombre de una herramienta", ruta=ruta))
     por_defecto = datos.get("herramienta", "claude-code")
     if por_defecto not in ("claude-code", *HERRAMIENTAS_ADMITIDAS):
         raise ConfiguracionInvalida(
-            f"{ruta}: «herramienta» es «{por_defecto}», que no se conoce. Valen: {', '.join(('claude-code', *HERRAMIENTAS_ADMITIDAS))}"
+            t("{ruta}: «herramienta» es «{por_defecto}», que no se conoce. Valen: {validas}", ruta=ruta, por_defecto=por_defecto, validas=', '.join(('claude-code', *HERRAMIENTAS_ADMITIDAS)))
         )
     if "servicios" in datos:
         try:
@@ -104,18 +105,18 @@ def _herramientas(ruta, crudo):
     """`herramientas` ya comprobada. El modelo puede faltar: entonces se lee de la propia herramienta
     al detectarla, y si allí tampoco está, no se ofrece (`detectar.SIN_MODELO`)."""
     if not isinstance(crudo, dict):
-        raise ConfiguracionInvalida(f"{ruta}: «herramientas» debe ser un objeto, como {{\"opencode\": {{\"modelo\": …}}}}")
+        raise ConfiguracionInvalida(t("{ruta}: «herramientas» debe ser un objeto, como {{\"opencode\": {{\"modelo\": …}}}}", ruta=ruta))
     definidas = {}
     for nombre, valor in crudo.items():
         if nombre not in HERRAMIENTAS_ADMITIDAS:
             raise ConfiguracionInvalida(
-                f"{ruta}: herramienta desconocida «{nombre}». Claude Code siempre está; además valen: {', '.join(HERRAMIENTAS_ADMITIDAS)}"
+                t("{ruta}: herramienta desconocida «{nombre}». Claude Code siempre está; además valen: {validas}", ruta=ruta, nombre=nombre, validas=', '.join(HERRAMIENTAS_ADMITIDAS))
             )
         if not isinstance(valor, dict) or set(valor) - {"modelo", "ejecutable"}:
-            raise ConfiguracionInvalida(f"{ruta}: «{nombre}» solo admite «modelo» y «ejecutable»")
+            raise ConfiguracionInvalida(t("{ruta}: «{nombre}» solo admite «modelo» y «ejecutable»", ruta=ruta, nombre=nombre))
         for clave in ("modelo", "ejecutable"):
             if clave in valor and (not isinstance(valor[clave], str) or not valor[clave]):
-                raise ConfiguracionInvalida(f"{ruta}: «{nombre}.{clave}» debe ser un texto")
+                raise ConfiguracionInvalida(t("{ruta}: «{nombre}.{clave}» debe ser un texto", ruta=ruta, nombre=nombre, clave=clave))
         definidas[nombre] = valor
     return definidas
 

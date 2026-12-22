@@ -6,6 +6,7 @@
 // «el navegador no envía órdenes», y solo llegan a una terminal que el propio panel abrió.
 
 import { h, icono } from './md.js';
+import { t, enTrozos } from './idioma.js';
 import { colorDeProyecto } from './escena.js';
 import { crearTerminal } from './terminal.js';
 import { crearColumnaVivo } from './vivo.js';
@@ -89,29 +90,29 @@ export function crearModoSesion({
   const columna = crearColumnaVivo({ con3d: Boolean(escena) });
   const luzDeVivo = h('span', { clase: LUZ_DE_CARA });
   const cuentaDeTareas = h('span', { clase: 'rounded-full bg-niebla/15 px-1.5 text-xs tabular-nums text-tinta-2', hidden: true });
-  const caraVivo = h('button', { clase: CARA, type: 'button', role: 'tab', on: { click: () => elegirCara('vivo') } }, luzDeVivo, 'En vivo');
+  const caraVivo = h('button', { clase: CARA, type: 'button', role: 'tab', on: { click: () => elegirCara('vivo') } }, luzDeVivo, t('En vivo'));
   const caraTareas = h('button', { clase: CARA, type: 'button', role: 'tab', on: { click: () => elegirCara('tareas') } },
-    icono(HECHO, 14), 'Tareas', cuentaDeTareas);
+    icono(HECHO, 14), t('Tareas'), cuentaDeTareas);
   const lateral = h('aside', {
     clase: 'flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-niebla/15',
-    'aria-label': 'En vivo y tareas del proyecto',
+    'aria-label': t('En vivo y tareas del proyecto'),
   },
     h('div', { clase: 'flex flex-none gap-1 border-b border-niebla/15 bg-panel/75 px-2 backdrop-blur-xl backdrop-saturate-150', role: 'tablist' }, caraVivo, caraTareas),
     columna.nodo, tareas.nodo);
   const hueco = h('div', { clase: 'relative min-h-0 flex-1 bg-abismo' });
-  const vacio = h('p', { clase: 'absolute inset-0 grid place-items-center text-tinta-3' }, 'Abriendo la sesión…');
+  const vacio = h('p', { clase: 'absolute inset-0 grid place-items-center text-tinta-3' }, t('Abriendo la sesión…'));
   const pie = h('p', { clase: 'flex-none border-t border-niebla/15 px-5 py-2 text-sm text-tinta-2', role: 'status', hidden: true });
   hueco.append(vacio);
   const panel = h('section', {
     clase: `${clases.PANEL} h-[calc(100dvh-6.5rem)] overflow-hidden cabina:h-auto`,
-    'aria-label': 'Sesión',
+    'aria-label': t('Sesión'),
   },
     h('header', { clase: 'flex flex-none items-center gap-3 border-b border-niebla/15 py-2 pr-2.5 pl-5' },
       luz, titulo,
       h('span', { clase: 'inline-flex shrink-0 items-center gap-1.5 rounded-full border border-niebla/20 bg-niebla/5 px-2.5 py-0.5 text-xs text-tinta-2' }, astro, deProyecto),
       detalle,
       h('span', { clase: 'ml-auto hidden shrink-0 text-xs text-tinta-3 2xl:block' },
-        h('kbd', { clase: 'rounded-md border border-niebla/30 px-1.5 font-mono' }, 'Ctrl+Mayús+C'), ' copia la selección'),
+        enTrozos('{teclas} copia la selección', { teclas: h('kbd', { clase: 'rounded-md border border-niebla/30 px-1.5 font-mono' }, t('Ctrl+Mayús+C')) })),
       h('span', { clase: 'ml-auto flex shrink-0 items-center gap-0.5 2xl:ml-2' }, botonAncho, botonCierre)),
     hueco, pie);
   // La terminal y, a su lado (debajo en pantallas estrechas), la columna.
@@ -125,8 +126,8 @@ export function crearModoSesion({
     const confirmando = Boolean(actual && actual.confirmando);
     botonCierre.hidden = !actual;
     botonCierre.className = confirmando ? CIERRE_DE_CABECERA : DE_CABECERA;
-    botonCierre.replaceChildren(confirmando ? '¿Cerrar?' : icono(ASPA, 15));
-    const rotulo = confirmando ? 'Confirmar el cierre de la sesión' : 'Cerrar la sesión';
+    botonCierre.replaceChildren(confirmando ? t('¿Cerrar?') : icono(ASPA, 15));
+    const rotulo = confirmando ? t('Confirmar el cierre de la sesión') : t('Cerrar la sesión');
     botonCierre.title = rotulo;
     botonCierre.setAttribute('aria-label', rotulo);
   }
@@ -137,7 +138,7 @@ export function crearModoSesion({
     const vivo = actual ? actual.vivo : null;
     columna.pintar(vivo);
     luzDeVivo.className = vivo && vivo.trabajando && actual.datos.viva ? LUZ_DE_CARA_VIVA : LUZ_DE_CARA;
-    detalle.textContent = [vivo && vivo.modelo, vivo && vivo.rama && `rama ${vivo.rama}`].filter(Boolean).join(' · ');
+    detalle.textContent = [vivo && vivo.modelo, vivo && vivo.rama && t('rama {rama}', { rama: vivo.rama })].filter(Boolean).join(' · ');
     if (!escena) return;
     if (!dentro) escena.orbitar(null);
     else if (actual) {
@@ -178,7 +179,7 @@ export function crearModoSesion({
     ancha = si;
     guardado('gestor-ancha', si ? '1' : '0');
     pintarColumna();
-    const rotulo = si ? 'Mostrar la columna' : 'Terminal a todo lo ancho';
+    const rotulo = si ? t('Mostrar la columna') : t('Terminal a todo lo ancho');
     botonAncho.replaceChildren(icono(si ? ESTRECHAR : ENSANCHAR, 15));
     botonAncho.title = rotulo;
     botonAncho.setAttribute('aria-label', rotulo);
@@ -199,10 +200,10 @@ export function crearModoSesion({
   function pintarPestanas() {
     const conFoco = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.foco : null;
     const volver = h('button', { clase: VOLVER, type: 'button', 'data-foco': 'volver', on: { click: () => alVolver() } },
-      icono(ATRAS, 14), 'Cabina');
+      icono(ATRAS, 14), t('Cabina'));
     const otra = h('button', {
       clase: OTRA, type: 'button', 'data-foco': 'otra',
-      'aria-label': 'Otra sesión del proyecto elegido', title: 'Otra sesión del proyecto elegido',
+      'aria-label': t('Otra sesión del proyecto elegido'), title: t('Otra sesión del proyecto elegido'),
     }, icono(MAS, 14));
     otra.addEventListener('click', () => nueva(otra));
 
@@ -213,7 +214,7 @@ export function crearModoSesion({
       punto.style.color = colorDeProyecto(datos.proyecto);
       return h('div', {
         clase: PESTANA, 'data-activa': entrada.id === activa ? 'true' : 'false', 'data-viva': datos.viva ? 'true' : 'false',
-        title: datos.viva ? `${datos.titulo} · ${datos.proyecto}` : `${datos.titulo} · ${datos.proyecto} (terminada)`,
+        title: datos.viva ? `${datos.titulo} · ${datos.proyecto}` : `${datos.titulo} · ${datos.proyecto} (${t('terminada')})`,
       },
         h('button', {
           clase: ELEGIR, type: 'button', 'data-foco': `elegir-${entrada.id}`,
@@ -222,9 +223,9 @@ export function crearModoSesion({
         }, punto, h('span', { clase: 'truncate' }, datos.titulo)),
         h('button', {
           clase: entrada.confirmando ? CIERRE_SEGURO : CIERRE, type: 'button', 'data-foco': `cerrar-${entrada.id}`,
-          'aria-label': entrada.confirmando ? `Confirmar el cierre de ${datos.titulo}` : `Cerrar ${datos.titulo}`,
+          'aria-label': entrada.confirmando ? t('Confirmar el cierre de {titulo}', { titulo: datos.titulo }) : t('Cerrar {titulo}', { titulo: datos.titulo }),
           on: { click: () => pedirCierre(entrada) },
-        }, entrada.confirmando ? '¿Cerrar?' : icono(ASPA, 12)));
+        }, entrada.confirmando ? t('¿Cerrar?') : icono(ASPA, 12)));
     });
 
     pestanas.replaceChildren(volver, ...fichas, otra);
@@ -258,7 +259,7 @@ export function crearModoSesion({
     }
     if (!actual) {
       luz.className = LUZ_APAGADA;
-      titulo.textContent = 'Sesión';
+      titulo.textContent = t('Sesión');
       astro.parentElement.hidden = true;
       pie.hidden = true;
       return;
@@ -272,12 +273,12 @@ export function crearModoSesion({
     if (!datos.viva) {
       luz.className = LUZ_APAGADA;
       let motivo = '';
-      if (datos.codigo != null) motivo = datos.codigo < 0 ? ` (señal ${-datos.codigo})` : ` (código ${datos.codigo})`;
-      pie.textContent = `La sesión terminó${motivo}. Cierra la pestaña cuando quieras.`;
+      if (datos.codigo != null) motivo = ` (${datos.codigo < 0 ? t('señal {n}', { n: -datos.codigo }) : t('código {n}', { n: datos.codigo })})`;
+      pie.textContent = t('La sesión terminó{motivo}. Cierra la pestaña cuando quieras.', { motivo });
       pie.hidden = false;
     } else if (!conectado) {
       luz.className = LUZ_CAIDA;
-      pie.textContent = 'Se ha perdido la conexión con el gestor. Reintentando…';
+      pie.textContent = t('Se ha perdido la conexión con el gestor. Reintentando…');
       pie.hidden = false;
     } else {
       luz.className = LUZ_VIVA;
@@ -367,7 +368,7 @@ export function crearModoSesion({
       entrada.cola.length = 0;
       if (error.estado === 404 || error.estado === 409) {
         terminar(entrada);
-        avisar('Esa sesión ya terminó: lo último que escribiste no llegó.', true);
+        avisar(t('Esa sesión ya terminó: lo último que escribiste no llegó.'), true);
       } else fallo(error);
     } finally {
       entrada.enviando = false;

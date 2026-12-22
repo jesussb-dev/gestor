@@ -25,6 +25,7 @@ from pathlib import Path
 from gestor import agentes, informe, servicios, sesiones
 from gestor.herramientas import opencode_base
 from gestor.herramientas.base import FalloDeHerramienta
+from gestor.idioma import t
 
 ESPERA_DE_LANZAMIENTO = 30  # segundos para crear el worktree o arrancar la unidad
 ESPERA_DE_PARADA = 5  # segundos que se espera a que la unidad deje de estar activa tras «Parar»
@@ -55,7 +56,7 @@ def unidad(identificador):
 
 def _exigir_id(identificador):
     if not (isinstance(identificador, str) and _ID.fullmatch(identificador)):
-        raise Fallo("Eso no es el identificador de un agente.")
+        raise Fallo(t("Eso no es el identificador de un agente."))
 
 
 def configuracion_del_agente(instrucciones, boveda, afirmaciones):
@@ -178,7 +179,7 @@ def _lineas(creada, datos, papel):
     hora = agentes._hora(informe._hora_de_ms(creada))
     if datos.get("type") == "text" and str(datos.get("text", "")).strip() and not datos.get("synthetic"):
         if papel == "user":
-            yield f"{hora}Encargo: {agentes._una_linea(datos['text'], 600)}"
+            yield f"{hora}{t('Encargo:')} {agentes._una_linea(datos['text'], 600)}"
         else:
             yield f"{hora}{str(datos['text']).strip()}"
     elif datos.get("type") == "tool" and isinstance(datos.get("state"), dict):
@@ -226,7 +227,7 @@ class AgentesDeOpenCode:
 
     def _suya_o_ninguna(self):
         if self.carpeta is None:
-            raise Fallo("El gestor no le ha dado a OpenCode dónde apuntar sus agentes.")
+            raise Fallo(t("El gestor no le ha dado a OpenCode dónde apuntar sus agentes."))
 
     def _todos(self):
         if self.carpeta is None or not self.carpeta.is_dir():
@@ -242,7 +243,7 @@ class AgentesDeOpenCode:
         _exigir_id(identificador)
         apunte = self._leer(identificador)
         if not apunte or not _misma(apunte.get("ruta"), proyecto.ruta):
-            raise Fallo(f"«{proyecto.nombre}» no tiene ese agente de OpenCode.")
+            raise Fallo(t("«{proyecto}» no tiene ese agente de OpenCode.", proyecto=proyecto.nombre))
         return apunte
 
     def _como_acabo(self, identificador):
@@ -260,9 +261,9 @@ class AgentesDeOpenCode:
         try:
             resultado = self.ejecutar(orden, directorio=directorio, espera=espera)
         except OSError as error:
-            raise Fallo(f"No se pudo ejecutar «{orden[0]}»: {error.strerror or error}.") from error
+            raise Fallo(t("No se pudo ejecutar «{orden}»: {error}.", orden=orden[0], error=error.strerror or error)) from error
         if resultado.codigo is None:
-            raise Fallo(f"«{Path(orden[0]).name} {orden[1]}» no ha contestado a tiempo.")
+            raise Fallo(t("«{orden}» no ha contestado a tiempo.", orden=f"{Path(orden[0]).name} {orden[1]}"))
         return resultado
 
     def _git(self, *argumentos, donde, espera=servicios.ESPERA_DE_CONSULTA):
@@ -275,23 +276,22 @@ class AgentesDeOpenCode:
         resultado = self._correr(["systemctl", "--user", "is-active", *(unidad(i) for i in identificadores)])
         estados = resultado.salida.split()
         if len(estados) != len(identificadores):
-            raise Fallo(f"systemctl no ha dicho cómo están los agentes: {servicios.motivo(resultado)}")
+            raise Fallo(t("systemctl no ha dicho cómo están los agentes: {motivo}", motivo=servicios.motivo(resultado)))
         return {i for i, estado in zip(identificadores, estados) if estado in ACTIVOS}
 
     # ---------- Lo que pide el panel ----------
 
     def lanzar(self, proyecto, configuracion, tarea, modelo):
         if tarea.hecha or not tarea.auto:
-            raise Fallo("El agente solo toma tareas abiertas marcadas con #auto.")
+            raise Fallo(t("El agente solo toma tareas abiertas marcadas con #auto."))
         if not modelo:
-            raise Fallo("OpenCode no tiene modelo: el agente no se lanza con uno que elija OpenCode por su cuenta.")
+            raise Fallo(t("OpenCode no tiene modelo: el agente no se lanza con uno que elija OpenCode por su cuenta."))
         nombre = agentes.worktree(tarea.texto)
         worktree = Path(proyecto.ruta) / ".claude" / "worktrees" / nombre
         rama = f"worktree-{nombre}"
         if worktree.exists():
             raise Fallo(
-                f"Esa tarea ya tiene el worktree de un agente anterior ({worktree}). "
-                "Revisa su rama y borra ese agente antes de lanzar otro."
+                t("Esa tarea ya tiene el worktree de un agente anterior ({worktree}). Revisa su rama y borra ese agente antes de lanzar otro.", worktree=worktree)
             )
         identificador = self.nuevo_id()
         while self._suya(identificador).exists() or informe.leer_apunte(configuracion.datos, identificador):
@@ -299,14 +299,14 @@ class AgentesDeOpenCode:
 
         base = self._git("rev-parse", "HEAD", donde=proyecto.ruta)
         if base.codigo != 0:
-            raise Fallo(f"No se pudo saber de qué commit sale su worktree: {servicios.motivo(base)}")
+            raise Fallo(t("No se pudo saber de qué commit sale su worktree: {motivo}", motivo=servicios.motivo(base)))
         comun = self._git("rev-parse", "--path-format=absolute", "--git-common-dir", donde=proyecto.ruta)
         if comun.codigo != 0 or not comun.salida.strip():
-            raise Fallo(f"No se pudo saber dónde guarda git sus commits: {servicios.motivo(comun)}")
+            raise Fallo(t("No se pudo saber dónde guarda git sus commits: {motivo}", motivo=servicios.motivo(comun)))
         original = self._git("symbolic-ref", "--short", "-q", "HEAD", donde=proyecto.ruta)
         creado = self._git("worktree", "add", "-b", rama, str(worktree), "HEAD", donde=proyecto.ruta, espera=ESPERA_DE_LANZAMIENTO)
         if creado.codigo != 0:
-            raise Fallo(f"No se pudo crear su worktree: {servicios.motivo(creado)}")
+            raise Fallo(t("No se pudo crear su worktree: {motivo}", motivo=servicios.motivo(creado)))
 
         afirmaciones, guardado = informe.rutas(proyecto.notas, configuracion.datos, proyecto.nombre, nombre, self.ahora())
         afirmaciones.parent.mkdir(parents=True, exist_ok=True)
@@ -344,7 +344,7 @@ class AgentesDeOpenCode:
             self._git("worktree", "remove", "--force", str(worktree), donde=proyecto.ruta)
             self._git("branch", "-D", rama, donde=proyecto.ruta)
             shutil.rmtree(suya, ignore_errors=True)
-            raise Fallo(f"No se pudo arrancar su unidad de systemd: {servicios.motivo(resultado)}")
+            raise Fallo(t("No se pudo arrancar su unidad de systemd: {motivo}", motivo=servicios.motivo(resultado)))
         return {
             "id": identificador,
             "tope": configuracion.tope_agente,
@@ -407,7 +407,7 @@ class AgentesDeOpenCode:
         están en otra rama y su worktree no tiene cambios sin commit. Lo que git no sigue se pierde."""
         apunte = self._del_proyecto(proyecto, identificador)
         if self._activos([apunte["id"]]):
-            raise Fallo("Sigue trabajando: páralo antes de borrarlo.")
+            raise Fallo(t("Sigue trabajando: páralo antes de borrarlo."))
         rama, repo = apunte.get("rama"), proyecto.ruta
         worktree = Path(apunte.get("worktree") or "")
         existe = bool(rama) and self._git("rev-parse", "--verify", "-q", f"refs/heads/{rama}", donde=repo).codigo == 0
@@ -415,22 +415,21 @@ class AgentesDeOpenCode:
             otras = self._git("for-each-ref", "--contains", rama, "--format=%(refname)", "refs/heads", "refs/remotes", donde=repo)
             if otras.codigo != 0 or not [ref for ref in otras.salida.split() if ref != f"refs/heads/{rama}"]:
                 raise Fallo(
-                    f"Su rama `{rama}` tiene commits que no están en ninguna otra rama: mézclala (o bórrala a mano) "
-                    "antes de borrar el agente, o se perderían."
+                    t("Su rama `{rama}` tiene commits que no están en ninguna otra rama: mézclala (o bórrala a mano) antes de borrar el agente, o se perderían.", rama=rama)
                 )
         if apunte.get("worktree") and worktree.is_dir():
             cambios = self._git("status", "--porcelain", "--untracked-files=all", donde=worktree)
             if cambios.codigo != 0 or cambios.salida.strip():
-                raise Fallo(f"Su worktree ({worktree}) tiene cambios sin commit: haz commit o descártalos a mano antes de borrarlo.")
+                raise Fallo(t("Su worktree ({worktree}) tiene cambios sin commit: haz commit o descártalos a mano antes de borrarlo.", worktree=worktree))
             quitado = self._git("worktree", "remove", str(worktree), donde=repo)
             if quitado.codigo != 0:
-                raise Fallo(f"No se pudo quitar su worktree: {servicios.motivo(quitado)}")
+                raise Fallo(t("No se pudo quitar su worktree: {motivo}", motivo=servicios.motivo(quitado)))
         else:
             self._git("worktree", "prune", donde=repo)
         if existe:
             borrada = self._git("branch", "-D", rama, donde=repo)
             if borrada.codigo != 0:
-                raise Fallo(f"Se quitó su worktree, pero no su rama: {servicios.motivo(borrada)}")
+                raise Fallo(t("Se quitó su worktree, pero no su rama: {motivo}", motivo=servicios.motivo(borrada)))
         shutil.rmtree(self._suya(apunte["id"]), ignore_errors=True)
 
     def borrar_sesion(self, proyecto, sesion):
@@ -442,7 +441,7 @@ class AgentesDeOpenCode:
         if carpeta is None:
             return False
         if not agentes.es_del_proyecto(carpeta, proyecto.ruta):
-            raise Fallo(f"Esa conversación no es de «{proyecto.nombre}».")
+            raise Fallo(t("Esa conversación no es de «{proyecto}».", proyecto=proyecto.nombre))
         resultado = self._correr([self.opencode, "session", "delete", sesion])
         if resultado.codigo != 0:
             if "Session not found" in f"{resultado.salida}\n{resultado.error}":
@@ -486,12 +485,12 @@ class AgentesDeOpenCode:
         _exigir_id(identificador)
         apunte = self._leer(identificador)
         if not apunte:
-            raise Fallo("No hay ningún agente de OpenCode con ese identificador.")
+            raise Fallo(t("No hay ningún agente de OpenCode con ese identificador."))
         if self._activos([identificador]):
-            raise Fallo("Sigue trabajando: su sesión se puede abrir cuando acabe.")
+            raise Fallo(t("Sigue trabajando: su sesión se puede abrir cuando acabe."))
         sesion = self._sesion_de(apunte)
         if not sesion:
-            raise Fallo("OpenCode no tiene la sesión de ese agente.")
+            raise Fallo(t("OpenCode no tiene la sesión de ese agente."))
         modelo = ["-m", apunte["modelo"]] if apunte.get("modelo") else []
         return [self.opencode, *modelo, "-s", sesion, apunte["worktree"]]
 

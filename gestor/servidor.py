@@ -8,9 +8,11 @@ Toda la API exige el token de este arranque y se comprueban `Host` y `Origin`.
 
 import argparse
 import hmac
+import html
 import json
 import os
 import queue
+import re
 import secrets
 import shutil
 import signal
@@ -28,11 +30,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from gestor import agentes, alta, boveda, config, demo, informe, lanzador, servicios, sesiones, terminales, vivo
+from gestor import agentes, alta, boveda, config, demo, idioma, informe, lanzador, servicios, sesiones, terminales, vivo
 from gestor.cuota import a_json as cuota_a_json
 from gestor.herramientas import FalloDeHerramienta, codex_cuota, detectar
 from gestor.herramientas.claude_code import ClaudeCode
 from gestor.herramientas.opencode import OpenCode
+from gestor.idioma import marca, t
 from gestor.libro import Libro
 from gestor.precalentar import Precalentado
 
@@ -57,6 +60,17 @@ def _estaticos():
 
 
 ESTATICOS = _estaticos()
+_HUECO_DE_PAGINA = re.compile(rb"\{\{(.+?)\}\}")
+# Los campos de la bitácora a los que la página pone icono. Se reconocen en cualquier idioma.
+CAMPOS_DE_BITACORA = (
+    marca("Hecho"),
+    marca("Comprobado"),
+    marca("Pendiente"),
+    marca("Seguir por"),
+    marca("Rama y commit"),
+    marca("Motivo"),
+    marca("Pregunta"),
+)
 CUERPO_MAXIMO = 65_536
 ENTRADAS_DE_BITACORA = 5
 CARACTERES_POR_TOKEN = 3.6
@@ -140,7 +154,7 @@ class Panel:
         for proyecto in config.descubrir(self.configuracion):
             if proyecto.nombre == nombre:
                 return proyecto
-        raise Fallo(404, f"No hay ningún proyecto llamado «{nombre}».")
+        raise Fallo(404, t("No hay ningún proyecto llamado «{nombre}».", nombre=nombre))
 
     def _todas_las_sesiones(self, proyecto):
         """Las sesiones del proyecto de todas las herramientas, la más reciente primero, y lo que no se
@@ -183,7 +197,7 @@ class Panel:
         try:
             self.libro.anotar(*datos)
         except OSError as error:
-            print(f"gestor: no se pudo anotar en el libro de coste: {error}", file=sys.stderr)
+            print(t("gestor: no se pudo anotar en el libro de coste: {error}", error=error), file=sys.stderr)
 
     def cuotas(self, ahora=None):
         """Lo que queda de la cuota de cada herramienta que sabe decirlo."""
@@ -338,21 +352,21 @@ class Panel:
         listarla) y se queda allí; una que el panel tiene abierta no se toca."""
         proyecto = self._buscar(nombre)
         if not sesiones.es_id(sesion) and not sesiones.es_id_de_opencode(sesion):
-            raise Fallo(404, f"«{proyecto.nombre}» no tiene esa conversación.")
+            raise Fallo(404, t("«{proyecto}» no tiene esa conversación.", proyecto=proyecto.nombre))
         encontrada = next((s for s in self._sesiones(proyecto) if s.id == sesion), None)
         if encontrada is None:
-            raise Fallo(404, f"«{proyecto.nombre}» no tiene esa conversación.")
+            raise Fallo(404, t("«{proyecto}» no tiene esa conversación.", proyecto=proyecto.nombre))
         if self.abiertas.de_sesion(sesion):
-            raise Fallo(409, "Esa conversación está abierta en el panel: ciérrala antes de borrarla.")
+            raise Fallo(409, t("Esa conversación está abierta en el panel: ciérrala antes de borrarla."))
         herramienta = self.herramienta if encontrada.herramienta == self.herramienta.nombre else self.otras.get(encontrada.herramienta)
         if not (herramienta and herramienta.capacidades.borrar):
-            raise Fallo(409, "Las conversaciones de esa herramienta no se borran desde el panel.")
+            raise Fallo(409, t("Las conversaciones de esa herramienta no se borran desde el panel."))
         try:
             herramienta.borrar_sesion(proyecto, self.configuracion, sesion)
         except OSError as error:
-            raise Fallo(500, f"No se pudo borrar la conversación: {error.strerror or error}") from error
+            raise Fallo(500, t("No se pudo borrar la conversación: {error}", error=error.strerror or error)) from error
         except FalloDeHerramienta as fallo:
-            raise Fallo(500, f"No se pudo borrar la conversación: {fallo}") from fallo
+            raise Fallo(500, t("No se pudo borrar la conversación: {fallo}", fallo=fallo)) from fallo
         return {"borrada": sesion}
 
     def _herramientas_de_sesion(self):
@@ -374,7 +388,7 @@ class Panel:
     def _con_ficha(self, nombre):
         proyecto = self._buscar(nombre)
         if not proyecto.notas:
-            raise Fallo(409, f"«{nombre}» todavía no tiene ficha en la bóveda.")
+            raise Fallo(409, t("«{nombre}» todavía no tiene ficha en la bóveda.", nombre=nombre))
         return proyecto
 
     def marcar_tarea(self, nombre, linea, texto, hecha):
@@ -382,7 +396,7 @@ class Panel:
         try:
             boveda.marcar_tarea(proyecto.notas / "Tareas.md", linea, texto, hecha)
         except boveda.TareaNoEncontrada:
-            raise Fallo(409, "Esa tarea ya no está en Tareas.md. Se ha vuelto a cargar la lista.") from None
+            raise Fallo(409, t("Esa tarea ya no está en Tareas.md. Se ha vuelto a cargar la lista.")) from None
         return {"tareas": self._tareas_para_la_pagina(proyecto)}
 
     def archivar(self, nombre):
@@ -393,11 +407,11 @@ class Panel:
     def _abrir(self, proyecto, orden):
         """Fuera del panel: en la terminal de la configuración (Konsole)."""
         if not proyecto.existe:
-            raise Fallo(409, f"La carpeta {proyecto.ruta} no existe. Corrige «ruta» en la ficha.")
+            raise Fallo(409, t("La carpeta {ruta} no existe. Corrige «ruta» en la ficha.", ruta=proyecto.ruta))
         try:
             self.lanzar(self.configuracion, proyecto.ruta, orden)
         except OSError as error:
-            raise Fallo(500, f"No se pudo abrir la terminal: {error}") from error
+            raise Fallo(500, t("No se pudo abrir la terminal: {error}", error=error)) from error
         return {"abierta": True}
 
     def _publicar_vivo(self, identificador, resumen):
@@ -415,7 +429,7 @@ class Panel:
         toca para «En vivo»; el vigía la sigue desde ya.
         """
         if not proyecto.existe:
-            raise Fallo(409, f"La carpeta {proyecto.ruta} no existe. Corrige «ruta» en la ficha.")
+            raise Fallo(409, t("La carpeta {ruta} no existe. Corrige «ruta» en la ficha.", ruta=proyecto.ruta))
         ajustes = avisos = None
         try:
             ajustes, avisos = self.herramienta.preparar_ganchos(self.configuracion)
@@ -432,7 +446,7 @@ class Panel:
             for fichero in (ajustes, avisos):
                 if fichero:
                     fichero.unlink(missing_ok=True)
-            raise Fallo(500, f"No se pudo abrir la terminal: {error}") from error
+            raise Fallo(500, t("No se pudo abrir la terminal: {error}", error=error)) from error
         self.vigia.seguir(
             terminal["id"],
             avisos,
@@ -448,7 +462,7 @@ class Panel:
         """Sesión de otra herramienta (OpenCode): nueva, la última de la carpeta (`continuar`) o una
         concreta (`reanudar`, con su `titulo`). Reanudar una ya abierta lleva a su terminal."""
         if continuar and not otra.capacidades.continuar_ultima:
-            raise Fallo(409, f"{otra.nombre} no sabe continuar la última sesión.")
+            raise Fallo(409, t("{otra} no sabe continuar la última sesión.", otra=otra.nombre))
         precalentado = self.precalentados.get(otra.nombre)
         segundos = precalentado.cargando() if precalentado and not fuera else None
         if segundos is not None:
@@ -462,7 +476,7 @@ class Panel:
                 proyecto, otra.orden_de_sesion(proyecto, self.configuracion, resumen, hoy, continuar=continuar, reanudar=reanudar)
             )
         if not proyecto.existe:
-            raise Fallo(409, f"La carpeta {proyecto.ruta} no existe. Corrige «ruta» en la ficha.")
+            raise Fallo(409, t("La carpeta {ruta} no existe. Corrige «ruta» en la ficha.", ruta=proyecto.ruta))
         if continuar and otra.capacidades.listar_sesiones:
             # Dentro, «la última de la carpeta» se abre por su identificador: así la terminal sabe qué
             # sesión es («Volver») y no se abre dos veces. Sin lista que leer, `--continue`.
@@ -478,7 +492,7 @@ class Panel:
             abierta = self.abiertas.de_sesion(reanudar)
             if abierta:
                 return {"terminal": abierta}
-            return self._dentro_con_otra(proyecto, otra, resumen, hoy, titulo or "Sin título", False, reanudar)
+            return self._dentro_con_otra(proyecto, otra, resumen, hoy, titulo or t("Sin título"), False, reanudar)
 
     def _dentro_con_otra(self, proyecto, otra, resumen, hoy, titulo, continuar, reanudar=None):
         avisos = None
@@ -500,7 +514,7 @@ class Panel:
         except OSError as error:
             if avisos:
                 avisos.unlink(missing_ok=True)
-            raise Fallo(500, f"No se pudo abrir la terminal: {error}") from error
+            raise Fallo(500, t("No se pudo abrir la terminal: {error}", error=error)) from error
         if avisos:
             self.vigia.seguir(
                 terminal["id"], avisos, proyecto.ruta, None, sesion=reanudar, aviso=self.configuracion.aviso_contexto
@@ -518,20 +532,20 @@ class Panel:
         if reanudar is not None:
             sesion = next((s for s in self._sesiones(proyecto) if s.id == reanudar), None)
             if sesion is None:
-                raise Fallo(404, "Esa sesión no es de este proyecto.")
+                raise Fallo(404, t("Esa sesión no es de este proyecto."))
             if herramienta is not None and herramienta != sesion.herramienta:
-                raise Fallo(409, f"Esa sesión es de {sesion.herramienta}.")
+                raise Fallo(409, t("Esa sesión es de {herramienta}.", herramienta=sesion.herramienta))
             herramienta = sesion.herramienta
         herramienta = herramienta or self._herramienta_por_defecto(proyecto)
         if herramienta != self.herramienta.nombre:
             if herramienta in self.no_disponibles:
-                raise Fallo(409, f"{herramienta} no se puede usar: {self.no_disponibles[herramienta]}")
+                raise Fallo(409, t("{herramienta} no se puede usar: {motivo}", herramienta=herramienta, motivo=self.no_disponibles[herramienta]))
             if herramienta not in self.otras:
-                raise Fallo(404, f"No hay ninguna herramienta llamada «{herramienta}» en este equipo.")
+                raise Fallo(404, t("No hay ninguna herramienta llamada «{herramienta}» en este equipo.", herramienta=herramienta))
             titulo = sesion.titulo if sesion else None
             return self._abrir_con_otra(proyecto, self.otras[herramienta], continuar, fuera, reanudar=reanudar, titulo=titulo)
         if continuar:
-            raise Fallo(409, f"{herramienta} no sabe continuar la última sesión.")
+            raise Fallo(409, t("{herramienta} no sabe continuar la última sesión.", herramienta=herramienta))
         hoy = self.hoy()
         nueva = str(uuid.uuid4()) if reanudar is None and not fuera else None
         resumen = lanzador.guardar_resumen(proyecto, self.configuracion)
@@ -549,8 +563,18 @@ class Panel:
             abierta = self.abiertas.de_sesion(reanudar)
             if abierta:
                 return {"terminal": abierta}
-            titulo = sesion.titulo or "Sin título"
+            titulo = sesion.titulo or t("Sin título")
             return self._abrir_dentro(proyecto, titulo, componer, sesion=reanudar)
+
+    def elegir_idioma(self, codigo):
+        """El del gestor entero, desde ya y para los próximos arranques. Las sesiones abiertas siguen."""
+        if codigo not in idioma.IDIOMAS:
+            raise Fallo(400, t("No hay textos en ese idioma."))
+        try:
+            idioma.elegir(self.configuracion.datos, codigo)
+        except OSError as error:
+            raise Fallo(500, t("No se pudo guardar el idioma: {error}", error=error.strerror or error)) from error
+        return {"idioma": codigo}
 
     def crear_proyecto(self, nombre, resumen, tarea):
         try:
@@ -567,27 +591,27 @@ class Panel:
         def componer(ajustes=None):
             return self.herramienta.orden_de_definir(proyecto, self.configuracion, resumen, hoy, nueva=nueva, ajustes=ajustes)
 
-        return self._abrir_dentro(proyecto, f"Definir · {proyecto.nombre}", componer, sesion=nueva)
+        return self._abrir_dentro(proyecto, t("Definir · {proyecto}", proyecto=proyecto.nombre), componer, sesion=nueva)
 
     def crear_ficha(self, nombre, fuera=False):
         proyecto = self._buscar(nombre)
         if proyecto.notas:
-            raise Fallo(409, f"«{nombre}» ya tiene ficha en la bóveda.")
+            raise Fallo(409, t("«{nombre}» ya tiene ficha en la bóveda.", nombre=nombre))
 
         def componer(ajustes=None):
             return self.herramienta.orden_de_ficha(proyecto, self.configuracion, ajustes=ajustes)
 
         if fuera:
             return self._abrir(proyecto, componer())
-        return self._abrir_dentro(proyecto, f"Ficha · {proyecto.nombre}", componer)
+        return self._abrir_dentro(proyecto, t("Ficha · {proyecto}", proyecto=proyecto.nombre), componer)
 
     def _con_terminal(self, accion, *argumentos):
         try:
             accion(*argumentos)
         except terminales.NoExiste:
-            raise Fallo(404, "Esa terminal ya no está abierta.") from None
+            raise Fallo(404, t("Esa terminal ya no está abierta.")) from None
         except terminales.Terminada:
-            raise Fallo(409, "Esa sesión ya terminó.") from None
+            raise Fallo(409, t("Esa sesión ya terminó.")) from None
         return {"hecho": True}
 
     def teclear(self, identificador, texto):
@@ -624,7 +648,7 @@ class Panel:
         for servicio in self._definidos(proyecto):
             if servicio.id == identificador:
                 return servicio
-        raise Fallo(404, f"«{proyecto.nombre}» no tiene ese servicio en la configuración del gestor.")
+        raise Fallo(404, t("«{proyecto}» no tiene ese servicio en la configuración del gestor.", proyecto=proyecto.nombre))
 
     def servicios(self, nombre):
         return {"servicios": self._estados(self._buscar(nombre))}
@@ -633,15 +657,19 @@ class Panel:
         """Arranca o para un servicio. La orden sale de la configuración, no de la petición."""
         proyecto = self._buscar(nombre)
         servicio = self._servicio(proyecto, identificador)
-        acciones = {"arrancar": self.operador.arrancar, "parar": self.operador.parar}
+        acciones = {  # acción → (quién la hace, qué se dice si falla)
+            "arrancar": (self.operador.arrancar, marca("No se pudo arrancar «{servicio}»: {fallo}")),
+            "parar": (self.operador.parar, marca("No se pudo parar «{servicio}»: {fallo}")),
+        }
         if accion not in acciones:
-            raise Fallo(400, "La acción debe ser «arrancar» o «parar».")
+            raise Fallo(400, t("La acción debe ser «arrancar» o «parar»."))
         if not proyecto.existe:
-            raise Fallo(409, f"La carpeta {proyecto.ruta} no existe. Corrige «ruta» en la ficha.")
+            raise Fallo(409, t("La carpeta {ruta} no existe. Corrige «ruta» en la ficha.", ruta=proyecto.ruta))
+        actuar, no_se_pudo = acciones[accion]
         try:
-            resultado = acciones[accion](proyecto, servicio)
+            resultado = actuar(proyecto, servicio)
         except servicios.Fallo as fallo:
-            raise Fallo(500, f"No se pudo {accion} «{servicio.nombre}»: {fallo}") from fallo
+            raise Fallo(500, t(no_se_pudo, servicio=servicio.nombre, fallo=fallo)) from fallo
         return {**resultado, "servicios": self._estados(proyecto)}
 
     def registro(self, nombre, identificador):
@@ -650,7 +678,7 @@ class Panel:
         try:
             return {"registro": self.operador.registro(proyecto, servicio)}
         except servicios.Fallo as fallo:
-            raise Fallo(500, f"No se pudo leer el registro de «{servicio.nombre}»: {fallo}") from fallo
+            raise Fallo(500, t("No se pudo leer el registro de «{servicio}»: {fallo}", servicio=servicio.nombre, fallo=fallo)) from fallo
 
     def _con_agentes(self):
         """Las herramientas que lanzan agentes autónomos; la de siempre, la primera."""
@@ -661,7 +689,7 @@ class Panel:
         for herramienta in self._con_agentes():
             if herramienta.nombre == nombre:
                 return herramienta
-        raise Fallo(400, "Esa herramienta no lanza agentes en este equipo.")
+        raise Fallo(400, t("Esa herramienta no lanza agentes en este equipo."))
 
     def _agentes(self, proyecto):
         if not proyecto.existe:
@@ -671,7 +699,7 @@ class Panel:
             try:
                 suyos = herramienta.listar_agentes(proyecto)
             except FalloDeHerramienta as fallo:
-                raise Fallo(500, f"No se pudo preguntar por las sesiones en segundo plano: {fallo}") from fallo
+                raise Fallo(500, t("No se pudo preguntar por las sesiones en segundo plano: {fallo}", fallo=fallo)) from fallo
             for agente in suyos:
                 agente["herramienta"] = herramienta.nombre
                 agente.setdefault("adjuntable", True)
@@ -700,7 +728,7 @@ class Panel:
         for agente in self._agentes(proyecto):
             if agente["id"] == identificador:
                 return agente
-        raise Fallo(404, f"«{proyecto.nombre}» no tiene esa sesión en segundo plano.")
+        raise Fallo(404, t("«{proyecto}» no tiene esa sesión en segundo plano.", proyecto=proyecto.nombre))
 
     def agentes(self, nombre):
         proyecto = self._buscar(nombre)
@@ -716,7 +744,7 @@ class Panel:
                     self._informe(proyecto, agente)
                     self._informes[agente["id"]] = clave
                 except OSError as error:  # que no se pueda guardar no tumba la lista
-                    print(f"gestor: no se pudo guardar el informe del agente {agente['id']}: {error}", file=sys.stderr)
+                    print(t("gestor: no se pudo guardar el informe del agente {id}: {error}", id=agente['id'], error=error), file=sys.stderr)
         return {"agentes": lista, "tope": self.configuracion.tope_agente, "modelos": self._opciones_de_agente()}
 
     def _opciones_de_agente(self):
@@ -734,23 +762,23 @@ class Panel:
         de siempre si no se dice otra."""
         herramienta = self.herramienta if herramienta is None else self._de_agentes(herramienta)
         if modelo is not None and modelo not in herramienta.modelos:
-            raise Fallo(400, "Ese modelo no está entre los que puede usar el agente.")
+            raise Fallo(400, t("Ese modelo no está entre los que puede usar el agente."))
         proyecto = self._con_ficha(nombre)
         if not proyecto.existe:
-            raise Fallo(409, f"La carpeta {proyecto.ruta} no existe. Corrige «ruta» en la ficha.")
+            raise Fallo(409, t("La carpeta {ruta} no existe. Corrige «ruta» en la ficha.", ruta=proyecto.ruta))
         tareas = self._tareas(proyecto)
         candidatas = [tarea for tarea in tareas if tarea.texto == texto and tarea.linea == linea] or [
             tarea for tarea in tareas if tarea.texto == texto
         ]
         if len(candidatas) != 1:
-            raise Fallo(409, "Esa tarea ya no está en Tareas.md. Se ha vuelto a cargar la lista.")
+            raise Fallo(409, t("Esa tarea ya no está en Tareas.md. Se ha vuelto a cargar la lista."))
         (tarea,) = candidatas
         if tarea.hecha or not tarea.auto:
-            raise Fallo(409, "El agente solo toma tareas abiertas marcadas con #auto.")
+            raise Fallo(409, t("El agente solo toma tareas abiertas marcadas con #auto."))
         try:
             lanzado = herramienta.lanzar_agente(proyecto, self.configuracion, tarea, modelo=modelo)
         except FalloDeHerramienta as fallo:
-            raise Fallo(500, f"No se pudo lanzar el agente: {fallo}") from fallo
+            raise Fallo(500, t("No se pudo lanzar el agente: {fallo}", fallo=fallo)) from fallo
         # Qué ficheros son de este lanzamiento: con eso se encuentra después su informe.
         informe.apuntar(
             self.configuracion.datos,
@@ -770,7 +798,7 @@ class Panel:
 
     def actuar_sobre_agente(self, nombre, identificador, accion):
         if accion not in ("parar", "adjuntar", "conservar", "borrar"):
-            raise Fallo(400, "La acción debe ser «lanzar», «parar», «adjuntar», «conservar» o «borrar».")
+            raise Fallo(400, t("La acción debe ser «lanzar», «parar», «adjuntar», «conservar» o «borrar»."))
         proyecto = self._buscar(nombre)
         agente = self._agente(proyecto, identificador)
         if accion == "conservar":
@@ -786,7 +814,9 @@ class Panel:
                 return {"agentes": self._agentes(proyecto)}
             orden = herramienta.orden_de_adjuntar(agente["id"])
         except FalloDeHerramienta as fallo:
-            raise Fallo(500, f"No se pudo {accion} la sesión: {fallo}") from fallo
+            if accion == "parar":
+                raise Fallo(500, t("No se pudo parar la sesión: {fallo}", fallo=fallo)) from fallo
+            raise Fallo(500, t("No se pudo adjuntar la sesión: {fallo}", fallo=fallo)) from fallo
         return self._abrir(proyecto, orden)
 
     def _borrar_agente(self, proyecto, agente):
@@ -794,7 +824,7 @@ class Panel:
         en `Informes/` se queda; el borrador y las afirmaciones, no. Uno que ya terminó pero sigue vivo
         se para antes; uno que trabaja, no se toca."""
         if agente["estado"] == "trabajando":
-            raise Fallo(409, "El agente sigue trabajando: páralo antes de borrarlo.")
+            raise Fallo(409, t("El agente sigue trabajando: páralo antes de borrarlo."))
         herramienta = self._de_agentes(agente["herramienta"])
         de_agentes = getattr(herramienta, "sesiones_de_agentes", None)
         if de_agentes:  # que su coste quede en el libro antes de que desaparezca su conversación
@@ -804,7 +834,7 @@ class Panel:
                 herramienta.parar_agente(proyecto, agente["id"])
             herramienta.borrar_agente(proyecto, agente["id"], agente.get("rama"))
         except FalloDeHerramienta as fallo:
-            raise Fallo(409, f"No se pudo borrar el agente: {fallo}") from fallo
+            raise Fallo(409, t("No se pudo borrar el agente: {fallo}", fallo=fallo)) from fallo
         apunte = informe.leer_apunte(self.configuracion.datos, agente["id"]) or {}
         try:
             if agente.get("sesion"):
@@ -813,7 +843,7 @@ class Panel:
             if apunte.get("afirmaciones"):
                 Path(apunte["afirmaciones"]).unlink(missing_ok=True)
         except (OSError, FalloDeHerramienta) as error:
-            raise Fallo(500, f"Se quitó el agente, pero no su conversación: {getattr(error, 'strerror', None) or error}") from error
+            raise Fallo(500, t("Se quitó el agente, pero no su conversación: {error}", error=getattr(error, 'strerror', None) or error)) from error
         self._informes.pop(agente["id"], None)
         return {"agentes": self._agentes(proyecto)}
 
@@ -839,8 +869,8 @@ class Panel:
 
     def _informe(self, proyecto, agente):
         """(texto, estado): `conservado` (el de la bóveda, que ya no cambia), `trabajando` (calculado al
-        vuelo), `borrador` (en los datos del gestor; no se rehace mientras ni su estado ni su sesión
-        cambien, y si su sesión ya no está se queda el que había) o `guardado` (uno que dejó en la bóveda
+        vuelo), `borrador` (en los datos del gestor; no se rehace mientras ni su estado, ni su sesión,
+        ni el idioma cambien, y si su sesión ya no está se queda el que había) o `guardado` (uno que dejó en la bóveda
         el gestor de antes, cuando ya no queda de dónde rehacerlo)."""
         apunte = informe.leer_apunte(self.configuracion.datos, agente["id"]) or {}
         definitivo = self._ruta_del_informe(proyecto, agente, apunte)
@@ -854,7 +884,8 @@ class Panel:
         if borrador is not None:
             previo = boveda.leer(borrador)
             cabecera = boveda.leer_cabecera(previo)[0]
-            if previo and (transcripcion is None or (cabecera.get("estado"), cabecera.get("fin")) == (estado, transcripcion.fin or "")):
+            hecho_con = (cabecera.get("estado"), cabecera.get("fin"), cabecera.get("idioma", idioma.ORIGEN))
+            if previo and (transcripcion is None or hecho_con == (estado, transcripcion.fin or "", idioma.actual())):
                 return previo, "borrador"
             if transcripcion is None and en_la_boveda:
                 return en_la_boveda, "guardado"
@@ -907,21 +938,21 @@ class Panel:
         """Deja en `Informes/` del proyecto el informe del agente y su registro de ahora: el usuario lo
         ha dado por bueno. Solo de los que lanza el gestor y ya no trabajan; conservado, no cambia."""
         if not proyecto.notas:
-            raise Fallo(409, f"«{proyecto.nombre}» todavía no tiene ficha en la bóveda.")
+            raise Fallo(409, t("«{proyecto}» todavía no tiene ficha en la bóveda.", proyecto=proyecto.nombre))
         if not agente["auto"]:
-            raise Fallo(409, "Solo se conservan los informes de los agentes que lanza el gestor.")
+            raise Fallo(409, t("Solo se conservan los informes de los agentes que lanza el gestor."))
         if agente["estado"] == "trabajando":
-            raise Fallo(409, "El agente sigue trabajando: su informe aún puede cambiar. Espera a que acabe.")
+            raise Fallo(409, t("El agente sigue trabajando: su informe aún puede cambiar. Espera a que acabe."))
         try:
             texto, estado = self._informe(proyecto, agente)
             apunte = informe.leer_apunte(self.configuracion.datos, agente["id"]) or {}
             ruta = self._ruta_del_informe(proyecto, agente, apunte)
             if estado != "conservado":
                 registro = self.registro_de_agente(proyecto.nombre, agente["id"], agente)["registro"]
-                informe.conservar(ruta, texto, registro or "La conversación ya no estaba: no queda registro.\n", datetime.now())
+                informe.conservar(ruta, texto, registro or t("La conversación ya no estaba: no queda registro.\n"), datetime.now())
                 informe.borrador(self.configuracion.datos, agente["id"]).unlink(missing_ok=True)
         except OSError as error:
-            raise Fallo(500, f"No se pudo conservar el informe: {error.strerror or error}") from error
+            raise Fallo(500, t("No se pudo conservar el informe: {error}", error=error.strerror or error)) from error
         return {"conservado": self._en_la_boveda(proyecto, ruta), "agentes": self.agentes(proyecto.nombre)["agentes"]}
 
     def informe_de_agente(self, nombre, identificador):
@@ -931,11 +962,11 @@ class Panel:
         except Fallo:
             return self._informe_sin_agente(proyecto, identificador)
         if not agente["auto"]:
-            raise Fallo(409, "Solo tienen informe los agentes que lanza el gestor.")
+            raise Fallo(409, t("Solo tienen informe los agentes que lanza el gestor."))
         try:
             texto, estado = self._informe(proyecto, agente)
         except OSError as error:
-            raise Fallo(500, f"No se pudo guardar el informe: {error.strerror or error}") from error
+            raise Fallo(500, t("No se pudo guardar el informe: {error}", error=error.strerror or error)) from error
         return self._respuesta_de_informe(proyecto, agente, texto, estado)
 
     def _respuesta_de_informe(self, proyecto, agente, texto, estado):
@@ -953,14 +984,14 @@ class Panel:
         conservado, si el gestor lo lanzó para este proyecto."""
         apunte = informe.leer_apunte(self.configuracion.datos, identificador) if agentes._ID.fullmatch(identificador) else None
         if not apunte or apunte.get("proyecto") != proyecto.nombre:
-            raise Fallo(404, f"«{proyecto.nombre}» no tiene esa sesión en segundo plano.")
+            raise Fallo(404, t("«{proyecto}» no tiene esa sesión en segundo plano.", proyecto=proyecto.nombre))
         agente = {"id": identificador, "estado": "desconocido"}
         conservado = boveda.leer(Path(apunte["informe"])) if apunte.get("informe") else ""
         if informe.conservado(conservado):
             return self._respuesta_de_informe(proyecto, agente, conservado, "conservado")
         borrador = boveda.leer(informe.borrador(self.configuracion.datos, identificador))
         if not borrador:
-            raise Fallo(404, "Ese agente no dejó informe.")
+            raise Fallo(404, t("Ese agente no dejó informe."))
         return self._respuesta_de_informe(proyecto, agente, borrador, "borrador")
 
     def informe_guardado(self, nombre, fichero, registro=False):
@@ -968,11 +999,11 @@ class Panel:
         if registro:
             texto = informe.leer_registro(proyecto.notas, fichero)
             if texto is None:
-                raise Fallo(404, "Ese informe no tiene registro conservado.")
+                raise Fallo(404, t("Ese informe no tiene registro conservado."))
             return {"registro": texto}
         texto = informe.leer_guardado(proyecto.notas, fichero)
         if texto is None:
-            raise Fallo(404, "No hay ningún informe con ese nombre en este proyecto.")
+            raise Fallo(404, t("No hay ningún informe con ese nombre en este proyecto."))
         return {
             "informe": informe.sin_cabecera(texto),
             "estado": "conservado" if informe.conservado(texto) else "guardado",
@@ -987,13 +1018,38 @@ class Panel:
             herramienta = self._de_agentes(agente["herramienta"])
             return {"registro": herramienta.registro_de_agente(self.configuracion, agente["sesion"])}
         except FalloDeHerramienta as fallo:
-            raise Fallo(500, f"No se pudo leer lo que hizo la sesión: {fallo}") from fallo
+            raise Fallo(500, t("No se pudo leer lo que hizo la sesión: {fallo}", fallo=fallo)) from fallo
+
+
+def _traducir_pagina(contenido):
+    """`index.html` con sus `{{textos}}` en el idioma de ahora: así no se ve primero en otro."""
+
+    def traducido(hueco):
+        texto = hueco[1].decode()
+        return html.escape(idioma.actual() if texto == "idioma" else t(texto)).encode()
+
+    return _HUECO_DE_PAGINA.sub(traducido, contenido)
+
+
+def _textos_de_la_pagina():
+    """El módulo que importa `idioma.js`. Va sin llave, como los demás ficheros: solo lleva textos del repo."""
+    ahora = idioma.actual()
+    constantes = {
+        "IDIOMA": ahora,
+        "REGION": idioma.IDIOMAS[ahora].region,
+        "IDIOMAS": {codigo: uno.nombre for codigo, uno in idioma.IDIOMAS.items()},
+        "TEXTOS": idioma.catalogo(ahora),
+        "CAMPOS_DE_BITACORA": {campo: idioma.en_todos(campo) for campo in CAMPOS_DE_BITACORA},
+    }
+    return "".join(
+        f"export const {nombre} = {json.dumps(valor, ensure_ascii=False)};\n" for nombre, valor in constantes.items()
+    ).encode()
 
 
 def _campo(datos, clave, tipo):
     valor = datos.get(clave)
     if not isinstance(valor, tipo) or isinstance(valor, bool) != (tipo is bool) or valor == "":
-        raise Fallo(400, f"Falta «{clave}» o no tiene el tipo esperado.")
+        raise Fallo(400, t("Falta «{clave}» o no tiene el tipo esperado.", clave=clave))
     return valor
 
 
@@ -1024,18 +1080,18 @@ class Manejador(BaseHTTPRequestHandler):
 
     def _atender(self, metodo):
         if self.headers.get("Host") not in self.server.hosts:
-            return self._json(403, {"error": "Host no permitido."})
+            return self._json(403, {"error": t("Host no permitido.")})
         origen = self.headers.get("Origin")
         if origen is not None and origen not in self.server.origenes:
-            return self._json(403, {"error": "Origen no permitido."})
+            return self._json(403, {"error": t("Origen no permitido.")})
 
         partes = urlsplit(self.path)
         if not partes.path.startswith("/api/"):
-            return self._estatico(partes.path) if metodo == "GET" else self._json(405, {"error": "Solo GET."})
+            return self._estatico(partes.path) if metodo == "GET" else self._json(405, {"error": t("Solo GET.")})
 
         recibido = self.headers.get("X-Gestor-Token", "").encode("latin-1", "replace")
         if not hmac.compare_digest(recibido, self.server.token.encode()):
-            return self._json(403, {"error": "Falta el token de este arranque."})
+            return self._json(403, {"error": t("Falta el token de este arranque.")})
         self._recordar_tamano_del_hueco()
         if metodo == "GET" and partes.path == "/api/terminales/flujo":
             return self._flujo()
@@ -1047,7 +1103,7 @@ class Manejador(BaseHTTPRequestHandler):
             estado, datos = fallo.estado, {"error": fallo.mensaje}
         except Exception:
             traceback.print_exc()
-            estado, datos = 500, {"error": "Error interno del gestor. El detalle está en su terminal."}
+            estado, datos = 500, {"error": t("Error interno del gestor. El detalle está en su terminal.")}
         self._json(estado, datos)
 
     def _recordar_tamano_del_hueco(self):
@@ -1087,11 +1143,13 @@ class Manejador(BaseHTTPRequestHandler):
                         _campo(consulta, "nombre", str), _campo(consulta, "fichero", str), registro=consulta.get("registro") == "1"
                     )
                 return panel.informe_de_agente(_campo(consulta, "nombre", str), _campo(consulta, "id", str))
-            raise Fallo(404, "No existe.")
+            raise Fallo(404, t("No existe."))
 
         datos = self._cuerpo()
         if partes.path == "/api/terminal":
             return self._terminal(panel, datos)
+        if partes.path == "/api/idioma":
+            return panel.elegir_idioma(_campo(datos, "idioma", str))
         proyecto = _campo(datos, "proyecto", str)
         if partes.path == "/api/tarea":
             return panel.marcar_tarea(
@@ -1125,7 +1183,7 @@ class Manejador(BaseHTTPRequestHandler):
                     proyecto, _campo(datos, "linea", int), _campo(datos, "texto", str), modelo=modelo, herramienta=herramienta
                 )
             return panel.actuar_sobre_agente(proyecto, _campo(datos, "id", str), datos["accion"])
-        raise Fallo(404, "No existe.")
+        raise Fallo(404, t("No existe."))
 
     @staticmethod
     def _terminal(panel, datos):
@@ -1137,11 +1195,11 @@ class Manejador(BaseHTTPRequestHandler):
         if accion == "tamano":
             filas, columnas = _campo(datos, "filas", int), _campo(datos, "columnas", int)
             if not (FILAS[0] <= filas <= FILAS[1] and COLUMNAS[0] <= columnas <= COLUMNAS[1]):
-                raise Fallo(400, "Ese tamaño no es el de una terminal.")
+                raise Fallo(400, t("Ese tamaño no es el de una terminal."))
             return panel.redimensionar(identificador, filas, columnas)
         if accion == "cerrar":
             return panel.cerrar_terminal(identificador)
-        raise Fallo(400, "La acción debe ser «teclas», «tamano» o «cerrar».")
+        raise Fallo(400, t("La acción debe ser «teclas», «tamano» o «cerrar»."))
 
     def _flujo(self):
         """Flujo que no se cierra: una línea JSON por suceso de las terminales abiertas.
@@ -1177,27 +1235,30 @@ class Manejador(BaseHTTPRequestHandler):
         try:
             longitud = int(self.headers.get("Content-Length", "0"))
         except ValueError:
-            raise Fallo(400, "Content-Length no válido.") from None
+            raise Fallo(400, t("Content-Length no válido.")) from None
         if not 0 < longitud <= CUERPO_MAXIMO:
-            raise Fallo(400, "El cuerpo falta o es demasiado grande.")
+            raise Fallo(400, t("El cuerpo falta o es demasiado grande."))
         try:
             crudo = self.rfile.read(longitud)
         except ConnectionError:
             # La página se fue a medias: la respuesta no le llegará, y `handle` no se queja.
-            raise Fallo(400, "La conexión se cortó antes de que llegara el cuerpo.") from None
+            raise Fallo(400, t("La conexión se cortó antes de que llegara el cuerpo.")) from None
         try:
             datos = json.loads(crudo)
         except ValueError:
-            raise Fallo(400, "El cuerpo no es JSON.") from None
+            raise Fallo(400, t("El cuerpo no es JSON.")) from None
         if not isinstance(datos, dict):
-            raise Fallo(400, "El cuerpo debe ser un objeto JSON.")
+            raise Fallo(400, t("El cuerpo debe ser un objeto JSON."))
         return datos
 
     def _estatico(self, ruta):
+        if ruta == "/textos.js":
+            return self._responder(200, TIPOS[".js"], _textos_de_la_pagina())
         if ruta not in ESTATICOS:
-            return self._json(404, {"error": "No existe."})
+            return self._json(404, {"error": t("No existe.")})
         fichero, tipo = ESTATICOS[ruta]
-        self._responder(200, tipo, fichero.read_bytes())
+        contenido = fichero.read_bytes()
+        self._responder(200, tipo, _traducir_pagina(contenido) if fichero.suffix == ".html" else contenido)
 
     def _json(self, estado, datos):
         self._responder(estado, "application/json; charset=utf-8", json.dumps(datos, ensure_ascii=False).encode())
@@ -1229,11 +1290,12 @@ def crear_servidor(panel, token, puerto=0):
 
 
 def main(argumentos=None):
-    analizador = argparse.ArgumentParser(prog="gestor", description="Panel local para gestionar proyectos.")
-    analizador.add_argument("--puerto", type=int, default=0, help="puerto en 127.0.0.1 (por defecto, uno libre)")
-    analizador.add_argument("--no-abrir", action="store_true", help="no abrir el navegador")
+    idioma.poner(idioma.del_sistema())
+    analizador = argparse.ArgumentParser(prog="gestor", description=t("Panel local para gestionar proyectos."))
+    analizador.add_argument("--puerto", "--port", type=int, default=0, help=t("puerto en 127.0.0.1 (por defecto, uno libre)"))
+    analizador.add_argument("--no-abrir", "--no-open", action="store_true", help=t("no abrir el navegador"))
     analizador.add_argument(
-        "--demo", action="store_true", help="probarlo con proyectos inventados, en una carpeta que se borra al salir"
+        "--demo", action="store_true", help=t("probarlo con proyectos inventados, en una carpeta que se borra al salir")
     )
     opciones = analizador.parse_args(argumentos)
 
@@ -1243,7 +1305,7 @@ def main(argumentos=None):
             signal.signal(senal, signal.default_int_handler)
         with tempfile.TemporaryDirectory(prefix="gestor-demo-", ignore_cleanup_errors=True) as raiz:
             configuracion, claude = demo.preparar(raiz, datetime.now().astimezone())
-            print("Demostración: los proyectos, las sesiones y los costes son inventados.")
+            print(t("Demostración: los proyectos, las sesiones y los costes son inventados."))
             _servir(opciones, configuracion, claude, [], al_salir=lambda panel: panel.parar_servicios())
         return
 
@@ -1251,6 +1313,7 @@ def main(argumentos=None):
         configuracion = config.cargar()
     except config.ConfiguracionInvalida as error:
         sys.exit(f"gestor: {error}")
+    idioma.poner(idioma.recordado(configuracion.datos) or idioma.actual())
     detectadas, avisos = detectar.detectar(configuracion)
     for aviso in avisos:
         print(f"gestor: {aviso}", file=sys.stderr)
@@ -1264,13 +1327,13 @@ def _servir(opciones, configuracion, claude, detectadas, al_salir=None):
     panel.precalentar()
     servidor = crear_servidor(panel, token, opciones.puerto)
     direccion = f"http://127.0.0.1:{servidor.server_address[1]}/#t={token}"
-    print(f"Gestor en marcha. Ábrelo con este enlace (vale hasta que lo pares con Ctrl+C):\n\n  {direccion}\n", flush=True)
+    print(t("Gestor en marcha. Ábrelo con este enlace (vale hasta que lo pares con Ctrl+C):\n\n  {direccion}\n", direccion=direccion), flush=True)
     if not opciones.no_abrir:
         webbrowser.open(direccion)
     try:
         servidor.serve_forever()
     except KeyboardInterrupt:
-        print("\nGestor parado.")
+        print(t("\nGestor parado."))
     finally:
         panel.parar()
         if al_salir:

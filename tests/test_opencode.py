@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from gestor import config, servicios, servidor, sesiones, vivo
 from gestor.herramientas import Capacidades, FalloDeHerramienta, opencode_base
 from gestor.herramientas.detectar import SIN_MODELO, Detectada
-from gestor.herramientas.opencode import GANCHO, OpenCode
+from gestor.herramientas.opencode import FRENO, GANCHO, OpenCode
 from gestor.herramientas.opencode_agentes import AgentesDeOpenCode
 from tests.test_config import CarpetaTemporal
 from tests.test_precalentar import Lenta
@@ -225,6 +225,7 @@ class Adaptador(unittest.TestCase):
         self.assertEqual(ajustes["plugin"], [GANCHO.as_uri()])
         self.assertEqual(ajustes["instructions"], ["/r.md"])
         self.assertEqual(orden[2:4], ["GESTOR_AVISOS=/c/avisos.jsonl", f"GESTOR_MODELO={MODELO}"])
+        self.assertEqual(orden[4], f"GESTOR_FRENO={FRENO}")
         self.assertTrue(GANCHO.is_file())
         sin = OpenCode(MODELO).orden_de_sesion(PROYECTO, None, Path("/r.md"), "hoy")
         self.assertNotIn("plugin", json.loads(sin[1].split("=", 1)[1]))
@@ -307,6 +308,7 @@ class ElFrenoDelModelo(unittest.TestCase):
             entorno = {"PATH": "/usr/bin:/bin", "GESTOR_AVISOS": str(Path(carpeta) / "a.jsonl")}
             if pedido:
                 entorno["GESTOR_MODELO"] = pedido
+                entorno["GESTOR_FRENO"] = FRENO
             resultado = subprocess.run(
                 [shutil.which("node"), "--input-type=module", "-e", PRUEBA_DEL_FRENO, GANCHO.as_uri(), json.dumps(mensajes)],
                 env=entorno, capture_output=True, text=True, timeout=30,
@@ -594,7 +596,7 @@ class ConOpenCode(ConServidor):
         (pedida,) = self.abiertas.pedidas
         orden = pedida["orden"]
         self.assertEqual(orden[0], "env")
-        self.assertEqual(orden[3:6], [f"GESTOR_MODELO={MODELO}", "opencode", "-m"])
+        self.assertEqual([orden[3], *orden[5:7]], [f"GESTOR_MODELO={MODELO}", "opencode", "-m"])
         instrucciones = json.loads(orden[1].split("=", 1)[1])["instructions"]
         self.assertIn("Una cosa de prueba.", Path(instrucciones[0]).read_text(encoding="utf-8"))
         self.assertEqual(pedida["directorio"], self.repo)

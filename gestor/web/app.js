@@ -5,6 +5,7 @@
 // El aspecto son utilidades de Tailwind: el tema está en estilos/entrada.css (`npm run css`).
 
 import { h, svg, icono, enLinea, markdown, elementosDeLista } from './md.js';
+import { IDIOMA, IDIOMAS, REGION, CAMPOS_DE_BITACORA, t, enTrozos, plural, cifra as conMiles, enMiles, enDolares, aLaHora } from './idioma.js';
 import { crearEscena, colorDeProyecto } from './escena.js';
 import { crearModoSesion } from './sesion.js';
 import { tamanoDelHueco } from './terminal.js';
@@ -72,11 +73,11 @@ const capa = h('div', { clase: 'capa pointer-events-none absolute inset-0 overfl
 const leyenda = h('ul', { clase: 'pointer-events-none absolute bottom-1 left-1 grid gap-1 rounded-xl border border-niebla/10 bg-abismo/45 px-3 py-2 text-xs text-tinta-2 backdrop-blur-sm' });
 const visor = h('div', {
   clase: 'visor relative min-h-0 cursor-grab touch-pan-y rounded-2xl select-none',
-  role: 'img', 'aria-label': 'Las sesiones del proyecto, en órbita según el contexto que arrastran',
-}, capa, leyenda, h('p', { clase: 'pointer-events-none absolute top-1 right-2 text-xs text-tinta-3' }, 'Arrastra para girar'));
-const identidad = h('section', { clase: `${PANEL} animate-entrar`, 'aria-label': 'Proyecto' });
-const bloqueServicios = h('section', { clase: 'mt-5', 'aria-label': 'Servicios' });
-const bloqueAgentes = h('section', { clase: 'mt-5', 'aria-label': 'Agentes', hidden: true });
+  role: 'img', 'aria-label': t('Las sesiones del proyecto, en órbita según el contexto que arrastran'),
+}, capa, leyenda, h('p', { clase: 'pointer-events-none absolute top-1 right-2 text-xs text-tinta-3' }, t('Arrastra para girar')));
+const identidad = h('section', { clase: `${PANEL} animate-entrar`, 'aria-label': t('Proyecto') });
+const bloqueServicios = h('section', { clase: 'mt-5', 'aria-label': t('Servicios') });
+const bloqueAgentes = h('section', { clase: 'mt-5', 'aria-label': t('Agentes'), hidden: true });
 
 // El registro de un servicio se lee en una ventana aparte, que se crea una sola vez.
 const tituloRegistro = h('h2', { id: 'titulo-registro', clase: 'font-titulo text-2xl leading-tight' });
@@ -95,17 +96,17 @@ const dialogo = h('dialog', {
 },
   h('div', { clase: 'flex items-start justify-between gap-4 border-b border-niebla/15 px-5 py-3.5' },
     h('div', { clase: 'min-w-0' }, tituloRegistro, pieRegistro),
-    h('button', { clase: BOTON, type: 'button', on: { click: () => dialogo.close() } }, 'Cerrar')),
+    h('button', { clase: BOTON, type: 'button', on: { click: () => dialogo.close() } }, t('Cerrar'))),
   navRegistro, textoRegistro, cuerpoInforme);
 dialogo.addEventListener('close', () => { estado.registro = null; });
 dialogo.addEventListener('click', (suceso) => { if (suceso.target === dialogo) dialogo.close(); });
 document.body.append(dialogo);
-const panelSesiones = h('section', { clase: `${PANEL} @container animate-entrar [animation-delay:0.15s]`, 'aria-label': 'Sesiones' });
-const lateral = h('section', { clase: `${PANEL} animate-entrar [animation-delay:0.28s] md:col-span-2 cabina:col-span-1`, 'aria-label': 'Notas del proyecto' });
+const panelSesiones = h('section', { clase: `${PANEL} @container animate-entrar [animation-delay:0.15s]`, 'aria-label': t('Sesiones') });
+const lateral = h('section', { clase: `${PANEL} animate-entrar [animation-delay:0.28s] md:col-span-2 cabina:col-span-1`, 'aria-label': t('Notas del proyecto') });
 // Las tareas del proyecto dentro del modo sesión: la otra cara de la columna «En vivo».
 const tareasDeSesion = h('div', {
   clase: 'min-h-0 flex-1 overflow-y-auto bg-panel/75 px-4 pt-4 pb-5 backdrop-blur-xl backdrop-saturate-150',
-  role: 'tabpanel', 'aria-label': 'Tareas del proyecto', hidden: true,
+  role: 'tabpanel', 'aria-label': t('Tareas del proyecto'), hidden: true,
 });
 const cabina = h('div', {
   clase: 'grid min-h-0 grid-cols-1 gap-4 p-4 md:grid-cols-[minmax(17rem,21rem)_minmax(0,1fr)] cabina:grid-cols-[minmax(19rem,23rem)_minmax(0,1fr)_minmax(22rem,28rem)] cabina:grid-rows-[minmax(0,1fr)] cabina:px-5 cabina:pb-5',
@@ -151,12 +152,12 @@ async function api(ruta, cuerpo) {
   try {
     respuesta = await fetch(ruta, opciones);
   } catch {
-    throw new Error('El gestor no responde. Comprueba que sigue en marcha en su terminal.');
+    throw new Error(t('El gestor no responde. Comprueba que sigue en marcha en su terminal.'));
   }
   const datos = await respuesta.json().catch(() => ({}));
   if (respuesta.status === 403) throw new SinLlave();
   if (!respuesta.ok) {
-    const error = new Error(datos.error || `El gestor respondió con un error ${respuesta.status}.`);
+    const error = new Error(datos.error || t('El gestor respondió con un error {status}.', { status: respuesta.status }));
     error.estado = respuesta.status;
     throw error;
   }
@@ -174,9 +175,9 @@ function avisar(texto, esError = false) {
 
 function fallo(error) {
   if (error instanceof SinLlave) {
-    pintarMensaje('Este enlace no abre el gestor',
-      'Cada vez que arranca, el gestor crea una llave nueva y la pone en el enlace que imprime.',
-      h('span', {}, 'Ejecuta ', h('code', {}, 'gestor'), ' en una terminal y abre ese enlace.'));
+    pintarMensaje(t('Este enlace no abre el gestor'),
+      t('Cada vez que arranca, el gestor crea una llave nueva y la pone en el enlace que imprime.'),
+      h('span', {}, enTrozos('Ejecuta {orden} en una terminal y abre ese enlace.', { orden: h('code', {}, 'gestor') })));
   } else avisar(error.message, true);
 }
 
@@ -187,20 +188,12 @@ function cuando(iso) {
   if (Number.isNaN(fecha.getTime())) return '';
   const medianoche = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const dias = Math.round((medianoche(new Date()) - medianoche(fecha)) / 86400000);
-  if (dias <= 0) return `hoy, ${fecha.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}`;
-  if (dias === 1) return 'ayer';
-  if (dias < 31) return `hace ${dias} días`;
-  return fecha.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
+  if (dias <= 0) return t('hoy, {hora}', { hora: aLaHora(fecha) });
+  if (dias === 1) return t('ayer');
+  if (dias < 31) return t('hace {dias} días', { dias });
+  return fecha.toLocaleDateString(REGION, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-function enMiles(tokens) {
-  if (tokens < 1000) return String(tokens);
-  if (tokens < 10000) return `${(tokens / 1000).toFixed(1).replace('.', ',')}k`;
-  return `${Math.round(tokens / 1000)}k`;
-}
-
-const enDolares = (coste) => `${coste.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`;
-const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 // El texto de una tarea sin las etiquetas que el panel enseña aparte.
 const sinEtiquetas = (texto) => texto.replace(/(^|\s)#(auto|revisar)\b/g, '').trim();
 const plano = (texto) => texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -233,7 +226,7 @@ function pintarBarra() {
       clase: 'group inline-flex items-center gap-2 rounded-full border border-transparent py-1 pr-1.5 pl-3 font-semibold whitespace-nowrap text-tinta-2 transition-colors hover:bg-niebla/8 hover:text-tinta aria-[current=true]:border-oro/55 aria-[current=true]:bg-oro/12 aria-[current=true]:text-tinta',
       type: 'button',
       'aria-current': proyecto.nombre === estado.elegido ? 'true' : null,
-      title: proyecto.resumen || 'Carpeta sin ficha en la bóveda',
+      title: proyecto.resumen || t('Carpeta sin ficha en la bóveda'),
       on: { click: () => elegir(proyecto.nombre) },
     },
       astro,
@@ -241,12 +234,12 @@ function pintarBarra() {
       proyecto.tiene_ficha
         ? h('span', {
           clase: 'min-w-6 rounded-full bg-niebla/15 px-1.5 text-center text-xs font-semibold tabular-nums text-tinta-2 group-aria-[current=true]:bg-oro group-aria-[current=true]:text-oro-tinta',
-          title: plural(proyecto.tareas_abiertas, 'tarea abierta', 'tareas abiertas'),
+          title: plural(proyecto.tareas_abiertas, t('tarea abierta'), t('tareas abiertas')),
         }, proyecto.tareas_abiertas)
-        : h('span', { clase: 'rounded-full border border-dashed border-niebla/30 px-2 text-xs font-normal text-tinta-3' }, 'sin ficha'));
+        : h('span', { clase: 'rounded-full border border-dashed border-niebla/30 px-2 text-xs font-normal text-tinta-3' }, t('sin ficha')));
   }), h('button', {
     clase: 'sticky right-0 z-10 grid size-7 shrink-0 place-items-center self-center rounded-full border border-dashed border-niebla/30 bg-abismo text-tinta-2 transition-colors hover:border-oro hover:text-oro',
-    type: 'button', 'data-foco': 'proyecto-nuevo', 'aria-label': 'Proyecto nuevo', title: 'Proyecto nuevo',
+    type: 'button', 'data-foco': 'proyecto-nuevo', 'aria-label': t('Proyecto nuevo'), title: t('Proyecto nuevo'),
     on: { click: abrirAlta },
   }, icono(MAS, 14)));
 }
@@ -267,11 +260,11 @@ function rosco(parte, total) {
 function barrasDeCoste(sesiones) {
   const cronologico = [...sesiones].sort((a, b) => a.fecha.localeCompare(b.fecha));
   const mayor = Math.max(0.01, ...cronologico.map((sesion) => sesion.coste || 0));
-  return h('div', { clase: 'flex h-11 w-1/2 items-end gap-1', role: 'img', 'aria-label': 'Coste de cada sesión, de la más antigua a la más reciente' },
+  return h('div', { clase: 'flex h-11 w-1/2 items-end gap-1', role: 'img', 'aria-label': t('Coste de cada sesión, de la más antigua a la más reciente') },
     cronologico.map((sesion) => {
       const barra = h('span', {
         clase: esPesada(sesion) ? 'flex-1 rounded-t-sm bg-linear-to-t from-coral/40 to-coral' : 'flex-1 rounded-t-sm bg-linear-to-t from-verde/40 to-verde',
-        title: `${sesion.titulo || 'Sin título'}: ${enDolares(sesion.coste || 0)}`,
+        title: `${sesion.titulo || t('Sin título')}: ${enDolares(sesion.coste || 0)}`,
       });
       barra.style.height = `${Math.max(5, Math.sqrt((sesion.coste || 0) / mayor) * 100)}%`;
       return barra;
@@ -286,7 +279,7 @@ function indicadores(d) {
   const cifra = (texto) => h('p', { clase: 'font-titulo text-3xl leading-none tabular-nums' }, texto);
 
   const porAmbito = new Map();
-  for (const tarea of abiertas) porAmbito.set(tarea.ambito || 'Sin ámbito', (porAmbito.get(tarea.ambito || 'Sin ámbito') || 0) + 1);
+  for (const tarea of abiertas) porAmbito.set(tarea.ambito || t('Sin ámbito'), (porAmbito.get(tarea.ambito || t('Sin ámbito')) || 0) + 1);
   const tonos = ['bg-enlace', 'bg-violeta', 'bg-oro', 'bg-tinta-3'];
   const reparto = h('div', { clase: 'mt-2.5 flex h-1.5 gap-0.5 overflow-hidden rounded-full' });
   const claves = h('p', { clase: 'mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-tinta-2' });
@@ -300,16 +293,16 @@ function indicadores(d) {
 
   return h('div', { clase: 'mt-4 grid grid-cols-2 gap-2.5' },
     h('div', { clase: TARJETA },
-      etiqueta('Sesiones'),
+      etiqueta(t('Sesiones')),
       h('div', { clase: 'mt-1 flex items-center justify-between gap-2' }, cifra(d.sesiones.length), rosco(pesadas, d.sesiones.length)),
       h('p', { clase: pesadas ? 'mt-1.5 text-xs text-coral' : 'mt-1.5 text-xs text-tinta-2' },
-        !d.sesiones.length ? 'Ninguna todavía' : pesadas ? `${pesadas} ${pesadas === 1 ? 'pasa' : 'pasan'} de ${enMiles(estado.aviso)}` : `Ninguna pasa de ${enMiles(estado.aviso)}`)),
+        !d.sesiones.length ? t('Ninguna todavía') : pesadas === 1 ? t('1 pasa de {tokens}', { tokens: enMiles(estado.aviso) }) : pesadas ? t('{n} pasan de {tokens}', { n: pesadas, tokens: enMiles(estado.aviso) }) : t('Ninguna pasa de {tokens}', { tokens: enMiles(estado.aviso) }))),
     h('div', { clase: TARJETA },
-      etiqueta('Tareas abiertas'),
+      etiqueta(t('Tareas abiertas')),
       h('div', { clase: 'mt-1' }, cifra(abiertas.length)),
-      abiertas.length > 0 ? [reparto, claves] : h('p', { clase: 'mt-1.5 text-xs text-tinta-2' }, d.tiene_ficha ? 'Nada pendiente' : 'Sin ficha')),
+      abiertas.length > 0 ? [reparto, claves] : h('p', { clase: 'mt-1.5 text-xs text-tinta-2' }, d.tiene_ficha ? t('Nada pendiente') : t('Sin ficha'))),
     d.sesiones.length > 0 && h('div', { clase: `${TARJETA} col-span-2` },
-      etiqueta('Coste de estas sesiones'),
+      etiqueta(t('Coste de estas sesiones')),
       h('div', { clase: 'mt-1 flex items-end justify-between gap-3' }, cifra(enDolares(coste)), barrasDeCoste(d.sesiones))),
     acumulado(estado.costes[d.nombre], etiqueta, cifra));
 }
@@ -319,12 +312,12 @@ function acumulado(libro, etiqueta, cifra) {
   if (!libro) return null;
   const meses = Object.entries(libro.por_mes).sort().slice(-3).reverse()
     .map(([mes, datos]) => h('span', { clase: 'whitespace-nowrap' }, `${mes} ${enDolares(datos.coste)}`));
-  return h('div', { clase: `${TARJETA} col-span-2`, title: 'Del libro de coste del Gestor: no se pierde al borrar sesiones' },
-    etiqueta('Coste acumulado'),
+  return h('div', { clase: `${TARJETA} col-span-2`, title: t('Del libro de coste del Gestor: no se pierde al borrar sesiones') },
+    etiqueta(t('Coste acumulado')),
     h('div', { clase: 'mt-1 flex items-end justify-between gap-3' },
       h('div', { clase: 'whitespace-nowrap' }, cifra(enDolares(libro.coste))),
       h('p', { clase: 'flex flex-col text-right text-xs text-tinta-2' }, meses,
-        libro.sin_precio && h('span', {}, 'y tokens sin precio'))));
+        libro.sin_precio && h('span', {}, t('y tokens sin precio')))));
 }
 
 const NOMBRES_DE_HERRAMIENTA = { 'claude-code': 'Claude Code', opencode: 'OpenCode', codex: 'Codex' };
@@ -343,23 +336,23 @@ function pintarIdentidad() {
   const abrir = h('button', {
     clase: 'mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-linear-to-b from-oro-claro to-oro px-4 py-3 text-lg font-bold text-oro-tinta shadow-[0_0_0_1px_rgba(242,193,78,0.4),0_12px_36px_-10px_rgba(242,193,78,0.65)] transition hover:brightness-110 active:translate-y-px',
     type: 'button',
-  }, icono(MAS, 19), d.tiene_ficha ? 'Nueva sesión' : 'Crear ficha');
+  }, icono(MAS, 19), d.tiene_ficha ? t('Nueva sesión') : t('Crear ficha'));
   abrir.addEventListener('click', () => abrirDentro(abrir, d.tiene_ficha ? '/api/sesion' : '/api/ficha', extra));
   const fuera = h('button', {
     clase: 'inline-flex items-center gap-1.5 text-xs text-tinta-3 underline decoration-tinta-3/40 underline-offset-4 transition-colors hover:text-tinta',
     type: 'button',
-  }, icono(FUERA, 12), 'Abrir en Konsole');
+  }, icono(FUERA, 12), t('Abrir en Konsole'));
   fuera.addEventListener('click', () => (d.tiene_ficha
-    ? lanzar(fuera, '/api/sesion', { fuera: true, ...extra }, 'Sesión nueva abierta en Konsole.')
-    : lanzar(fuera, '/api/ficha', { fuera: true }, 'Sesión abierta en Konsole para redactar la ficha.')));
+    ? lanzar(fuera, '/api/sesion', { fuera: true, ...extra }, t('Sesión nueva abierta en Konsole.'))
+    : lanzar(fuera, '/api/ficha', { fuera: true }, t('Sesión abierta en Konsole para redactar la ficha.'))));
 
   // Con qué se abre: solo se pregunta si el gestor ha encontrado más de una herramienta en el equipo.
   // Las que hay pero no se pueden usar (sin modelo) salen atenuadas y, al pulsarlas, dicen por qué.
   const conMotivo = herramienta && d.herramientas.find((otra) => !otra.disponible && otra.nombre === estado.motivoDe[d.nombre]);
   const elegirHerramienta = herramienta && d.herramientas.length > 1 && h('div', { clase: 'mt-3' },
     h('div', { clase: 'flex flex-wrap items-center justify-between gap-2 text-xs text-tinta-3' },
-      h('span', {}, 'Abrir con'),
-      h('div', { clase: 'inline-flex rounded-lg border border-niebla/15 bg-niebla/5 p-0.5', role: 'group', 'aria-label': 'Herramienta de la sesión nueva' },
+      h('span', {}, t('Abrir con')),
+      h('div', { clase: 'inline-flex rounded-lg border border-niebla/15 bg-niebla/5 p-0.5', role: 'group', 'aria-label': t('Herramienta de la sesión nueva') },
         d.herramientas.map((otra) => h('button', {
           clase: otra.disponible
             ? 'rounded-md px-2.5 py-1 font-medium text-tinta-3 transition-colors hover:text-tinta aria-pressed:bg-niebla/18 aria-pressed:text-tinta'
@@ -381,13 +374,13 @@ function pintarIdentidad() {
           },
         }, nombreDeHerramienta(otra.nombre))))),
     conMotivo && h('p', { clase: 'mt-2 text-xs leading-snug text-coral', role: 'status' },
-      `${nombreDeHerramienta(conMotivo.nombre)} no se puede usar. ${conMotivo.motivo}`));
+      t('{herramienta} no se puede usar. {motivo}', { herramienta: nombreDeHerramienta(conMotivo.nombre), motivo: conMotivo.motivo })));
   let continuar = null;
   if (herramienta && herramienta.continuar_ultima) {
     continuar = h('button', {
       clase: 'inline-flex items-center gap-1.5 text-xs text-tinta-3 underline decoration-tinta-3/40 underline-offset-4 transition-colors hover:text-tinta',
       type: 'button',
-    }, 'Continuar la última de esta carpeta');
+    }, t('Continuar la última de esta carpeta'));
     continuar.addEventListener('click', () => abrirDentro(continuar, '/api/sesion', { ...extra, continuar: true }));
   }
 
@@ -398,20 +391,20 @@ function pintarIdentidad() {
     lleno.style.width = `${Math.min(100, (d.arranque.caracteres / d.arranque.tope) * 100)}%`;
     arranque = h('div', { clase: 'mt-3' },
       h('div', { clase: 'flex items-baseline justify-between gap-2 text-xs text-tinta-3' },
-        h('span', {}, 'Arranca con el resumen de la bóveda'),
+        h('span', {}, t('Arranca con el resumen de la bóveda')),
         h('span', { clase: 'font-semibold tabular-nums text-tinta-2' }, `≈ ${enMiles(d.arranque.tokens)} tokens`)),
-      h('div', { clase: 'mt-1.5 h-1.5 overflow-hidden rounded-full bg-niebla/15', title: `${d.arranque.caracteres.toLocaleString('es-ES')} de ${d.arranque.tope.toLocaleString('es-ES')} caracteres` }, lleno));
+      h('div', { clase: 'mt-1.5 h-1.5 overflow-hidden rounded-full bg-niebla/15', title: t('{n} de {tope} caracteres', { n: conMiles(d.arranque.caracteres), tope: conMiles(d.arranque.tope) }) }, lleno));
   } else {
-    arranque = h('p', { clase: 'mt-3 text-xs text-tinta-3' }, 'Abre una sesión de Claude Code que redacta la ficha con las plantillas de la bóveda.');
+    arranque = h('p', { clase: 'mt-3 text-xs text-tinta-3' }, t('Abre una sesión de Claude Code que redacta la ficha con las plantillas de la bóveda.'));
   }
 
   // Lo siguiente que toca: lo que dejó apuntado la bitácora o, si no, la primera tarea abierta.
   const primera = d.tareas.find((tarea) => !tarea.hecha);
   let siguiente = null;
   if (d.seguir_por) {
-    siguiente = { titulo: 'Por dónde seguir', texto: d.seguir_por.texto, pie: d.seguir_por.entrada, pestana: 'bitacora' };
+    siguiente = { titulo: t('Por dónde seguir'), texto: d.seguir_por.texto, pie: d.seguir_por.entrada, pestana: 'bitacora' };
   } else if (primera) {
-    siguiente = { titulo: 'Lo primero de la lista', texto: sinEtiquetas(primera.texto).split(' → ')[0], pie: 'Ver todas las tareas', pestana: 'tareas' };
+    siguiente = { titulo: t('Lo primero de la lista'), texto: sinEtiquetas(primera.texto).split(' → ')[0], pie: t('Ver todas las tareas'), pestana: 'tareas' };
   }
 
   const ultima = d.sesiones[0];
@@ -419,14 +412,14 @@ function pintarIdentidad() {
   if (ultima) {
     bloqueUltima = h('div', { clase: `${TARJETA} mt-2.5` },
       h('div', { clase: 'flex items-center justify-between gap-2 text-xs text-tinta-3' },
-        h('span', {}, 'Última sesión'),
+        h('span', {}, t('Última sesión')),
         h('span', { clase: 'inline-flex items-center gap-1' }, icono(RELOJ, 12), cuando(ultima.fecha))),
-      h('p', { clase: 'mt-1.5 leading-snug font-semibold' }, ultima.titulo || 'Sin título'),
+      h('p', { clase: 'mt-1.5 leading-snug font-semibold' }, ultima.titulo || t('Sin título')),
       h('div', { clase: 'mt-2.5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5' },
         medidor(ultima.contexto, maximoDe(d.sesiones)),
         h('span', { clase: esPesada(ultima) ? 'text-sm font-bold tabular-nums text-coral' : 'text-sm font-bold tabular-nums' },
           ultima.contexto == null ? '—' : enMiles(ultima.contexto))),
-      esPesada(ultima) && h('p', { clase: 'mt-2 text-xs text-coral' }, 'Pasa del umbral: sale más barato abrir una nueva.'),
+      esPesada(ultima) && h('p', { clase: 'mt-2 text-xs text-coral' }, t('Pasa del umbral: sale más barato abrir una nueva.')),
       h('div', { clase: 'mt-3' }, botonesDeReanudar(ultima)));
   }
 
@@ -437,7 +430,7 @@ function pintarIdentidad() {
       d.estado && h('span', { clase: 'inline-flex items-center gap-1.5 rounded-full border border-verde/50 bg-verde/8 px-2.5 py-0.5 text-xs text-verde' },
         h('span', { clase: 'size-1.5 rounded-full bg-verde shadow-[0_0_6px_rgba(92,200,184,0.9)]' }), d.estado),
       h('span', { clase: CHIP }, icono(CARPETA, 12), h('code', { clase: 'text-[0.8rem]' }, d.ruta.replace(/^\/home\/[^/]+/, '~')))),
-    !d.existe && h('p', { clase: 'mt-3 text-sm text-coral' }, 'Esta carpeta no existe: corrige «ruta» en la ficha.'),
+    !d.existe && h('p', { clase: 'mt-3 text-sm text-coral' }, t('Esta carpeta no existe: corrige «ruta» en la ficha.')),
     abrir,
     elegirHerramienta,
     continuar && h('p', { clase: 'mt-2 text-center' }, continuar),
@@ -458,7 +451,7 @@ function pintarIdentidad() {
     d.notas && h('a', {
       clase: 'mt-4 inline-flex items-center gap-1.5 text-sm text-enlace underline decoration-enlace/40 underline-offset-4 hover:decoration-enlace',
       href: `obsidian://open?path=${encodeURIComponent(`${d.notas}/Ficha.md`)}`,
-    }, icono(FUERA, 14), 'Abrir en Obsidian')));
+    }, icono(FUERA, 14), t('Abrir en Obsidian'))));
 }
 
 // ---------- Centro: sesiones ----------
@@ -470,22 +463,22 @@ function pintarLeyenda() {
     fila(lienzo(
       svg('path', { d: 'M4 6h18', 'stroke-width': 1, class: 'stroke-tinta-3' }),
       svg('circle', { cx: 4, cy: 6, r: 3, class: 'fill-oro' }),
-      svg('circle', { cx: 22, cy: 6, r: 2.2, class: 'fill-tinta-2' })), 'Más lejos del astro, más contexto'),
+      svg('circle', { cx: 22, cy: 6, r: 2.2, class: 'fill-tinta-2' })), t('Más lejos del astro, más contexto')),
     fila(lienzo(
       svg('circle', { cx: 5, cy: 6, r: 2, class: 'fill-verde' }),
-      svg('circle', { cx: 18, cy: 6, r: 5, class: 'fill-verde' })), 'Más grande, más coste'),
+      svg('circle', { cx: 18, cy: 6, r: 5, class: 'fill-verde' })), t('Más grande, más coste')),
     fila(lienzo(
-      svg('ellipse', { cx: 13, cy: 6, rx: 10, ry: 4.2, fill: 'none', 'stroke-width': 1.8, class: 'stroke-oro' })), `Anillo dorado: ${enMiles(estado.aviso)} tokens`));
+      svg('ellipse', { cx: 13, cy: 6, rx: 10, ry: 4.2, fill: 'none', 'stroke-width': 1.8, class: 'stroke-oro' })), t('Anillo dorado: {tokens} tokens', { tokens: enMiles(estado.aviso) })));
 }
 
-const ORDENES = [['recientes', 'Recientes'], ['contexto', 'Contexto'], ['coste', 'Coste']];
+const ORDENES = [['recientes', t('Recientes')], ['contexto', t('Contexto')], ['coste', t('Coste')]];
 
 // Las sesiones de Claude Code van sin etiqueta; las de otra herramienta llevan su nombre.
 const deOtraHerramienta = (sesion) => sesion.herramienta && sesion.herramienta !== 'claude-code';
 // Lo que mira el buscador de cada sesión: también encuentra «opencode».
 const textoDeSesion = (sesion) => `${sesion.titulo} ${sesion.rama} ${deOtraHerramienta(sesion) ? nombreDeHerramienta(sesion.herramienta) : ''}`;
 
-function etiquetaDeHerramienta(sesion, titulo = `Sesión de ${nombreDeHerramienta(sesion.herramienta)}: «Reanudar» la abre con ella`) {
+function etiquetaDeHerramienta(sesion, titulo = t('Sesión de {herramienta}: «Reanudar» la abre con ella', { herramienta: nombreDeHerramienta(sesion.herramienta) })) {
   if (!deOtraHerramienta(sesion)) return null;
   return h('span', {
     clase: 'shrink-0 rounded-full border border-violeta/40 bg-violeta/8 px-1.5 text-[0.7rem] font-semibold text-tinta-2',
@@ -503,18 +496,18 @@ function sesionesAbiertas() {
 // Si ya está abierta en el panel, «Volver» lleva a su pestaña.
 function botonesDeReanudar(sesion, abiertas = sesionesAbiertas()) {
   if (abiertas.has(sesion.id)) {
-    const volver = h('button', { clase: `${BOTON} border-verde/50`, type: 'button', title: 'Esta sesión está abierta en el panel' },
-      h('span', { clase: `size-1.5 rounded-full ${BRILLO_VERDE}` }), 'Volver');
+    const volver = h('button', { clase: `${BOTON} border-verde/50`, type: 'button', title: t('Esta sesión está abierta en el panel') },
+      h('span', { clase: `size-1.5 rounded-full ${BRILLO_VERDE}` }), t('Volver'));
     volver.addEventListener('click', () => abrirDentro(volver, '/api/sesion', { reanudar: sesion.id }));
     return h('span', { clase: 'inline-flex items-center gap-1.5' }, volver);
   }
-  const reanudar = h('button', { clase: BOTON, type: 'button' }, icono(REPRODUCIR, 13), 'Reanudar');
+  const reanudar = h('button', { clase: BOTON, type: 'button' }, icono(REPRODUCIR, 13), t('Reanudar'));
   reanudar.addEventListener('click', () => abrirDentro(reanudar, '/api/sesion', { reanudar: sesion.id }));
   const fuera = h('button', {
-    clase: BOTON_ICONO, type: 'button', title: 'Reanudar en Konsole', 'aria-label': 'Reanudar en Konsole',
+    clase: BOTON_ICONO, type: 'button', title: t('Reanudar en Konsole'), 'aria-label': t('Reanudar en Konsole'),
   }, icono(FUERA, 13));
   fuera.addEventListener('click', () =>
-    lanzar(fuera, '/api/sesion', { reanudar: sesion.id, fuera: true }, 'Sesión reanudada en Konsole.'));
+    lanzar(fuera, '/api/sesion', { reanudar: sesion.id, fuera: true }, t('Sesión reanudada en Konsole.')));
   return h('span', { clase: 'inline-flex items-center gap-1.5' }, reanudar, fuera);
 }
 
@@ -523,7 +516,7 @@ function botonDeBorrar(sesion, abiertas) {
   if (!sesion.borrable || abiertas.has(sesion.id)) return null;
   return h('button', {
     clase: `${BOTON_ICONO} hover:border-coral hover:text-coral`, type: 'button',
-    title: 'Borrar esta conversación', 'aria-label': 'Borrar esta conversación', 'data-foco': `pedir-borrar-${sesion.id}`,
+    title: t('Borrar esta conversación'), 'aria-label': t('Borrar esta conversación'), 'data-foco': `pedir-borrar-${sesion.id}`,
     on: {
       click: () => {
         estado.borrando = sesion.id;
@@ -539,7 +532,7 @@ async function borrarSesion(sesion) {
   const proyecto = estado.elegido;
   try {
     await api('/api/borrar', { proyecto, sesion: sesion.id });
-    avisar('Conversación borrada. Su coste sigue en el libro.');
+    avisar(t('Conversación borrada. Su coste sigue en el libro.'));
     if (estado.sesion === sesion.id) estado.sesion = null;
   } catch (error) {
     fallo(error);
@@ -570,14 +563,14 @@ function pintarSesiones() {
     },
       h('span', { clase: franja }),
       h('span', { clase: 'min-w-0' },
-        h('span', { clase: 'block truncate font-semibold group-data-[elegida=true]:whitespace-normal' }, sesion.titulo || 'Sin título'),
+        h('span', { clase: 'block truncate font-semibold group-data-[elegida=true]:whitespace-normal' }, sesion.titulo || t('Sin título')),
         h('span', { clase: 'mt-0.5 flex items-center gap-3 text-xs text-tinta-3' },
-          h('span', { clase: 'inline-flex shrink-0 items-center gap-1', title: new Date(sesion.fecha).toLocaleString('es-ES') }, icono(RELOJ, 12), cuando(sesion.fecha)),
+          h('span', { clase: 'inline-flex shrink-0 items-center gap-1', title: new Date(sesion.fecha).toLocaleString(REGION) }, icono(RELOJ, 12), cuando(sesion.fecha)),
           etiquetaDeHerramienta(sesion),
           sesion.rama && h('span', { clase: 'inline-flex min-w-0 items-center gap-1' }, icono(RAMA, 12), h('span', { clase: 'truncate font-mono text-[0.75rem]' }, sesion.rama)))),
       h('span', {
         clase: 'col-span-2 col-start-2 row-start-2 grid grid-cols-[minmax(0,1fr)_2.9rem] items-center gap-2.5 @3xl:col-span-1 @3xl:col-start-auto @3xl:row-start-auto',
-        title: sesion.contexto == null ? 'Sin turnos' : `${sesion.contexto.toLocaleString('es-ES')} tokens de contexto`,
+        title: sesion.contexto == null ? t('Sin turnos') : t('{n} tokens de contexto', { n: conMiles(sesion.contexto) }),
       },
         medidor(sesion.contexto, maximo),
         h('span', { clase: pesada ? 'text-right font-bold tabular-nums text-coral' : 'text-right font-bold tabular-nums' }, sesion.contexto == null ? '—' : enMiles(sesion.contexto))),
@@ -597,18 +590,18 @@ function pintarSesiones() {
     estado.borrando === sesion.id && confirmarBorrado({
       clase: 'col-span-2 mb-2 ml-2.5',
       foco: `borrar-${sesion.id}`,
-      texto: '¿Borrar esta conversación? No se puede deshacer: ya no se podrá reanudar. Su coste sigue en el libro.',
+      texto: t('¿Borrar esta conversación? No se puede deshacer: ya no se podrá reanudar. Su coste sigue en el libro.'),
       alBorrar: () => borrarSesion(sesion),
       alCancelar: () => { estado.borrando = null; pintarSesiones(); panelSesiones.querySelector(`[data-foco="pedir-borrar-${sesion.id}"]`)?.focus(); },
     }));
   };
 
   let contenido;
-  if (!d.sesiones.length) contenido = h('p', { clase: `${VACIO} p-3` }, 'Aún no hay sesiones en esta carpeta. La primera la abre el botón «Nueva sesión».');
-  else if (!filtradas.length) contenido = h('p', { clase: `${VACIO} p-3` }, `Ninguna sesión contiene «${buscar.value.trim()}».`);
+  if (!d.sesiones.length) contenido = h('p', { clase: `${VACIO} p-3` }, t('Aún no hay sesiones en esta carpeta. La primera la abre el botón «Nueva sesión».'));
+  else if (!filtradas.length) contenido = h('p', { clase: `${VACIO} p-3` }, t('Ninguna sesión contiene «{busqueda}».', { busqueda: buscar.value.trim() }));
   else contenido = h('ul', { clase: 'grid gap-0.5' }, filtradas.map(fila));
 
-  const orden = h('div', { clase: 'ml-auto inline-flex rounded-lg border border-niebla/15 bg-niebla/5 p-0.5 text-xs', role: 'group', 'aria-label': 'Orden de la lista' },
+  const orden = h('div', { clase: 'ml-auto inline-flex rounded-lg border border-niebla/15 bg-niebla/5 p-0.5 text-xs', role: 'group', 'aria-label': t('Orden de la lista') },
     ORDENES.map(([id, nombre]) => h('button', {
       clase: 'rounded-md px-2.5 py-1 font-medium text-tinta-3 transition-colors hover:text-tinta aria-pressed:bg-niebla/18 aria-pressed:text-tinta',
       type: 'button', 'aria-pressed': estado.orden === id ? 'true' : 'false',
@@ -619,9 +612,9 @@ function pintarSesiones() {
   const altura = previo ? previo.scrollTop : 0;
   panelSesiones.replaceChildren(
     h('header', { clase: 'flex flex-none flex-wrap items-center gap-2.5 border-b border-niebla/15 px-5 py-3' },
-      h('h2', { clase: 'font-bold' }, 'Sesiones'),
+      h('h2', { clase: 'font-bold' }, t('Sesiones')),
       d.sesiones.length > 0 && h('span', { clase: 'rounded-full bg-niebla/12 px-2 text-xs font-semibold tabular-nums text-tinta-2' },
-        estado.busqueda ? `${filtradas.length} de ${d.sesiones.length}` : d.sesiones.length),
+        estado.busqueda ? t('{n} de {total}', { n: filtradas.length, total: d.sesiones.length }) : d.sesiones.length),
       d.sesiones.length > 1 && orden),
     // Lo que no se pudo leer (la base de OpenCode, por ejemplo): la lista sigue con lo demás.
     ...((d.aviso_sesiones || []).length ? [h('div', { clase: 'flex-none border-b border-niebla/15 px-5 py-2 text-xs text-coral', role: 'status' },
@@ -661,14 +654,14 @@ const BRILLO_VERDE = 'bg-verde shadow-[0_0_9px_rgba(92,200,184,0.95)]';
 const BRILLO_ORO = 'bg-oro shadow-[0_0_9px_rgba(242,193,78,0.95)]';
 const BRILLO_CORAL = 'bg-coral shadow-[0_0_9px_rgba(255,107,74,0.95)]';
 const ESTADOS = {
-  en_marcha: { nombre: 'En marcha', tono: 'text-verde', luz: BRILLO_VERDE },
-  arrancando: { nombre: 'Arrancando…', tono: 'text-oro', luz: BRILLO_ORO, late: true },
-  parando: { nombre: 'Parando…', tono: 'text-oro', luz: BRILLO_ORO, late: true },
-  parado: { nombre: 'Parado', tono: 'text-tinta-3', luz: 'bg-tinta-3/50' },
-  fallido: { nombre: 'Ha fallado', tono: 'text-coral', luz: BRILLO_CORAL },
-  incompleto: { nombre: 'Incompleto', tono: 'text-coral', luz: BRILLO_CORAL },
-  externo: { nombre: 'Puerto ocupado', tono: 'text-oro', luz: 'bg-oro/70' },
-  desconocido: { nombre: 'No se sabe', tono: 'text-tinta-3', luz: 'bg-tinta-3/50' },
+  en_marcha: { nombre: t('En marcha'), tono: 'text-verde', luz: BRILLO_VERDE },
+  arrancando: { nombre: t('Arrancando…'), tono: 'text-oro', luz: BRILLO_ORO, late: true },
+  parando: { nombre: t('Parando…'), tono: 'text-oro', luz: BRILLO_ORO, late: true },
+  parado: { nombre: t('Parado'), tono: 'text-tinta-3', luz: 'bg-tinta-3/50' },
+  fallido: { nombre: t('Ha fallado'), tono: 'text-coral', luz: BRILLO_CORAL },
+  incompleto: { nombre: t('Incompleto'), tono: 'text-coral', luz: BRILLO_CORAL },
+  externo: { nombre: t('Puerto ocupado'), tono: 'text-oro', luz: 'bg-oro/70' },
+  desconocido: { nombre: t('No se sabe'), tono: 'text-tinta-3', luz: 'bg-tinta-3/50' },
 };
 const ARRANCABLES = ['parado', 'fallido', 'incompleto', 'desconocido'];
 const PARABLES = ['en_marcha', 'arrancando', 'parando', 'incompleto'];
@@ -698,7 +691,7 @@ function filaDeServicio(servicio) {
   const ocupado = estado.ocupados.has(`${estado.elegido}/${servicio.id}`);
   // Mientras la orden está en camino (levantar contenedores puede tardar), se dice.
   const aspecto = ocupado
-    ? { ...ESTADOS.arrancando, nombre: 'Enviando la orden…' }
+    ? { ...ESTADOS.arrancando, nombre: t('Enviando la orden…') }
     : ESTADOS[servicio.estado] || ESTADOS.desconocido;
   const boton = (accion, trazos, texto) => h('button', {
     clase: `${BOTON} disabled:cursor-wait disabled:opacity-50`, type: 'button',
@@ -722,35 +715,35 @@ function filaDeServicio(servicio) {
         servicio.detalle && h('p', { clase: 'mt-0.5 text-xs text-tinta-3 wrap-anywhere' }, servicio.detalle))),
     contenedores(servicio),
     h('div', { clase: 'mt-3 flex flex-wrap items-center gap-2' },
-      ARRANCABLES.includes(servicio.estado) && boton('arrancar', REPRODUCIR, 'Arrancar'),
-      PARABLES.includes(servicio.estado) && boton('parar', PARAR, 'Parar'),
+      ARRANCABLES.includes(servicio.estado) && boton('arrancar', REPRODUCIR, t('Arrancar')),
+      PARABLES.includes(servicio.estado) && boton('parar', PARAR, t('Parar')),
       h('button', {
         clase: `${BOTON} ml-auto`, type: 'button', 'data-foco': `registro-${servicio.id}`,
         on: {
           click: () => abrirRegistro({
-            titulo: `Registro de ${servicio.nombre}`,
+            titulo: t('Registro de {servicio}', { servicio: servicio.nombre }),
             pie: servicio.tipo === 'compose'
-              ? 'Las últimas líneas de cada contenedor. Se actualiza solo.'
-              : 'Las últimas líneas de su diario en systemd. Se actualiza solo.',
+              ? t('Las últimas líneas de cada contenedor. Se actualiza solo.')
+              : t('Las últimas líneas de su diario en systemd. Se actualiza solo.'),
             url: `/api/registro?nombre=${encodeURIComponent(estado.elegido)}&servicio=${encodeURIComponent(servicio.id)}`,
           }),
         },
-      }, icono(DOCUMENTO, 13), 'Registro')));
+      }, icono(DOCUMENTO, 13), t('Registro'))));
 }
 
 function pintarServicios() {
   const lista = estado.servicios;
   const titulo = (resumen) => h('h2', { clase: 'flex items-center gap-2 text-sm font-semibold text-tinta-2' },
-    icono(SERVIDOR, 16), 'Servicios',
+    icono(SERVIDOR, 16), t('Servicios'),
     h('span', { clase: 'ml-auto text-xs font-normal tabular-nums text-tinta-3' }, resumen));
   if (!lista) {
-    bloqueServicios.replaceChildren(titulo(''), h('p', { clase: 'mt-2 text-xs text-tinta-3' }, 'Preguntando a docker y a systemd…'));
+    bloqueServicios.replaceChildren(titulo(''), h('p', { clase: 'mt-2 text-xs text-tinta-3' }, t('Preguntando a docker y a systemd…')));
     return;
   }
   const foco = bloqueServicios.contains(document.activeElement) ? document.activeElement.dataset.foco : null;
   const arriba = lista.filter((servicio) => servicio.estado === 'en_marcha').length;
   bloqueServicios.replaceChildren(
-    titulo(`${arriba} de ${lista.length} en marcha`),
+    titulo(t('{arriba} de {n} en marcha', { arriba, n: lista.length })),
     h('ul', { clase: 'mt-2.5 grid gap-2' }, lista.map(filaDeServicio)));
   if (foco) bloqueServicios.querySelector(`[data-foco="${foco}"]`)?.focus();
 }
@@ -808,8 +801,8 @@ async function accionar(servicio, accion) {
   try {
     const datos = await api('/api/servicio', { proyecto, servicio: servicio.id, accion });
     if (estado.elegido === proyecto) estado.servicios = datos.servicios;
-    if (datos.pendiente) avisar(`«${servicio.nombre}» tarda: la orden sigue en segundo plano.`);
-    else avisar(accion === 'arrancar' ? `«${servicio.nombre}» está arrancando.` : `«${servicio.nombre}» se está parando.`);
+    if (datos.pendiente) avisar(t('«{servicio}» tarda: la orden sigue en segundo plano.', { servicio: servicio.nombre }));
+    else avisar(accion === 'arrancar' ? t('«{servicio}» está arrancando.', { servicio: servicio.nombre }) : t('«{servicio}» se está parando.', { servicio: servicio.nombre }));
   } catch (error) {
     fallo(error);
   } finally {
@@ -826,10 +819,10 @@ function abrirRegistro({ titulo, pie, url, informe = false, nav = null }) {
   pieRegistro.textContent = pie;
   navRegistro.replaceChildren(...(nav || []));
   navRegistro.hidden = !nav;
-  textoRegistro.textContent = 'Leyendo…';
+  textoRegistro.textContent = t('Leyendo…');
   textoRegistro.hidden = informe;
   cuerpoInforme.hidden = !informe;
-  cuerpoInforme.replaceChildren(h('p', { clase: 'text-sm text-tinta-3' }, 'Leyendo…'));
+  cuerpoInforme.replaceChildren(h('p', { clase: 'text-sm text-tinta-3' }, t('Leyendo…')));
   delete cuerpoInforme.dataset.texto;
   if (!dialogo.open) dialogo.showModal();
   leerRegistro(true).catch(fallo);
@@ -841,10 +834,10 @@ function abrirRegistro({ titulo, pie, url, informe = false, nav = null }) {
 function ponerInforme(datos) {
   const { pie } = estado.registro;
   const donde = {
-    conservado: `Conservado en ${datos.guardado}.`,
-    guardado: `Guardado en ${datos.guardado}, sin conservar.`,
-    trabajando: 'Aún no se guarda: el agente sigue trabajando.',
-    borrador: 'Sin conservar: llegará a Informes/ del proyecto cuando pulses «Conservar» en el agente.',
+    conservado: t('Conservado en {guardado}.', { guardado: datos.guardado }),
+    guardado: t('Guardado en {guardado}, sin conservar.', { guardado: datos.guardado }),
+    trabajando: t('Aún no se guarda: el agente sigue trabajando.'),
+    borrador: t('Sin conservar: llegará a Informes/ del proyecto cuando pulses «Conservar» en el agente.'),
   }[datos.estado];
   pieRegistro.textContent = donde ? `${pie} ${donde}` : pie;
   if (cuerpoInforme.dataset.texto === datos.informe) return;
@@ -863,7 +856,7 @@ async function leerRegistro(primera = false) {
     ponerInforme(datos);
     return;
   }
-  const texto = datos.registro.trim() ? datos.registro : 'Todavía no ha escrito nada.';
+  const texto = datos.registro.trim() ? datos.registro : t('Todavía no ha escrito nada.');
   if (textoRegistro.textContent === texto) return;
   // Si se estaba leyendo el final, se sigue al final; si se había subido, no se mueve.
   const alFinal = primera || textoRegistro.scrollTop + textoRegistro.clientHeight >= textoRegistro.scrollHeight - 30;
@@ -878,11 +871,11 @@ async function leerRegistro(primera = false) {
 const AGENTES_A_LA_VISTA = 3;
 const BRILLO_VIOLETA = 'bg-violeta shadow-[0_0_9px_rgba(155,140,255,0.95)]';
 const TRABAJOS = {
-  trabajando: { nombre: 'Trabajando…', tono: 'text-violeta', luz: BRILLO_VIOLETA, late: true },
-  esperando: { nombre: 'Espera una respuesta', tono: 'text-coral', luz: BRILLO_CORAL },
-  terminado: { nombre: 'Ha terminado', tono: 'text-verde', luz: BRILLO_VERDE },
-  parado: { nombre: 'Parado sin acabar', tono: 'text-oro', luz: 'bg-oro/70' },
-  desconocido: { nombre: 'No se sabe', tono: 'text-tinta-3', luz: 'bg-tinta-3/50' },
+  trabajando: { nombre: t('Trabajando…'), tono: 'text-violeta', luz: BRILLO_VIOLETA, late: true },
+  esperando: { nombre: t('Espera una respuesta'), tono: 'text-coral', luz: BRILLO_CORAL },
+  terminado: { nombre: t('Ha terminado'), tono: 'text-verde', luz: BRILLO_VERDE },
+  parado: { nombre: t('Parado sin acabar'), tono: 'text-oro', luz: 'bg-oro/70' },
+  desconocido: { nombre: t('No se sabe'), tono: 'text-tinta-3', luz: 'bg-tinta-3/50' },
 };
 
 function filaDeAgente(agente) {
@@ -897,38 +890,38 @@ function filaDeAgente(agente) {
   }, icono(trazos, 13), texto);
   // Uno de OpenCode no se adjunta mientras trabaja: se abre su sesión cuando acaba.
   const acciones = [
-    agente.adjuntable !== false && boton('adjuntar', TERMINAL, 'Adjuntar'),
+    agente.adjuntable !== false && boton('adjuntar', TERMINAL, t('Adjuntar')),
     h('button', {
       clase: ANCHO, type: 'button', 'data-foco': `registro-${agente.id}`,
       on: {
         click: () => abrirRegistro({
-          titulo: agente.tarea || 'Sesión en segundo plano',
-          pie: 'Lo que se le encargó, lo que ha ido diciendo y las herramientas que ha usado. Se actualiza solo.',
+          titulo: agente.tarea || t('Sesión en segundo plano'),
+          pie: t('Lo que se le encargó, lo que ha ido diciendo y las herramientas que ha usado. Se actualiza solo.'),
           url: `/api/agente?nombre=${encodeURIComponent(estado.elegido)}&id=${agente.id}`,
         }),
       },
-    }, icono(DOCUMENTO, 13), 'Registro'),
-    agente.vivo && boton('parar', PARAR, 'Parar'),
+    }, icono(DOCUMENTO, 13), t('Registro')),
+    agente.vivo && boton('parar', PARAR, t('Parar')),
     agente.auto && h('button', {
       clase: ANCHO, type: 'button', 'data-foco': `informe-${agente.id}`,
-      title: 'Lo que mide el gestor de su trabajo y lo que afirma el agente, con la marca de su prueba',
+      title: t('Lo que mide el gestor de su trabajo y lo que afirma el agente, con la marca de su prueba'),
       on: {
-        click: () => abrirInforme(agente.tarea || 'Sesión en segundo plano',
+        click: () => abrirInforme(agente.tarea || t('Sesión en segundo plano'),
           `/api/informe?nombre=${encodeURIComponent(estado.elegido)}&id=${agente.id}`),
       },
-    }, icono(HECHO, 13), 'Informe'),
+    }, icono(HECHO, 13), t('Informe')),
     agente.auto && agente.estado !== 'trabajando' && (agente.conservado
       // Mide lo mismo que un botón, para que la fila no baile al conservar.
       ? h('span', {
         clase: 'inline-flex items-center justify-center gap-1.5 rounded-lg border border-verde/30 bg-verde/10 px-3 py-1 text-sm font-semibold text-verde',
-        title: 'Su informe y su registro están en Informes/ del proyecto: se abren en «Informes guardados»',
-      }, icono(HECHO, 13), 'Conservado')
+        title: t('Su informe y su registro están en Informes/ del proyecto: se abren en «Informes guardados»'),
+      }, icono(HECHO, 13), t('Conservado'))
       : h('button', {
         clase: `${ANCHO} border-verde/50 disabled:cursor-wait disabled:opacity-50`, type: 'button', disabled: ocupado,
         'data-foco': `conservar-${agente.id}`,
-        title: 'Lo das por bueno: su informe y su registro de ahora pasan a Informes/ del proyecto y ya no cambian',
+        title: t('Lo das por bueno: su informe y su registro de ahora pasan a Informes/ del proyecto y ya no cambian'),
         on: { click: () => accionarAgente(agente, 'conservar') },
-      }, icono(HECHO, 13), 'Conservar')),
+      }, icono(HECHO, 13), t('Conservar'))),
   ].filter(Boolean);
   // Si quedan impares, el último ocupa la fila entera.
   if (acciones.length % 2) acciones.at(-1).classList.add('col-span-2');
@@ -936,21 +929,21 @@ function filaDeAgente(agente) {
     h('div', { clase: 'flex items-start gap-2.5' },
       luz(aspecto),
       h('div', { clase: 'min-w-0 flex-1' },
-        h('p', { clase: 'leading-tight font-semibold wrap-anywhere' }, agente.tarea || 'Sin nombre'),
+        h('p', { clase: 'leading-tight font-semibold wrap-anywhere' }, agente.tarea || t('Sin nombre')),
         h('p', { clase: 'mt-0.5 flex flex-wrap items-center gap-x-2 text-xs' },
           h('span', { clase: `font-semibold ${aspecto.tono}` }, aspecto.nombre),
           agente.desde && h('span', { clase: 'text-tinta-3' }, cuando(agente.desde)),
-          etiquetaDeHerramienta(agente, `Agente de ${nombreDeHerramienta(agente.herramienta)}`)),
-        agente.estado === 'esperando' && h('p', { clase: 'mt-0.5 text-xs text-tinta-3' }, 'Adjunta la sesión para contestarle.'),
+          etiquetaDeHerramienta(agente, t('Agente de {herramienta}', { herramienta: nombreDeHerramienta(agente.herramienta) }))),
+        agente.estado === 'esperando' && h('p', { clase: 'mt-0.5 text-xs text-tinta-3' }, t('Adjunta la sesión para contestarle.')),
         agente.estado === 'parado' && h('p', { clase: 'mt-0.5 text-xs text-tinta-3' }, agente.auto
-          ? 'La paró el tope de tiempo o alguien a mano. Cómo acabó y lo que hizo están en su informe.'
-          : 'La paró el tope de tiempo o alguien a mano. Lo que dejó dicho está en el registro.'),
+          ? t('La paró el tope de tiempo o alguien a mano. Cómo acabó y lo que hizo están en su informe.')
+          : t('La paró el tope de tiempo o alguien a mano. Lo que dejó dicho está en el registro.')),
         agente.rama && h('p', { clase: 'mt-1 flex items-start gap-1.5 text-xs text-tinta-3' },
           icono(RAMA, 12, 'mt-0.5'), h('code', { clase: 'min-w-0 wrap-anywhere' }, agente.rama))),
       agente.estado !== 'trabajando' && h('button', {
         clase: '-mt-1 -mr-1 inline-flex flex-none items-center rounded-lg border border-transparent p-1.5 text-tinta-3 transition-colors hover:border-coral/60 hover:bg-coral/10 hover:text-coral focus-visible:border-coral/60 focus-visible:text-coral disabled:cursor-wait disabled:opacity-50',
         type: 'button', disabled: ocupado,
-        title: 'Borrar el agente: su sesión, su worktree y su conversación', 'aria-label': 'Borrar el agente',
+        title: t('Borrar el agente: su sesión, su worktree y su conversación'), 'aria-label': t('Borrar el agente'),
         'data-foco': `pedir-borrar-${agente.id}`,
         on: { click: () => pedirBorrarAgente(agente) },
       }, icono(PAPELERA, 14))),
@@ -959,10 +952,10 @@ function filaDeAgente(agente) {
       clase: 'mt-3',
       foco: `borrar-${agente.id}`,
       texto: [
-        agente.auto ? '¿Borrar el agente? Se borran su sesión, su worktree y su conversación.' : '¿Borrar esta sesión en segundo plano? Se borran la sesión, su worktree y su conversación.',
-        agente.auto && (agente.conservado ? 'Su informe y su registro siguen en Informes/.' : 'Su informe y su registro no están conservados: se perderán.'),
-        agente.vivo ? 'Antes se para.' : '',
-        'Si su rama tiene commits que no están en otra rama, no se borra.',
+        agente.auto ? t('¿Borrar el agente? Se borran su sesión, su worktree y su conversación.') : t('¿Borrar esta sesión en segundo plano? Se borran la sesión, su worktree y su conversación.'),
+        agente.auto && (agente.conservado ? t('Su informe y su registro siguen en Informes/.') : t('Su informe y su registro no están conservados: se perderán.')),
+        agente.vivo ? t('Antes se para.') : '',
+        t('Si su rama tiene commits que no están en otra rama, no se borra.'),
       ].filter(Boolean).join(' '),
       alBorrar: () => { estado.borrandoAgente = null; accionarAgente(agente, 'borrar'); },
       alCancelar: () => { estado.borrandoAgente = null; pintarAgentes(); bloqueAgentes.querySelector(`[data-foco="pedir-borrar-${agente.id}"]`)?.focus(); },
@@ -976,10 +969,10 @@ function pedirBorrarAgente(agente) {
   bloqueAgentes.querySelector(`[data-foco="borrar-${agente.id}"]`)?.focus();
 }
 
-const PIE_DE_INFORME = 'Lo escribe el gestor con la sesión, git y la bóveda; las afirmaciones del agente llevan la marca de su prueba.';
+const PIE_DE_INFORME = t('Lo escribe el gestor con la sesión, git y la bóveda; las afirmaciones del agente llevan la marca de su prueba.');
 
 function abrirInforme(titulo, url, nav = null) {
-  abrirRegistro({ titulo: `Informe · ${titulo}`, pie: PIE_DE_INFORME, url, informe: true, nav });
+  abrirRegistro({ titulo: t('Informe · {titulo}', { titulo }), pie: PIE_DE_INFORME, url, informe: true, nav });
 }
 
 // ---------- Informes guardados: los que se conservaron en `Informes/` del proyecto ----------
@@ -989,15 +982,15 @@ const botonDeNav = (foco, trazos, texto, accion) => h('button', { clase: `${BOTO
 function abrirInformesGuardados() {
   const d = estado.detalle;
   estado.registro = null;
-  tituloRegistro.textContent = 'Informes guardados';
-  pieRegistro.textContent = `Los de ${d.nombre}, en Informes/ de su carpeta de la bóveda. Llegan con «Conservar», en cada agente.`;
+  tituloRegistro.textContent = t('Informes guardados');
+  pieRegistro.textContent = t('Los de {proyecto}, en Informes/ de su carpeta de la bóveda. Llegan con «Conservar», en cada agente.', { proyecto: d.nombre });
   navRegistro.hidden = true;
   textoRegistro.hidden = true;
   cuerpoInforme.hidden = false;
   delete cuerpoInforme.dataset.texto;
   cuerpoInforme.replaceChildren((d.informes || []).length
     ? h('ul', { clase: 'grid gap-2' }, d.informes.map(filaDeGuardado))
-    : h('p', { clase: VACIO }, 'Todavía no hay informes guardados.'));
+    : h('p', { clase: VACIO }, t('Todavía no hay informes guardados.')));
   if (!dialogo.open) dialogo.showModal();
   cuerpoInforme.querySelector('button')?.focus();
 }
@@ -1011,29 +1004,29 @@ function filaDeGuardado(guardado) {
     },
       h('span', { clase: 'block leading-tight font-semibold wrap-anywhere' }, guardado.tarea),
       h('span', { clase: 'mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-tinta-3' },
-        guardado.cuando && h('span', { clase: 'inline-flex items-center gap-1' }, icono(RELOJ, 12), `Lanzado el ${guardado.cuando}`),
+        guardado.cuando && h('span', { clase: 'inline-flex items-center gap-1' }, icono(RELOJ, 12), t('Lanzado el {cuando}', { cuando: guardado.cuando })),
         h('span', { clase: `font-semibold ${aspecto.tono}` }, aspecto.nombre),
         guardado.conservado
-          ? h('span', { clase: 'text-verde' }, `Conservado el ${guardado.conservado}`)
-          : h('span', {}, 'Guardado sin conservar'),
-        guardado.registro && h('span', { clase: 'inline-flex items-center gap-1' }, icono(DOCUMENTO, 12), 'con registro'))));
+          ? h('span', { clase: 'text-verde' }, t('Conservado el {conservado}', { conservado: guardado.conservado }))
+          : h('span', {}, t('Guardado sin conservar')),
+        guardado.registro && h('span', { clase: 'inline-flex items-center gap-1' }, icono(DOCUMENTO, 12), t('con registro')))));
 }
 
 function verGuardado(guardado, registro = false) {
   const url = `/api/informe?nombre=${encodeURIComponent(estado.elegido)}&fichero=${encodeURIComponent(guardado.fichero)}`;
-  const nav = [botonDeNav('nav-guardados', ATRAS, 'Informes guardados', abrirInformesGuardados)];
+  const nav = [botonDeNav('nav-guardados', ATRAS, t('Informes guardados'), abrirInformesGuardados)];
   if (guardado.registro) {
     nav.push(registro
-      ? botonDeNav('nav-informe', HECHO, 'Ver el informe', () => verGuardado(guardado))
-      : botonDeNav('nav-registro', DOCUMENTO, 'Registro', () => verGuardado(guardado, true)));
+      ? botonDeNav('nav-informe', HECHO, t('Ver el informe'), () => verGuardado(guardado))
+      : botonDeNav('nav-registro', DOCUMENTO, t('Registro'), () => verGuardado(guardado, true)));
   }
   if (!registro) {
     abrirInforme(guardado.tarea, url, nav);
     return;
   }
   abrirRegistro({
-    titulo: `Registro · ${guardado.tarea}`,
-    pie: `Lo que se le encargó, lo que fue diciendo y las herramientas que usó, tal como estaba al conservarlo${guardado.conservado ? ` (${guardado.conservado})` : ''}.`,
+    titulo: t('Registro · {tarea}', { tarea: guardado.tarea }),
+    pie: t('Lo que se le encargó, lo que fue diciendo y las herramientas que usó, tal como estaba al conservarlo.'),
     url: `${url}&registro=1`,
     nav,
   });
@@ -1045,9 +1038,9 @@ function botonDeGuardados(d) {
   return h('button', {
     clase: `${TARJETA} mt-3 flex w-full items-center gap-2 py-2.5 text-left text-sm font-semibold text-tinta-2 transition-colors hover:border-oro hover:text-oro`,
     type: 'button', 'data-foco': 'informes-guardados',
-    title: 'Los informes y registros de los agentes que diste por buenos, en Informes/ del proyecto',
+    title: t('Los informes y registros de los agentes que diste por buenos, en Informes/ del proyecto'),
     on: { click: abrirInformesGuardados },
-  }, icono(DOCUMENTO, 16), 'Informes guardados',
+  }, icono(DOCUMENTO, 16), t('Informes guardados'),
   h('span', { clase: 'ml-auto rounded-full bg-niebla/12 px-2 text-xs font-semibold tabular-nums text-tinta-2' }, cuantos),
   icono(FLECHA, 13));
 }
@@ -1062,17 +1055,17 @@ function armarBorrado(cancelar) {
 function confirmarBorrado({ texto, clase = '', foco, alBorrar, alCancelar }) {
   return h('div', {
     clase: `${clase} flex flex-wrap items-center gap-2 rounded-lg border border-coral/45 bg-coral/8 px-3 py-2 text-xs`,
-    role: 'group', 'aria-label': 'Confirmar el borrado',
+    role: 'group', 'aria-label': t('Confirmar el borrado'),
   },
     h('p', { clase: 'min-w-0 flex-1 basis-56 leading-snug text-tinta-2' }, texto),
     h('button', {
       clase: BOTON_PELIGRO, type: 'button', 'data-foco': foco,
       on: { click: (suceso) => { suceso.currentTarget.disabled = true; clearTimeout(relojBorrado); alBorrar(); } },
-    }, icono(PAPELERA, 13), 'Borrar'),
+    }, icono(PAPELERA, 13), t('Borrar')),
     h('button', {
       clase: 'px-1 text-xs text-tinta-3 underline decoration-niebla/40 underline-offset-4 hover:text-oro', type: 'button',
       on: { click: () => { clearTimeout(relojBorrado); alCancelar(); } },
-    }, 'Cancelar'));
+    }, t('Cancelar')));
 }
 
 function pintarAgentes() {
@@ -1086,16 +1079,16 @@ function pintarAgentes() {
   const visibles = estado.anteriores ? lista : recientes;
   bloqueAgentes.replaceChildren(
     h('h2', { clase: 'flex items-center gap-2 text-sm font-semibold text-tinta-2' },
-      icono(AGENTE, 16), 'Agentes',
+      icono(AGENTE, 16), t('Agentes'),
       h('span', { clase: 'ml-auto text-xs font-normal tabular-nums text-tinta-3' },
-        trabajando ? `${trabajando} trabajando` : plural(lista.length, 'sesión', 'sesiones'))),
+        trabajando ? t('{n} trabajando', { n: trabajando }) : plural(lista.length, t('sesión'), t('sesiones')))),
     h('ul', { clase: 'mt-2.5 grid gap-2' }, visibles.map(filaDeAgente)),
     // `replaceChildren` pinta un `false` como texto: el botón va solo si hace falta.
     ...(lista.length <= recientes.length ? [] : [h('button', {
       clase: 'mt-2 text-xs text-tinta-3 underline decoration-niebla/40 underline-offset-4 hover:text-oro',
       type: 'button', 'data-foco': 'anteriores', 'aria-expanded': String(estado.anteriores),
       on: { click: () => { estado.anteriores = !estado.anteriores; pintarAgentes(); } },
-    }, estado.anteriores ? 'Ver solo las últimas' : `Ver ${plural(lista.length - recientes.length, 'anterior', 'anteriores')}`)]));
+    }, estado.anteriores ? t('Ver solo las últimas') : lista.length - recientes.length === 1 ? t('Ver 1 anterior') : t('Ver {n} anteriores', { n: lista.length - recientes.length }))]));
   if (foco) bloqueAgentes.querySelector(`[data-foco="${foco}"]`)?.focus();
 }
 
@@ -1124,13 +1117,13 @@ async function accionarAgente(agente, accion) {
   pintarAgentes();
   try {
     const datos = await api('/api/agente', { proyecto, accion, id: agente.id });
-    if (accion === 'adjuntar') avisar('Sesión abierta en una terminal.');
+    if (accion === 'adjuntar') avisar(t('Sesión abierta en una terminal.'));
     else {
       if (estado.elegido === proyecto) ponerAgentes({ agentes: datos.agentes, tope: estado.tope });
       avisar({
-        parar: 'Sesión parada. Su conversación y su rama se conservan.',
-        conservar: `Informe y registro conservados en ${datos.conservado}.`,
-        borrar: 'Agente borrado: su sesión, su worktree y su conversación.',
+        parar: t('Sesión parada. Su conversación y su rama se conservan.'),
+        conservar: t('Informe y registro conservados en {conservado}.', { conservado: datos.conservado }),
+        borrar: t('Agente borrado: su sesión, su worktree y su conversación.'),
       }[accion]);
       // Conservar y borrar cambian los informes guardados y el informe que abre cada tarea.
       if (accion !== 'parar' && estado.elegido === proyecto) cargar().catch(fallo);
@@ -1155,9 +1148,9 @@ function botonDeAgente(tarea) {
     clearTimeout(reloj);
     const boton = h('button', {
       clase: `${BOTON} text-xs`, type: 'button', 'data-foco': foco,
-      title: 'Abre un agente en segundo plano, en su propio worktree, para esta tarea',
+      title: t('Abre un agente en segundo plano, en su propio worktree, para esta tarea'),
       on: { click: elegir },
-    }, icono(AGENTE, 13), 'Lanzar agente');
+    }, icono(AGENTE, 13), t('Lanzar agente'));
     caja.replaceChildren(boton);
     if (enfocar) boton.focus();
   };
@@ -1169,11 +1162,11 @@ function botonDeAgente(tarea) {
     const cuerpo = { proyecto, accion: 'lanzar', linea: tarea.linea, texto: tarea.texto };
     if (modelo.id) cuerpo.modelo = modelo.id;
     if (modelo.herramienta) cuerpo.herramienta = modelo.herramienta;
-    const conQue = deOtraHerramienta(modelo) ? ` con ${nombreDeHerramienta(modelo.herramienta)} (${modelo.nombre})` : modelo.id ? ` con ${modelo.nombre}` : '';
+    const conQue = deOtraHerramienta(modelo) ? `${nombreDeHerramienta(modelo.herramienta)} (${modelo.nombre})` : modelo.id ? modelo.nombre : '';
     try {
       const datos = await api('/api/agente', cuerpo);
       if (estado.elegido === proyecto) ponerAgentes({ agentes: datos.agentes, tope: datos.tope });
-      avisar(`Agente lanzado${conQue}. Trabaja en su rama y se parará solo a los ${datos.tope} minutos.`);
+      avisar(`${conQue ? t('Agente lanzado con {modelo}.', { modelo: conQue }) : t('Agente lanzado.')} ${t('Trabaja en su rama y se parará solo a los {tope} minutos.', { tope: datos.tope })}`);
     } catch (error) {
       fallo(error);
       if (error.estado === 409) cargar().catch(fallo);
@@ -1184,24 +1177,24 @@ function botonDeAgente(tarea) {
   };
 
   function elegir() {
-    const modelos = estado.modelos || [{ id: null, nombre: 'Lanzar', nota: '', defecto: true }];
+    const modelos = estado.modelos || [{ id: null, nombre: t('Lanzar'), nota: '', defecto: true }];
     // Los de otra herramienta llevan su nombre delante: «OpenCode · su modelo».
     const opciones = modelos.map((modelo) => h('button', {
       clase: `${BOTON} text-xs disabled:cursor-wait disabled:opacity-50 ${modelo.defecto ? 'border-violeta bg-violeta/15' : ''}`,
       type: 'button', title: modelo.nota, 'data-defecto': String(modelo.defecto),
       'data-herramienta': modelo.herramienta || 'claude-code', on: { click: () => lanzar(modelo) },
     }, deOtraHerramienta(modelo) && h('span', { clase: 'font-semibold text-violeta' }, `${nombreDeHerramienta(modelo.herramienta)} ·`),
-    modelo.nombre, modelo.defecto && modelos.length > 1 && h('span', { clase: 'text-[0.68rem] text-tinta-3' }, 'por defecto')));
+    modelo.nombre, modelo.defecto && modelos.length > 1 && h('span', { clase: 'text-[0.68rem] text-tinta-3' }, t('por defecto'))));
     const varias = new Set(modelos.map((modelo) => modelo.herramienta || 'claude-code')).size > 1;
-    const pregunta = varias ? '¿Con qué herramienta y modelo?' : '¿Con qué modelo?';
+    const pregunta = varias ? t('¿Con qué herramienta y modelo?') : t('¿Con qué modelo?');
     const cancelar = h('button', {
       clase: 'px-1 text-xs text-tinta-3 underline decoration-niebla/40 underline-offset-4 hover:text-oro disabled:opacity-50',
       type: 'button', on: { click: () => reposo(true) },
-    }, 'Cancelar');
+    }, t('Cancelar'));
     caja.replaceChildren(
       h('p', { clase: 'w-full text-xs text-tinta-2' },
-        estado.tope ? `Trabajará solo hasta ${estado.tope} min. ${pregunta}` : `Trabajará solo. ${pregunta}`),
-      h('div', { clase: 'flex flex-wrap items-center gap-1.5', role: 'group', 'aria-label': 'Modelo del agente' }, opciones),
+        estado.tope ? `${t('Trabajará solo hasta {tope} min.', { tope: estado.tope })} ${pregunta}` : `${t('Trabajará solo.')} ${pregunta}`),
+      h('div', { clase: 'flex flex-wrap items-center gap-1.5', role: 'group', 'aria-label': t('Modelo del agente') }, opciones),
       cancelar);
     // Sin ninguno por defecto, el foco no va a un modelo: un Intro de más lo lanzaría.
     (opciones.find((opcion) => opcion.dataset.defecto === 'true') || cancelar).focus();
@@ -1223,13 +1216,13 @@ function vistaTareas(d) {
   const turno = new Map(abiertas.slice(0, 5).map((tarea, i) => [tarea.linea, i + 1]));
   const visibles = d.tareas.filter((tarea) => coincide(`${tarea.texto} ${tarea.ambito}`));
 
-  if (!d.tareas.length) return h('p', { clase: VACIO }, 'No hay tareas. Se apuntan en Tareas.md, una línea por tarea.');
-  if (!visibles.length) return h('p', { clase: VACIO }, `Ninguna tarea contiene «${buscar.value.trim()}».`);
+  if (!d.tareas.length) return h('p', { clase: VACIO }, t('No hay tareas. Se apuntan en Tareas.md, una línea por tarea.'));
+  if (!visibles.length) return h('p', { clase: VACIO }, t('Ninguna tarea contiene «{busqueda}».', { busqueda: buscar.value.trim() }));
 
   const bloques = [];
   if (!estado.busqueda && abiertas.length) {
     bloques.push(h('p', { clase: 'mb-4 flex items-center gap-2 px-2 text-xs text-tinta-3' }, numero(1),
-      abiertas.length > 5 ? 'Las numeradas entran en el resumen de arranque, en ese orden.' : 'Todas entran en el resumen de arranque, en este orden.'));
+      abiertas.length > 5 ? t('Las numeradas entran en el resumen de arranque, en ese orden.') : t('Todas entran en el resumen de arranque, en este orden.')));
   }
 
   const grupos = new Map();
@@ -1253,40 +1246,44 @@ function vistaTareas(d) {
             h('span', { clase: 'min-w-0' },
               h('span', { clase: tarea.hecha ? 'block text-[0.95rem] leading-snug text-tinta-3 line-through' : 'block text-[0.95rem] leading-snug' },
                 enLinea(corte < 0 ? texto : texto.slice(0, corte)),
-                tarea.auto && h('span', { clase: 'ml-2 inline-block rounded-full border border-verde px-1.5 text-[0.7rem] whitespace-nowrap text-verde', title: 'La puede tomar el agente autónomo' }, 'auto'),
-                tarea.revisar && h('span', { clase: 'ml-2 inline-block rounded-full border border-oro px-1.5 text-[0.7rem] whitespace-nowrap text-oro', title: 'El agente la dejó hecha en su rama: falta revisarla' }, 'por revisar')),
+                tarea.auto && h('span', { clase: 'ml-2 inline-block rounded-full border border-verde px-1.5 text-[0.7rem] whitespace-nowrap text-verde', title: t('La puede tomar el agente autónomo') }, 'auto'),
+                tarea.revisar && h('span', { clase: 'ml-2 inline-block rounded-full border border-oro px-1.5 text-[0.7rem] whitespace-nowrap text-oro', title: t('El agente la dejó hecha en su rama: falta revisarla') }, t('por revisar'))),
               corte >= 0 && h('span', { clase: 'mt-1 flex items-start gap-1.5 text-xs text-tinta-3' },
                 icono(CARPETA, 13, 'mt-0.5'), h('span', { clase: 'min-w-0 wrap-anywhere' }, enLinea(texto.slice(corte + 3)))))),
           tarea.auto && !tarea.hecha && h('div', { clase: 'pb-1.5 pl-[4.3rem]' }, botonDeAgente(tarea)),
           tarea.revisar && (tarea.informe || tarea.borrador) && h('div', { clase: 'pb-1.5 pl-[4.3rem]' },
             h('button', {
               clase: `${BOTON} text-xs`, type: 'button',
-              title: tarea.informe ? 'El informe conservado de su agente' : 'El informe que dejó el agente al acabar, aún sin conservar',
+              title: tarea.informe ? t('El informe conservado de su agente') : t('El informe que dejó el agente al acabar, aún sin conservar'),
               on: {
                 click: () => abrirInforme(texto.split(' → ')[0], tarea.informe
                   ? `/api/informe?nombre=${encodeURIComponent(estado.elegido)}&fichero=${encodeURIComponent(tarea.informe)}`
                   : `/api/informe?nombre=${encodeURIComponent(estado.elegido)}&id=${encodeURIComponent(tarea.borrador)}`),
               },
-            }, icono(HECHO, 13), 'Ver el informe')));
+            }, icono(HECHO, 13), t('Ver el informe'))));
       }))));
   }
 
   if (hechas > 0) {
     bloques.push(h('button', { clase: `${BOTON} archivar mt-5 ml-2`, type: 'button', on: { click: archivarHechas } },
-      icono(HECHO, 14), hechas === 1 ? 'Archivar la tarea hecha' : `Archivar las ${hechas} tareas hechas`));
+      icono(HECHO, 14), hechas === 1 ? t('Archivar la tarea hecha') : t('Archivar las {hechas} tareas hechas', { hechas })));
   }
   return bloques;
 }
 
 // Las entradas de la bitácora son listas «Campo: texto»; cada campo conocido lleva su icono.
-const CAMPOS = {
-  hecho: { trazos: HECHO, clase: 'text-verde' },
-  comprobado: { trazos: HECHO, clase: 'text-verde' },
-  pendiente: { trazos: RELOJ, clase: 'text-oro' },
-  'seguir por': { trazos: FLECHA, clase: 'text-enlace' },
-  'rama y commit': { trazos: RAMA, clase: 'text-tinta-3' },
-  motivo: { trazos: BRUJULA, clase: 'text-violeta' },
+// Se reconocen en cualquiera de los idiomas del gestor: las notas pueden venir de antes de cambiarlo.
+const ASPECTO_DE_CAMPO = {
+  Hecho: { trazos: HECHO, clase: 'text-verde' },
+  Comprobado: { trazos: HECHO, clase: 'text-verde' },
+  Pendiente: { trazos: RELOJ, clase: 'text-oro' },
+  'Seguir por': { trazos: FLECHA, clase: 'text-enlace' },
+  'Rama y commit': { trazos: RAMA, clase: 'text-tinta-3' },
+  Motivo: { trazos: BRUJULA, clase: 'text-violeta' },
+  Pregunta: { trazos: BRUJULA, clase: 'text-violeta' },
 };
+const CAMPOS = Object.fromEntries(Object.entries(CAMPOS_DE_BITACORA)
+  .flatMap(([campo, nombres]) => nombres.map((nombre) => [plano(nombre), ASPECTO_DE_CAMPO[campo]])));
 
 function campoDeBitacora(texto) {
   const partes = texto.match(/^([^:`*]{2,40}):\s+([\s\S]*)$/);
@@ -1304,7 +1301,7 @@ function campoDeBitacora(texto) {
 }
 
 function vistaBitacora(d) {
-  if (!d.bitacora.length) return h('p', { clase: VACIO }, 'Todavía no hay entradas. Escribe /bitacora al cerrar una sesión y aparecerá aquí.');
+  if (!d.bitacora.length) return h('p', { clase: VACIO }, t('Todavía no hay entradas. Escribe /bitacora al cerrar una sesión y aparecerá aquí.'));
   return h('ol', { clase: 'relative ml-1.5 border-l border-niebla/25' }, d.bitacora.map((entrada, i) => {
     const [fecha, ...resto] = entrada.titulo.split(' · ');
     const elementos = elementosDeLista(entrada.cuerpo);
@@ -1326,30 +1323,30 @@ function vistaFicha(d) {
     const copiar = h('button', {
       clase: 'absolute top-2 right-2 inline-flex items-center gap-1 rounded-md border border-niebla/25 bg-panel/90 px-2 py-0.5 text-xs text-tinta-2 opacity-0 transition group-hover:opacity-100 hover:border-oro hover:text-oro focus-visible:opacity-100',
       type: 'button',
-    }, icono(COPIAR, 12), 'Copiar');
+    }, icono(COPIAR, 12), t('Copiar'));
     copiar.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(bloque.textContent);
-        avisar('Copiado al portapapeles.');
+        avisar(t('Copiado al portapapeles.'));
       } catch {
-        avisar('El navegador no ha dejado copiar.', true);
+        avisar(t('El navegador no ha dejado copiar.'), true);
       }
     });
     const marco = h('div', { clase: 'group relative' });
     bloque.replaceWith(marco);
     marco.append(bloque, copiar);
   }
-  return [d.actualizada && h('p', { clase: 'mb-4 text-xs text-tinta-3' }, `Actualizada el ${d.actualizada}`), cuerpo];
+  return [d.actualizada && h('p', { clase: 'mb-4 text-xs text-tinta-3' }, t('Actualizada el {actualizada}', { actualizada: d.actualizada })), cuerpo];
 }
 
-const PESTANAS = [['tareas', 'Tareas', HECHO], ['bitacora', 'Bitácora', LIBRO], ['ficha', 'Ficha', DOCUMENTO]];
+const PESTANAS = [['tareas', t('Tareas'), HECHO], ['bitacora', t('Bitácora'), LIBRO], ['ficha', t('Ficha'), DOCUMENTO]];
 
 function pintarLateral(conservar = false) {
   const d = estado.detalle;
   if (!d.tiene_ficha) {
     lateral.replaceChildren(h('div', { clase: `${DESPLAZA} p-5`, 'data-desplaza': true },
-      h('h2', { clase: 'mb-2 font-titulo text-2xl' }, 'Sin ficha todavía'),
-      h('p', { clase: VACIO }, 'Esta carpeta no tiene notas en la bóveda. Con su ficha aparecerán aquí sus tareas y su bitácora, y las sesiones nuevas arrancarán con un resumen.')));
+      h('h2', { clase: 'mb-2 font-titulo text-2xl' }, t('Sin ficha todavía')),
+      h('p', { clase: VACIO }, t('Esta carpeta no tiene notas en la bóveda. Con su ficha aparecerán aquí sus tareas y su bitácora, y las sesiones nuevas arrancarán con un resumen.'))));
     return;
   }
   const previo = lateral.querySelector('[data-desplaza]');
@@ -1387,22 +1384,22 @@ function cambiarPestana(id) {
 function sesionesEncontradas(d) {
   const abiertas = sesionesAbiertas();
   const encontradas = d.sesiones.filter((sesion) => coincide(textoDeSesion(sesion)));
-  return h('section', { clase: 'mt-6 border-t border-niebla/12 pt-4', 'aria-label': 'Sesiones encontradas' },
-    h('h3', { clase: 'mb-1.5 flex items-center gap-2 px-2 text-xs font-semibold text-tinta-3' }, 'Sesiones',
-      h('span', { clase: 'rounded-full bg-niebla/12 px-1.5 text-[0.7rem] tabular-nums' }, `${encontradas.length} de ${d.sesiones.length}`)),
+  return h('section', { clase: 'mt-6 border-t border-niebla/12 pt-4', 'aria-label': t('Sesiones encontradas') },
+    h('h3', { clase: 'mb-1.5 flex items-center gap-2 px-2 text-xs font-semibold text-tinta-3' }, t('Sesiones'),
+      h('span', { clase: 'rounded-full bg-niebla/12 px-1.5 text-[0.7rem] tabular-nums' }, t('{n} de {total}', { n: encontradas.length, total: d.sesiones.length }))),
     encontradas.length
       ? h('ul', { clase: 'grid gap-0.5' }, encontradas.map((sesion) => h('li', {
         clase: 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-niebla/6',
       },
         h('span', { clase: 'min-w-0' },
-          h('span', { clase: 'block truncate text-[0.95rem] font-semibold' }, sesion.titulo || 'Sin título'),
+          h('span', { clase: 'block truncate text-[0.95rem] font-semibold' }, sesion.titulo || t('Sin título')),
           h('span', { clase: 'mt-0.5 flex items-center gap-3 text-xs text-tinta-3' },
             h('span', { clase: 'inline-flex shrink-0 items-center gap-1' }, icono(RELOJ, 12), cuando(sesion.fecha)),
             etiquetaDeHerramienta(sesion),
             sesion.contexto != null && h('span', { clase: esPesada(sesion) ? 'shrink-0 tabular-nums text-coral' : 'shrink-0 tabular-nums' }, enMiles(sesion.contexto)),
             sesion.rama && h('span', { clase: 'inline-flex min-w-0 items-center gap-1' }, icono(RAMA, 12), h('span', { clase: 'truncate font-mono text-[0.75rem]' }, sesion.rama)))),
         botonesDeReanudar(sesion, abiertas))))
-      : h('p', { clase: `${VACIO} px-2 text-sm` }, `Ninguna sesión contiene «${buscar.value.trim()}».`));
+      : h('p', { clase: `${VACIO} px-2 text-sm` }, t('Ninguna sesión contiene «{busqueda}».', { busqueda: buscar.value.trim() })));
 }
 
 function pintarTareasDeSesion() {
@@ -1415,11 +1412,11 @@ function pintarTareasDeSesion() {
   astro.style.color = colorDeProyecto(d.nombre);
   const vista = d.tiene_ficha
     ? vistaTareas(d)
-    : h('p', { clase: VACIO }, 'Esta carpeta no tiene ficha en la bóveda: sus tareas aparecerán aquí cuando la tenga.');
+    : h('p', { clase: VACIO }, t('Esta carpeta no tiene ficha en la bóveda: sus tareas aparecerán aquí cuando la tenga.'));
   if (!Array.isArray(vista)) vista.classList.add('px-2'); // un aviso suelto, alineado con las filas
   tareasDeSesion.replaceChildren(...[
     h('p', { clase: 'mb-3 flex items-center gap-2 px-2 text-xs text-tinta-3' }, astro,
-      h('span', { clase: 'min-w-0 truncate' }, estado.busqueda ? `«${buscar.value.trim()}» en ${d.nombre}` : `Tareas de ${d.nombre}`)),
+      h('span', { clase: 'min-w-0 truncate' }, estado.busqueda ? t('«{busqueda}» en {proyecto}', { busqueda: buscar.value.trim(), proyecto: d.nombre }) : t('Tareas de {proyecto}', { proyecto: d.nombre }))),
     vista,
     estado.busqueda && sesionesEncontradas(d),
   ].flat().filter(Boolean));
@@ -1475,7 +1472,7 @@ function alCambiarTerminales() {
 function pintarAcceso() {
   const abiertas = modoSesion ? modoSesion.abiertas() : [];
   accesoSesiones.hidden = estado.modo === 'sesion' || !abiertas.length;
-  accesoSesiones.lastElementChild.textContent = plural(abiertas.length, 'abierta', 'abiertas');
+  accesoSesiones.lastElementChild.textContent = plural(abiertas.length, t('abierta'), t('abiertas'));
   accesoSesiones.firstElementChild.className = abiertas.some((terminal) => terminal.viva)
     ? `size-2 rounded-full ${BRILLO_VERDE}`
     : 'size-2 rounded-full bg-tinta-3';
@@ -1535,15 +1532,15 @@ function pintarCarga(cargando) {
   lleno.style.width = `${Math.min(95, (cargando.segundos / PRECALENTAR_SUELE) * 100)}%`;
   carga.replaceChildren(
     h('div', { clase: 'flex items-baseline justify-between gap-3' },
-      h('span', { clase: 'font-semibold text-tinta' }, `Cargando los plugins de ${nombreDeHerramienta(cargando.herramienta)}…`),
+      h('span', { clase: 'font-semibold text-tinta' }, t('Cargando los plugins de {herramienta}…', { herramienta: nombreDeHerramienta(cargando.herramienta) })),
       h('span', { clase: 'text-xs tabular-nums text-tinta-3' }, `${cargando.segundos} s`)),
     h('div', { clase: 'mt-2 h-1.5 overflow-hidden rounded-full bg-niebla/15' }, lleno),
     h('div', { clase: 'mt-2 flex items-baseline justify-between gap-3 text-xs text-tinta-3' },
-      h('span', {}, 'La primera vez tarda unos minutos; la sesión se abre sola al acabar.'),
+      h('span', {}, t('La primera vez tarda unos minutos; la sesión se abre sola al acabar.')),
       h('button', {
         clase: 'shrink-0 underline decoration-tinta-3/40 underline-offset-4 transition-colors hover:text-tinta', type: 'button',
         on: { click: cancelarCarga },
-      }, 'Cancelar')));
+      }, t('Cancelar'))));
   carga.hidden = false;
 }
 
@@ -1586,8 +1583,8 @@ async function cargar() {
       estado.elegido = primero ? primero.nombre : null;
     }
     if (!estado.elegido) {
-      pintarMensaje('Todavía no hay proyectos', 'Aparecen aquí las carpetas de tu directorio de proyectos y las fichas de la bóveda.',
-        h('button', { clase: `${BOTON} mt-2`, type: 'button', 'data-foco': 'proyecto-nuevo', on: { click: abrirAlta } }, icono(MAS, 14), 'Crear el primero'));
+      pintarMensaje(t('Todavía no hay proyectos'), t('Aparecen aquí las carpetas de tu directorio de proyectos y las fichas de la bóveda.'),
+        h('button', { clase: `${BOTON} mt-2`, type: 'button', 'data-foco': 'proyecto-nuevo', on: { click: abrirAlta } }, icono(MAS, 14), t('Crear el primero')));
       return;
     }
     estado.detalle = await api(`/api/proyecto?nombre=${encodeURIComponent(estado.elegido)}`);
@@ -1603,13 +1600,13 @@ async function cargar() {
 
 // ---------- Cuota ----------
 
-const aHora = (segundos) => new Date(segundos * 1000).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+const aHora = (segundos) => aLaHora(new Date(segundos * 1000));
 
 // Una ventana de la cuota: su nombre, una barra que se llena con lo gastado y la hora del reinicio.
 // Cada ventana tiene su color (5 h dorado, semana violeta) y pasa a coral cuando va por el 85 %.
 const VENTANAS = {
   cinco: { nombre: '5 h', texto: 'text-oro', barra: 'bg-oro', borde: 'border-oro/40 bg-oro/8' },
-  semana: { nombre: 'semana', texto: 'text-violeta', barra: 'bg-violeta', borde: 'border-violeta/40 bg-violeta/8' },
+  semana: { nombre: t('semana'), texto: 'text-violeta', barra: 'bg-violeta', borde: 'border-violeta/40 bg-violeta/8' },
 };
 
 function ventanaDeCuota(clave, datos) {
@@ -1619,11 +1616,11 @@ function ventanaDeCuota(clave, datos) {
   lleno.style.width = `${Math.max(2, Math.min(100, datos.porcentaje))}%`;
   return h('span', {
     clase: `inline-flex items-center gap-2 rounded-full border px-3 py-1 ${alta ? 'border-coral/50 bg-coral/10' : estilo.borde}`,
-    title: `${estilo.nombre}: ${Math.round(datos.porcentaje)} % usado · reinicia ${aHora(datos.reinicia)}`,
+    title: `${estilo.nombre}: ${t('{uso} % usado · reinicia {hora}', { uso: Math.round(datos.porcentaje), hora: aHora(datos.reinicia) })}`,
   },
   h('span', { clase: `font-semibold ${alta ? 'text-coral' : estilo.texto}` }, estilo.nombre),
   h('span', { clase: 'relative block h-1.5 w-14 overflow-hidden rounded-full bg-niebla/15' }, lleno),
-  h('span', { clase: `font-semibold tabular-nums ${alta ? 'text-coral' : 'text-tinta'}` }, `${Math.round(datos.porcentaje)} %`),
+  h('span', { clase: `font-semibold tabular-nums ${alta ? 'text-coral' : 'text-tinta'}` }, t('{uso} %', { uso: Math.round(datos.porcentaje) })),
   h('span', { clase: 'text-tinta-3 tabular-nums' }, aHora(datos.reinicia)));
 }
 
@@ -1638,21 +1635,21 @@ function ventanaDeUso(uso) {
     const desde = uso.desde + i * uso.tramo;
     const barra = h('span', { clase: `block w-full rounded-t-[2px] ${tokens ? estilo.barra : 'bg-niebla/20'}` });
     barra.style.height = tokens ? `${Math.max(20, Math.sqrt(tokens / mayor) * 100)}%` : '2px';
-    return h('span', { clase: 'flex h-full w-1 items-end', title: `${aHora(desde)}–${aHora(desde + uso.tramo)}: ${tokens ? `${enMiles(tokens)} tokens` : 'sin uso'}` }, barra);
+    return h('span', { clase: 'flex h-full w-1 items-end', title: `${aHora(desde)}–${aHora(desde + uso.tramo)}: ${tokens ? `${enMiles(tokens)} tokens` : t('sin uso')}` }, barra);
   });
   const resumen = uso.tokens
-    ? `${uso.tokens.toLocaleString('es-ES')} tokens y ${enDolares(uso.coste)} en las últimas 5 horas`
-    : 'Sin uso en las últimas 5 horas';
+    ? t('{n} tokens y {coste} en las últimas 5 horas.', { n: conMiles(uso.tokens), coste: enDolares(uso.coste) })
+    : t('Sin uso en las últimas 5 horas.');
   return h('span', {
     clase: `inline-flex items-center gap-2 rounded-full border px-3 py-1 ${estilo.borde}`,
-    title: `${resumen}, de todas las carpetas. No tiene cuota: cada columna es media hora.`,
+    title: `${resumen} ${t('Es de todas las carpetas. No tiene cuota: cada columna es media hora.')}`,
   },
   h('span', { clase: `font-semibold ${estilo.texto}` }, estilo.nombre),
   h('span', { clase: 'flex h-4 items-end gap-0.5' }, columnas),
   uso.tokens
     ? [h('span', { clase: 'font-semibold tabular-nums text-tinta' }, enMiles(uso.tokens)),
       h('span', { clase: 'text-tinta-3 tabular-nums' }, enDolares(uso.coste))]
-    : h('span', { clase: 'text-tinta-3' }, 'sin uso'));
+    : h('span', { clase: 'text-tinta-3' }, t('sin uso')));
 }
 
 // La herramienta en uso: la de la sesión que se ve en el modo sesión. En la cabina no hay ninguna.
@@ -1672,7 +1669,7 @@ function pintarCuota() {
     } else if (uso) {
       ventanas = ventanaDeUso(uso);
     } else {
-      ventanas = h('span', { clase: 'text-tinta-2', title: (cuota && cuota.nota) || 'Sin dato de la cuota' }, 'sin datos');
+      ventanas = h('span', { clase: 'text-tinta-2', title: (cuota && cuota.nota) || t('Sin dato de la cuota') }, t('sin datos'));
     }
     return h('span', { clase: 'inline-flex items-center gap-3 whitespace-nowrap' },
       h('span', { clase: 'text-tinta-3' }, nombreDeHerramienta(nombre)), ventanas);
@@ -1754,31 +1751,31 @@ async function marcar(tarea, casilla) {
 
 // La página solo manda los textos: dónde se crea y qué se ejecuta lo decide el servidor (`alta.py`).
 const nombreNuevo = h('input', { clase: CAMPO, type: 'text', name: 'nombre', required: '', maxlength: '60', autocomplete: 'off', spellcheck: 'false' });
-const resumenNuevo = h('input', { clase: CAMPO, type: 'text', name: 'resumen', required: '', maxlength: '200', autocomplete: 'off', placeholder: 'En una frase: para quién es y qué hace' });
+const resumenNuevo = h('input', { clase: CAMPO, type: 'text', name: 'resumen', required: '', maxlength: '200', autocomplete: 'off', placeholder: t('En una frase: para quién es y qué hace') });
 const tareaNueva = h('input', { clase: CAMPO, type: 'text', name: 'tarea', maxlength: '300', autocomplete: 'off' });
 const definirNuevo = h('input', { clase: 'mt-1 size-4 shrink-0 accent-oro', type: 'checkbox', name: 'definir' });
 const rutaNueva = h('p', { clase: 'mt-1.5 font-mono text-xs wrap-anywhere text-tinta-3' });
 const errorNuevo = h('p', { clase: 'text-sm text-coral', role: 'alert', hidden: true });
-const botonCrear = h('button', { clase: 'inline-flex items-center gap-1.5 rounded-lg bg-oro px-4 py-1.5 text-sm font-bold text-oro-tinta transition-opacity disabled:cursor-wait disabled:opacity-50', type: 'submit' }, 'Crear');
+const botonCrear = h('button', { clase: 'inline-flex items-center gap-1.5 rounded-lg bg-oro px-4 py-1.5 text-sm font-bold text-oro-tinta transition-opacity disabled:cursor-wait disabled:opacity-50', type: 'submit' }, t('Crear'));
 const formularioNuevo = h('form', { clase: 'grid gap-4 px-5 py-4' },
-  h('div', {}, h('label', { clase: 'block text-sm font-semibold' }, 'Nombre', nombreNuevo), rutaNueva),
-  h('label', { clase: 'block text-sm font-semibold' }, 'Qué es', resumenNuevo),
-  h('label', { clase: 'block text-sm font-semibold' }, 'Primera tarea ', h('span', { clase: 'font-normal text-tinta-3' }, '(opcional)'), tareaNueva),
+  h('div', {}, h('label', { clase: 'block text-sm font-semibold' }, t('Nombre'), nombreNuevo), rutaNueva),
+  h('label', { clase: 'block text-sm font-semibold' }, t('Qué es'), resumenNuevo),
+  h('label', { clase: 'block text-sm font-semibold' }, t('Primera tarea '), h('span', { clase: 'font-normal text-tinta-3' }, t('(opcional)')), tareaNueva),
   h('label', { clase: 'flex items-start gap-2.5 text-sm' }, definirNuevo,
-    h('span', {}, 'Definirlo con Claude al crearlo',
-      h('span', { clase: 'block text-xs text-tinta-3' }, 'Abre una sesión que te pregunta y completa la ficha y las tareas.'))),
+    h('span', {}, t('Definirlo con Claude al crearlo'),
+      h('span', { clase: 'block text-xs text-tinta-3' }, t('Abre una sesión que te pregunta y completa la ficha y las tareas.')))),
   errorNuevo,
   h('div', { clase: 'flex justify-end gap-2' },
-    h('button', { clase: BOTON, type: 'button', on: { click: () => ventanaNuevo.close() } }, 'Cancelar'), botonCrear));
+    h('button', { clase: BOTON, type: 'button', on: { click: () => ventanaNuevo.close() } }, t('Cancelar')), botonCrear));
 const ventanaNuevo = h('dialog', {
   clase: 'm-auto w-[min(32rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-niebla/20 bg-panel/95 p-0 text-tinta shadow-2xl backdrop:bg-abismo/75 backdrop:backdrop-blur-sm',
   'aria-labelledby': 'titulo-nuevo',
 },
-  h('h2', { id: 'titulo-nuevo', clase: 'border-b border-niebla/15 px-5 py-3.5 font-titulo text-2xl leading-tight' }, 'Proyecto nuevo'),
+  h('h2', { id: 'titulo-nuevo', clase: 'border-b border-niebla/15 px-5 py-3.5 font-titulo text-2xl leading-tight' }, t('Proyecto nuevo')),
   formularioNuevo);
 document.body.append(ventanaNuevo);
 
-const pintarRutaNueva = () => { rutaNueva.textContent = `Se creará en ${estado.carpeta}/${nombreNuevo.value.trim() || '…'}`; };
+const pintarRutaNueva = () => { const ruta = `${estado.carpeta}/${nombreNuevo.value.trim() || '…'}`; rutaNueva.textContent = t('Se creará en {ruta}', { ruta }); };
 nombreNuevo.addEventListener('input', pintarRutaNueva);
 formularioNuevo.addEventListener('submit', crearProyecto);
 
@@ -1801,7 +1798,7 @@ async function crearProyecto(suceso) {
     const { proyecto } = await api('/api/proyecto', { proyecto: nombreNuevo.value, resumen: resumenNuevo.value, tarea: tareaNueva.value });
     ventanaNuevo.close();
     await elegir(proyecto);
-    avisar(`Proyecto «${proyecto}» creado.`);
+    avisar(t('Proyecto «{proyecto}» creado.', { proyecto }));
     // El proyecto ya está: si la sesión no se abre, se dice aparte y se puede seguir con «Nueva sesión».
     if (definir) await abrirDentro(botonCrear, '/api/definir', { proyecto });
   } catch (error) {
@@ -1817,7 +1814,7 @@ async function archivarHechas() {
   try {
     const datos = await api('/api/archivar', { proyecto: estado.elegido });
     await repintarTareas(datos.tareas);
-    avisar(datos.movidas === 1 ? 'Tarea archivada en Tareas-hechas.md.' : `${datos.movidas} tareas archivadas en Tareas-hechas.md.`);
+    avisar(datos.movidas === 1 ? t('Tarea archivada en Tareas-hechas.md.') : t('{movidas} tareas archivadas en Tareas-hechas.md.', { movidas: datos.movidas }));
   } catch (error) {
     fallo(error);
   }
@@ -1856,6 +1853,19 @@ document.addEventListener('keydown', (suceso) => {
 });
 
 botonActualizar.addEventListener('click', () => cargar().catch(fallo));
+
+const elegirIdioma = document.getElementById('idioma');
+elegirIdioma.append(...Object.entries(IDIOMAS).map(([codigo, nombre]) => h('option', { value: codigo, lang: codigo }, nombre)));
+elegirIdioma.value = IDIOMA;
+elegirIdioma.addEventListener('change', async () => {
+  try {
+    await api('/api/idioma', { idioma: elegirIdioma.value });
+    location.reload();
+  } catch (error) {
+    elegirIdioma.value = IDIOMA;
+    fallo(error);
+  }
+});
 
 // ---------- Arranque ----------
 

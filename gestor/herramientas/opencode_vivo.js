@@ -15,6 +15,7 @@ const AVISOS = process.env.GESTOR_AVISOS;
 const HERRAMIENTAS = { read: "Read", edit: "Edit", write: "Write" };
 
 const MODELO = process.env.GESTOR_MODELO;
+const FRENO = process.env.GESTOR_FRENO || "Gestor: {modelo} ≠ {pedido}"; // en el idioma del panel
 
 function apuntar(linea) {
   try {
@@ -88,7 +89,7 @@ export default {
         cortadas.delete(entrada.sessionID);
         if (!MODELO || !modelo || modelo === MODELO || avisados.has(modelo)) return;
         avisados.add(modelo);
-        cortadas.set(entrada.sessionID, `Gestor: no se ha enviado. Iba a ${modelo} y el panel pidió ${MODELO}. Si lo quieres así, envíalo otra vez.`);
+        cortadas.set(entrada.sessionID, FRENO.replace("{modelo}", () => modelo).replace("{pedido}", () => MODELO));
       },
       // Antes de cada petición a un modelo, también la del título, que lleva lo escrito y sale primero.
       "chat.params": async (entrada) => {
