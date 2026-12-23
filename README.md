@@ -166,6 +166,8 @@ managents reglas permitir merge-with-commit   # one exception, for one time only
 managents reglas desactivar MyProject
 ```
 
+“Rules…”, at the bottom of the project card in the panel, shows that same state and can enable them too.
+
 **Merging only with passing tests.** If GitHub protects the main branch, the server requires the tests. If the repo
 is private and its plan does not allow protection, `activar` sets a local gate: nothing is pushed directly to the
 main branch, and `gh pr merge` only goes through if the tests of that exact commit passed. You say which ones count,

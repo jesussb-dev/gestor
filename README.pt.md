@@ -166,6 +166,8 @@ managents reglas permitir merge-com-commit   # uma exceção, para uma única ve
 managents reglas desactivar MeuProjeto
 ```
 
+“Rules…”, no fim do cartão do projeto no painel, mostra esse mesmo estado e também os ativa.
+
 **Fazer merge só com os testes aprovados.** Se o GitHub protege a branch principal, quem exige os testes é o servidor.
 Se o repositório é privado e o plano não permite protegê-la, `activar` coloca uma barreira local: nada é enviado
 diretamente para a branch principal, e `gh pr merge` só passa se os testes desse commit exato foram aprovados. Você diz

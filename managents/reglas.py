@@ -307,40 +307,66 @@ def main(argumentos, configuracion=None, claude=None):
             return _pruebas(controles, opciones.ci, opciones.orden)
         if opciones.accion == "activar":
             reglas = controles.activar()
-            cuantas = len(reglas.de_orden) + len(reglas.de_contenido)
-            print(t("{proyecto}: {cuantas} reglas y {lecturas} skills de lectura obligatoria.", proyecto=proyecto.nombre, cuantas=cuantas, lecturas=len(reglas.lecturas)))
-            print(t("Las sesiones que ya estén abiertas no lo notan hasta que se abran de nuevo."))
+            print("\n".join(al_activar(proyecto, reglas)))
         elif opciones.accion == "desactivar":
             controles.desactivar()
-        estado = controles.estado()
-        ahora = None if opciones.accion == "desactivar" else controles.situacion()
-        fusion = ahora and _fusion(controles, ahora)
+        puestos = _de_aqui(controles) if opciones.accion == "desactivar" else revisar(controles)["controles"]
     except (NoSePuede, guardian.ReglaRota) as error:
         print(f"managents: {error}", file=sys.stderr)
         return 1
-    for clave, nombre in (("guardian", t("Guardián al día")), ("claude", t("Claude Code")), ("git", t("Git"))):
-        print(f"  {'✓' if estado[clave] else '✗'} {nombre}")
-    if fusion:
-        print(f"  {fusion[0]} {t('Fusión')}: {fusion[1]}")
-    return 0 if opciones.accion != "estado" or all(estado.values()) and fusion[0] != "✗" else 1
+    for control in puestos:
+        detalle = f": {control['detalle']}" if control["detalle"] else ""
+        print(f"  {_MARCAS[control['puesto']]} {control['nombre']}{detalle}")
+    return 1 if opciones.accion == "estado" and any(control["puesto"] is False for control in puestos) else 0
+
+
+_MARCAS = {True: "✓", False: "✗", None: "–"}  # None: no hay nada que exigir
+
+
+def al_activar(proyecto, reglas):
+    cuantas = len(reglas.de_orden) + len(reglas.de_contenido)
+    return [
+        t("{proyecto}: {cuantas} reglas y {lecturas} skills de lectura obligatoria.", proyecto=proyecto.nombre, cuantas=cuantas, lecturas=len(reglas.lecturas)),
+        t("Las sesiones que ya estén abiertas no lo notan hasta que se abran de nuevo."),
+    ]
+
+
+def _de_aqui(controles):
+    estado = controles.estado()
+    nombres = (("guardian", t("Guardián al día")), ("claude", t("Claude Code")), ("git", t("Git")))
+    return [{"nombre": nombre, "puesto": estado[clave], "detalle": ""} for clave, nombre in nombres]
+
+
+def revisar(controles):
+    """Los controles puestos de verdad, para la terminal y para el panel. Pregunta a GitHub.
+
+    `falta`: activar pondría algo. Lo que no arregla activar (proteger la rama en GitHub, decir qué pruebas valen)
+    sale sin poner, pero no cuenta."""
+    aqui, ahora = _de_aqui(controles), controles.situacion()
+    puesto, frase = _fusion(controles, ahora)
+    return {
+        "controles": [*aqui, {"nombre": t("Fusión"), "puesto": puesto, "detalle": frase}],
+        "activas": any(control["puesto"] for control in aqui[1:]),
+        "falta": not all(control["puesto"] for control in aqui) or (ahora.caso == puerta.LOCAL and not controles.con_puerta(ahora.repo)),
+    }
 
 
 def _fusion(controles, ahora):
-    """(marca, frase) de quién exige las pruebas en verde para fusionar."""
+    """(puesto, frase) de quién exige las pruebas en verde para fusionar."""
     if ahora.caso == puerta.SIN_GITHUB:
-        return "–", t("sin GitHub, nadie exige las pruebas")
+        return None, t("sin GitHub, nadie exige las pruebas")
     if ahora.caso == puerta.SERVIDOR:
-        return "✓", t("GitHub exige las pruebas en «{rama}»", rama=ahora.principal)
+        return True, t("GitHub exige las pruebas en «{rama}»", rama=ahora.principal)
     if ahora.caso == puerta.DISPONIBLE:
-        return "✗", t("GitHub puede proteger «{rama}» y no exige pruebas: actívalo en los ajustes del repo", rama=ahora.principal)
+        return False, t("GitHub puede proteger «{rama}» y no exige pruebas: actívalo en los ajustes del repo", rama=ahora.principal)
     if ahora.caso == puerta.NO_SE_SABE:
-        return "✗", t("no se sabe, GitHub no contesta ({motivo})", motivo=ahora.motivo)
+        return False, t("no se sabe, GitHub no contesta ({motivo})", motivo=ahora.motivo)
     if not controles.con_puerta(ahora.repo):
-        return "✗", t("GitHub no puede proteger «{rama}» y falta la puerta local: managents reglas activar", rama=ahora.principal)
+        return False, t("GitHub no puede proteger «{rama}» y falta la puerta local: managents reglas activar", rama=ahora.principal)
     suya = controles.puerta(ahora.repo)
     if not suya.ci and not suya.ordenes:
-        return "✗", t("puerta local cerrada hasta que digas qué pruebas valen: managents reglas pruebas --help")
-    return "✓", t("puerta local; no cubre la web. Vale: {pruebas}", pruebas=_que_vale(suya))
+        return False, t("puerta local cerrada hasta que digas qué pruebas valen: managents reglas pruebas --help")
+    return True, t("puerta local; no cubre la web. Vale: {pruebas}", pruebas=_que_vale(suya))
 
 
 def _que_vale(suya):

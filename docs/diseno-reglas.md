@@ -1,8 +1,8 @@
 # Diseño · Reglas que el agente no se puede saltar
 
 Estado (2026-12-23): hechos los controles A, B y los ganchos de git de D, con su orden
-`managents reglas activar|desactivar|estado|permitir`, y la puerta local de fusión, con `pruebas` y `probar`. La
-rama `main` de este repo está protegida. Falta el botón del panel. «Ensayado» quiere decir probado ese día en un
+`managents reglas activar|desactivar|estado|permitir`, la puerta local de fusión, con `pruebas` y `probar`, y la
+ventana del panel. La rama `main` de este repo está protegida. «Ensayado» quiere decir probado ese día en un
 repo desechable, con git 2.56.0 y sesiones reales de Claude Code 2.1.357.
 
 El código: `managents/guardian.py` decide (un solo fichero, que se copia a los datos de ManAgents y corre
@@ -149,6 +149,13 @@ rechaza B); una fusión hecha a mano por la persona, que no pasa por B; y que la
 pruebas son del commit de la PR, no del resultado de fusionarlo. Tampoco vigila que un commit no cambie las propias
 pruebas, igual que una CI cuyo flujo está en el repo.
 
+## El panel
+
+«Reglas…» enseña lo mismo que `managents reglas estado` (`reglas.revisar` es de los dos) y deja activar o reponer lo
+que falte. No deja nada más: el agente tiene la misma cuenta que la persona y podría conseguir la llave del panel y
+llamar a su API, que B no mira. Activar solo aprieta; desactivar, permitir y decir qué pruebas valen siguen en la
+terminal, donde B se los rechaza al agente. La ventana da la orden de desactivar para copiarla.
+
 ## Lo que no garantiza
 
 - El agente usa la misma cuenta del sistema y de GitHub que la persona. B vigila los caminos conocidos
@@ -163,7 +170,7 @@ pruebas, igual que una CI cuyo flujo está en el repo.
    agente autónomo y el paso de `/bitacora`.
 2. Hecho: protección de `main` en ManAgents, con PR obligatoria y las seis comprobaciones de la CI, también para
    administradores. Si cambia el nombre de una comprobación o las versiones de Python, hay que cambiarlo en GitHub.
-3. Botón en el panel.
+3. Hecho: ventana «Reglas…» en el panel, para ver el estado y activar.
 4. Hecho: puerta local de fusión, para los repos privados sin protección de rama. Sin activar aún en ninguno.
 5. Los demás proyectos, uno a uno.
 

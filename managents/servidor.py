@@ -14,6 +14,7 @@ import os
 import queue
 import re
 import secrets
+import shlex
 import shutil
 import signal
 import subprocess
@@ -629,6 +630,31 @@ class Panel:
             except baja.NoSePuede as error:
                 raise Fallo(error.codigo, str(error)) from error
 
+    def _controles(self, nombre):
+        proyecto = self._buscar(nombre)
+        if not proyecto.existe:
+            raise Fallo(409, t("Esta carpeta no existe: corrige «ruta» en la ficha."))
+        return proyecto, reglas.Controles(proyecto, self.configuracion, claude=self.herramienta.claude)
+
+    def revisar_reglas(self, nombre):
+        """Los controles que tiene puestos de verdad, mirándolo ahora. No toca nada."""
+        proyecto, controles = self._controles(nombre)
+        try:
+            revisado = reglas.revisar(controles)
+        except (reglas.NoSePuede, OSError) as error:
+            raise Fallo(409, str(error)) from error
+        return {"proyecto": proyecto.nombre, **revisado, "desactivar": shlex.join(["managents", "reglas", "desactivar", proyecto.nombre])}
+
+    def activar_reglas(self, nombre):
+        """Solo activar: el agente tiene la misma cuenta que la persona y podría llamar aquí. Lo que afloja un control
+        (desactivar, permitir, decir qué pruebas valen) va solo por la terminal, donde el guardián se lo rechaza."""
+        proyecto, controles = self._controles(nombre)
+        try:
+            puestas = controles.activar()
+        except (reglas.NoSePuede, OSError) as error:
+            raise Fallo(409, str(error)) from error
+        return {**self.revisar_reglas(nombre), "hecho": reglas.al_activar(proyecto, puestas)}
+
     def definir_proyecto(self, nombre):
         """La sesión que pregunta y completa las notas. Va aparte del alta: si no se abre, el proyecto ya está."""
         proyecto = self._con_ficha(nombre)
@@ -1178,6 +1204,8 @@ class Manejador(BaseHTTPRequestHandler):
                 return panel.proyecto(_campo(consulta, "nombre", str))
             if partes.path == "/api/baja":
                 return panel.revisar_baja(_campo(consulta, "nombre", str))
+            if partes.path == "/api/reglas":
+                return panel.revisar_reglas(_campo(consulta, "nombre", str))
             if partes.path == "/api/servicios":
                 return panel.servicios(_campo(consulta, "nombre", str))
             if partes.path == "/api/registro":
@@ -1220,6 +1248,8 @@ class Manejador(BaseHTTPRequestHandler):
             return panel.crear_proyecto(proyecto, _campo(datos, "resumen", str), tarea)
         if partes.path == "/api/baja":
             return panel.borrar_proyecto(proyecto, _campo(datos, "confirmacion", str))
+        if partes.path == "/api/reglas":
+            return panel.activar_reglas(proyecto)
         if partes.path == "/api/definir":
             return panel.definir_proyecto(proyecto)
         if partes.path == "/api/ficha":
