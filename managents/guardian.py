@@ -96,7 +96,6 @@ _SHELLS = {"sh", "bash", "zsh", "dash"}
 _SUSTITUCION = re.compile(r"\\[\\`]|\$\(([^()]*)\)|`((?:[^`\\]|\\.)*)`", re.S)
 _INVERTIDAS = re.compile(r"`((?:[^`\\]|\\.)*)`", re.S)
 _COMILLAS_SIMPLES = re.compile(r"'[^']*'|\$'(?:[^'\\]|\\.)*'", re.S)
-_COMENTARIO = re.compile(r"(?:(?<=[\s;&|()])|(?<![\s\S]))#[^\n]*")
 # Opciones de git y de gh que van antes del subcomando y llevan un valor detrás.
 _GLOBALES = {"git": {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--exec-path"}, "gh": {"-R", "--repo"}}
 
@@ -152,12 +151,13 @@ def ordenes(linea, hondura=0):
             halladas.extend(_sustituidas(hallado[4], hondura, documento=True))
         return hallado[3] + "\n"
 
-    limpia = _DOCUMENTO.sub(sin_documento, linea).replace("\\\n", " ")
+    entera = _DOCUMENTO.sub(sin_documento, linea)
+    limpia = _sin_lo_que_sobra(entera)
     limpia = re.sub(r"(?<=\s)\d(?=[<>])", "", limpia)  # el `2` de `2>` no es un argumento
     try:
         trozos = _trozos(limpia)
     except ValueError:  # comillas sin cerrar o una barra al final: se mira igual, partida por los separadores
-        trozos = [t for t in re.split(r"(\s+|[;&|()\n]+)", limpia.translate(str.maketrans("'\"", "  ", "\\"))) if t.strip(" \t") or "\n" in t]
+        trozos = ["\n" if t.isspace() else t for t in re.split(r"(\s+|[;&|()\n]+)", limpia.translate(str.maketrans("'\"", "  ", "\\"))) if t.strip(" \t") or "\n" in t]
 
     actual = []
     for trozo in [*trozos, ";"]:
@@ -167,17 +167,23 @@ def ordenes(linea, hondura=0):
             actual = []
         else:
             actual.append(trozo)
-    return halladas + _sustituidas(limpia, hondura)
+    return halladas + _sustituidas(entera, hondura)
 
 
-def _recorre(texto, i, fin, halladas, literal):
-    """Desde `i` hasta pasar `fin`, apunta en `halladas` lo que el shell sustituye. `ValueError` si algo no se cierra.
+def _recorre(texto, i, fin, halladas, literal, sobra):
+    """Desde `i` hasta pasar `fin`, apunta en `halladas` lo que el shell sustituye, y en `sobra`, de dónde a dónde van
+    los comentarios y las barras que unen dos líneas. `ValueError` si algo no se cierra.
 
     `literal`: dentro de comillas dobles o de un documento, donde una comilla simple y un `#` son texto."""
+    empieza = True  # si aquí empieza una palabra: solo entonces un `#` abre un comentario
     while i < len(texto):
         if texto[i] == fin:
             return i + 1
+        empezaba, empieza = empieza, False
         if texto[i] == "\\":
+            if texto.startswith("\n", i + 1):  # une las dos líneas, como si no estuviera
+                sobra.append((i, i + 2))
+                empieza = empezaba
             i += 2
         elif texto[i] == "`":
             hallado = _INVERTIDAS.match(texto, i)
@@ -187,32 +193,49 @@ def _recorre(texto, i, fin, halladas, literal):
             halladas.append(dentro.replace('\\"', '"') if literal else dentro)
             i = hallado.end()
         elif texto.startswith("$(", i):
-            cierre = _recorre(texto, i + 2, ")", [], False)  # lo de dentro lo mira `ordenes`, con lo que anide
+            cierre = _recorre(texto, i + 2, ")", [], False, sobra)  # lo de dentro lo mira `ordenes`, con lo que anide
             halladas.append(texto[i + 2 : cierre - 1])
             i = cierre
         elif texto.startswith("${", i):
-            i = _recorre(texto, i + 2, "}", halladas, literal)
+            i = _recorre(texto, i + 2, "}", halladas, literal, sobra)
         elif literal:
             i += 1
         elif texto[i] == '"':
-            i = _recorre(texto, i + 1, '"', halladas, True)
+            i = _recorre(texto, i + 1, '"', halladas, True, sobra)
         elif texto[i] == "(" and fin == ")":
-            i = _recorre(texto, i + 1, ")", halladas, False)
-        elif hallado := _COMILLAS_SIMPLES.match(texto, i) or (fin != "}" and _COMENTARIO.match(texto, i)):
+            i = _recorre(texto, i + 1, ")", halladas, False, sobra)
+            empieza = True
+        elif hallado := _COMILLAS_SIMPLES.match(texto, i):
             i = hallado.end()
+        elif texto[i] == "#" and empezaba and fin != "}":
+            desde, i = i, (texto.find("\n", i) + 1 or len(texto) + 1) - 1  # hasta el salto de línea, sin él
+            sobra.append((desde, i))
         elif texto[i] == "'":
             raise ValueError("comilla simple sin cerrar")
         else:
+            empieza = texto[i] in " \t\r\n;&|()"
             i += 1
     if fin:
         raise ValueError(f"falta {fin}")
     return i
 
 
+def _sin_lo_que_sobra(texto):
+    """Sin comentarios, que `shlex` emparejaría sus comillas, y con las líneas partidas ya unidas."""
+    sobra, entero = [], True
+    try:
+        _recorre(texto, 0, None, [], False, sobra)
+    except (ValueError, RecursionError):  # lo de antes de perderse vale; las líneas que falten se unen a ciegas
+        entero = False
+    for desde, hasta in reversed(sobra):
+        texto = texto[:desde] + texto[hasta:]
+    return texto if entero else texto.replace("\\\n", " ")
+
+
 def _sustituidas(texto, hondura, documento=False):
     dentro = []
     try:
-        _recorre(texto, 0, None, dentro, documento)
+        _recorre(texto, 0, None, dentro, documento, [])
     except (ValueError, RecursionError):  # ante la duda se mira todo, como si ninguna comilla lo hiciera texto
         dentro += [hallado[1] or _sin_una_barra(hallado[2] or "") for hallado in _SUSTITUCION.finditer(texto)]
     halladas = []

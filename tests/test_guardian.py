@@ -130,6 +130,40 @@ class LasOrdenes(unittest.TestCase):
             with self.subTest(linea):
                 self.assertIn("gh pr merge 3", textos(linea))
 
+    def test_un_comentario_no_esconde_la_orden_de_otra_linea(self):
+        """Comprobado con bash: en todas estas se ejecuta."""
+        for linea in (
+            "# don't wait\ngh pr merge 3\n# can't fail",
+            'echo a # di "hola\ngh pr merge 3\n# y "adiós',
+            "x=$(echo a # don't\n)\ngh pr merge 3\ny=$(echo b # can't\n)",
+            "# una barra al final no lo alarga \\\ngh pr merge 3",
+            "# don't\ngh pr merge 3\necho it's",  # bash ejecuta lo anterior antes de quejarse de la comilla
+            "echo a # nota\ngh pr merge 3\necho it's",
+            "bash -c '# nota \\\ngh pr merge 3'",  # entre comillas simples no se unen las líneas
+            "bash <<'FIN'\n# don't\ngh pr merge 3\n# can't\nFIN",
+        ):
+            with self.subTest(linea):
+                self.assertIn("gh pr merge 3", textos(linea))
+
+    def test_una_almohadilla_que_no_abre_comentario_no_esconde_nada(self):
+        """Comprobado con bash: en todas estas se ejecuta."""
+        for linea in (
+            r"echo \ #a; gh pr merge 3",
+            "echo $(echo x)#a; gh pr merge 3",
+            "echo a\\\n#b; gh pr merge 3",
+            "echo ${x:- #}; gh pr merge 3",
+            "echo 'a # b'; gh pr merge 3",
+            'echo "$(echo "a # b")"; gh pr merge 3',
+            "echo $#; gh pr merge 3",
+            r'echo \ #"`gh pr merge 3`"',
+            'echo $(echo x)#"`gh pr merge 3`"',
+        ):
+            with self.subTest(linea):
+                self.assertIn("gh pr merge 3", textos(linea))
+
+    def test_lo_que_hay_en_un_comentario_no_es_una_orden(self):
+        self.assertEqual(textos("echo a # b; gh pr merge 3 > x.sql"), ["echo a"])
+
     def test_ve_la_sustitucion_con_parentesis_dentro(self):
         for linea in (
             'echo "$(gh pr merge 3 $(echo x))"',
