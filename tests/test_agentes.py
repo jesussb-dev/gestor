@@ -192,6 +192,13 @@ class Instrucciones(Base):
         self.assertIn("ejecútala sola, en su propia llamada", texto)
         self.assertIn(f"«Informe → `{rutas[1]}`»", texto)
 
+    def test_en_ingles_solo_los_nombres_de_las_claves_van_en_espanol(self):
+        self.addCleanup(idioma.poner, idioma.actual())
+        idioma.poner("en")
+        texto = " ".join(agentes.instrucciones(self.proyecto, self.configuracion, self.tarea).split())
+        self.assertIn("Only those key names are in Spanish", texto)
+        self.assertIn("write the text of every claim and pending item in English", texto)
+
     def test_piden_cargar_la_skill_de_escribir_y_verificar_antes_de_programar_y_antes_del_commit(self):
         texto = agentes.instrucciones(self.proyecto, self.configuracion, self.tarea)
         self.assertIn(
