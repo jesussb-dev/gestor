@@ -94,12 +94,17 @@ _DOCUMENTO = re.compile(r"(?<!<)<<(?!<)-?[ \t]*(['\"]?)([A-Za-z_][\w.-]*)\1([^\n
 # Donde sí se abre un documento: su marca, que con cualquier comilla o barra hace texto todo lo de dentro.
 _MARCA = re.compile(r"""<<(-?)[ \t]*((?:\\[^\n]|'[^']*'|"(?:[^"\\]|\\.)*"|[^\s;&|()<>'"\\`])+)""", re.S)
 _SHELLS = {"sh", "bash", "zsh", "dash"}
+# Lo que un shell lee como órdenes con `source`: lo que le llega. Sin nada detrás, es que sigue un `<(…)`.
+_ENTRADA = re.compile(r"/dev/(stdin|fd/\d+)|/proc/self/fd/\d+")
 _ABREN, _CIERRAN = {"{", "if", "while", "until", "for", "select", "case"}, {"}", "fi", "done", "esac"}
 # `$(…)` o `…`, sin mirar en qué comillas están: solo para lo que `_recorre` no sabe seguir. Una comilla invertida
 # escapada es texto: se consume junto a su barra, para no abrir nada con ella.
 _SUSTITUCION = re.compile(r"\\[\\`]|\$\(([^()]*)\)|`((?:[^`\\]|\\.)*)`", re.S)
 _INVERTIDAS = re.compile(r"`((?:[^`\\]|\\.)*)`", re.S)
 _COMILLAS_SIMPLES = re.compile(r"'[^']*'|\$'(?:[^'\\]|\\.)*'", re.S)
+# Lo que `_leer` deja en el texto limpio: dónde había un documento, como si se leyera de un fichero, y dónde empieza una
+# sustitución. El número dice cuál. En una orden no puede haber un `\0` de verdad.
+_ES_DOCUMENTO, _ES_SUSTITUCION = re.compile(r"\0d(\d+)"), re.compile(r"\0s(\d+)\0")
 # Opciones de git y de gh que van antes del subcomando y llevan un valor detrás.
 _GLOBALES = {"git": {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--exec-path"}, "gh": {"-R", "--repo"}}
 
@@ -128,58 +133,127 @@ class Orden:
         return base
 
 
-def _trozos(linea):
+def _trozos(linea, seguro):
+    """Las palabras y los separadores. Desde `seguro` no se sabe qué hay entre comillas: se parte sin mirarlas."""
+    linea, resto = (re.sub(r"(?<=\s)\d(?=[<>])", "", parte) for parte in (linea[:seguro], linea[seguro:]))  # el `2` de `2>`
     lector = shlex.shlex(linea, posix=True, punctuation_chars=";&|()<>\n")
     lector.whitespace = " \t\r"
     lector.whitespace_split = True
     lector.commenters = ""
     try:
-        return list(lector)
-    except ValueError:  # comillas sin cerrar o una barra al final: se mira igual, partida por los separadores
-        sin_comillas = linea.translate(str.maketrans("'\"", "  ", "\\"))
-        return ["\n" if t.isspace() else t for t in re.split(r"(\s+|[;&|()\n]+)", sin_comillas) if t.strip(" \t") or "\n" in t]
+        trozos = list(lector)
+    except ValueError:
+        trozos, resto = [], linea + resto
+    resto = resto.replace("\\\n", " ").translate(str.maketrans("'\"", "  ", "\\"))
+    return trozos + ["\n" if t.isspace() else t for t in re.split(r"(\s+|[;&|()\n]+|<(?=\0))", resto) if t.strip(" \t") or "\n" in t]
 
 
-def _acaba_en_un_shell(despues):
-    """Si lo que escribe la orden de un documento le llega por una tubería a un shell. `despues` es lo que sigue a la
-    marca, sin el documento: la tubería puede seguir en su línea, detrás de él o tras cerrar el grupo en que está.
+class _Pieza:
+    """Los trozos de una orden simple, y si es un shell quien lee lo que escribe o lo que se le da."""
 
-    Como delante de la marca, vale cualquier palabra: también es un shell el de `docker exec -i x bash`."""
-    if not any(shell in despues for shell in _SHELLS):
-        return False
-    hondura = 0  # de los grupos que se abren después; al cerrar el del documento, sigue en 0
-    recibe = cortada = False  # si ya ha pasado por una tubería, y si esa lista de órdenes ya ha acabado
-    empieza, anterior = False, ""  # si aquí empieza una orden, y el último separador, si no hay nada detrás de él
-    for trozo in _trozos(despues):
-        if set(trozo) <= _SEPARADORES or trozo.endswith("(") and set(trozo) <= set("<>("):
-            for signo in re.findall(r"\|\||&&|\|&|>\(|.", trozo, re.S):
-                if signo in ("(", ">("):
-                    recibe = recibe or signo == ">("
-                    hondura += 1
-                elif signo == ")" and hondura:
-                    hondura -= 1
-                elif signo == ")":
-                    recibe = cortada = False
+    def __init__(self, tras_un_shell=False, arrastra=()):
+        self.trozos = []
+        self.al_shell = False  # si lo que escribe le llega a un shell
+        self.arrastra = list(arrastra)  # las que escriben por ella: las de su `<(…)`, o las del grupo que redirige
+        self.lo_lee = tras_un_shell  # si lo que se le da lo lee un shell: también el de un grupo, `{ bash; } <<FIN`
+
+    def llega_a_un_shell(self):
+        faltan = [self]
+        while faltan:
+            pieza = faltan.pop()
+            pieza.al_shell = True
+            faltan += pieza.arrastra
+            pieza.arrastra = []
+
+
+class _Grupo:
+    """Lo que hay entre paréntesis, entre llaves o en un `for`, y la línea entera."""
+
+    def __init__(self, abre="", fuera=None):
+        self.abre, self.fuera = abre, fuera  # `fuera`: la orden que sigue al cerrarlo, en `$(`, `<(` y `>(`
+        self.antes = [fuera] if abre == ">(" else []  # las de esta tubería que ya han pasado por un `|`
+        self.ahora = []  # las que escriben en el próximo `|`
+        self.acabadas = []  # las de las tuberías de antes: salen por donde salga el grupo
+        self.con_shell = False
+
+
+def _piezas(trozos, al_shell):
+    """Las órdenes simples, sabiendo de cada una si lo que escribe le llega a un shell por una tubería, aunque sea tras
+    cerrar el grupo en que está. `al_shell`: si a uno le llega lo que escriba todo ello."""
+    piezas, grupos, actual, tras_tuberia = [], [_Grupo()], None, False
+
+    def acaba():
+        nonlocal actual
+        if actual and _lee_ordenes(_orden(actual.trozos)):
+            actual.lo_lee = grupos[-1].con_shell = True
+            for grupo in grupos:  # lo que entra en un grupo lo puede leer cualquiera de los de dentro
+                for pieza in grupo.antes:
+                    pieza.llega_a_un_shell()
+                grupo.antes = []
+        actual = None
+
+    def cierra():
+        nonlocal actual
+        acaba()
+        grupo = grupos.pop()
+        grupos[-1].con_shell |= grupo.con_shell
+        escriben = [*grupo.acabadas, *grupo.antes, *grupo.ahora]
+        actual = grupo.fuera
+        if grupo.abre == "<(":
+            actual.arrastra += escriben
+            if actual.al_shell or _lee_ordenes(_orden(actual.trozos)):
+                actual.llega_a_un_shell()
+        elif grupo.abre == ">(":
+            grupos[-1].ahora += escriben
+        elif not actual:  # detrás solo caben redirecciones. Lo de un `$(…)` es parte de la orden, no de lo que escribe
+            empieza(_Pieza(grupo.con_shell, escriben))
+
+    def empieza(pieza):
+        nonlocal actual
+        actual = pieza
+        piezas.append(pieza)
+        grupos[-1].ahora.append(pieza)
+
+    for trozo in trozos:
+        if set(trozo) <= _SEPARADORES or trozo.endswith("(") and set(trozo) <= _SEPARADORES | set("<>"):
+            for signo in re.findall(r"\|\||&&|\|&|[<>]\(|[^<>]", trozo):
+                if signo in ("<(", ">("):
+                    if not actual:
+                        empieza(_Pieza())
+                    grupos.append(_Grupo(signo, actual))
+                    actual = None
+                elif signo == "(" and actual and actual.trozos and actual.trozos[-1].endswith("$"):
+                    grupos.append(_Grupo("$(", actual))
+                    actual = None
+                elif signo == "(":
+                    acaba()
+                    grupos.append(_Grupo("("))
+                elif signo == ")" and grupos[-1].abre.endswith("("):
+                    cierra()
                 elif signo in ("|", "|&"):
-                    recibe = True
-                elif not hondura and not (signo == "\n" and anterior in ("|", "|&")):
-                    cortada = True
-                if signo != "\n":
-                    anterior = signo
-            empieza = True
+                    acaba()
+                    grupos[-1].antes += grupos[-1].ahora
+                    grupos[-1].ahora = []
+                elif not (signo == "\n" and tras_tuberia):
+                    acaba()
+                    grupos[-1].acabadas += grupos[-1].antes + grupos[-1].ahora
+                    grupos[-1].antes, grupos[-1].ahora = [], []
+                tras_tuberia = signo in ("|", "|&") or signo == "\n" and tras_tuberia
             continue
-        anterior = ""
-        if recibe and not cortada and os.path.basename(trozo) in _SHELLS:
-            return True
-        if empieza and trozo in _CIERRAN:
-            if hondura:
-                hondura -= 1
-            else:
-                recibe = cortada = False
-        elif empieza and trozo in _ABREN:
-            hondura += 1
-        empieza = empieza and trozo in _PREVIAS
-    return False
+        tras_tuberia = False
+        if not actual or all(t in _PREVIAS for t in actual.trozos):  # aquí empieza una orden
+            if trozo in _ABREN:
+                acaba()
+                grupos.append(_Grupo("{"))
+            elif trozo in _CIERRAN and grupos[-1].abre == "{":
+                cierra()
+        if not actual:
+            empieza(_Pieza())
+        actual.trozos.append(trozo)
+    acaba()
+    for pieza in piezas if al_shell else []:
+        pieza.al_shell = True
+    return [pieza for pieza in piezas if pieza.trozos]
 
 
 def _sin_una_barra(texto):
@@ -187,29 +261,40 @@ def _sin_una_barra(texto):
     return re.sub(r"\\([\\`$])", r"\1", texto)
 
 
-def ordenes(linea, hondura=0):
-    """Las órdenes simples de una línea, también las de `$(…)`, `bash -c` y un documento que se da a un shell."""
+def ordenes(linea, hondura=0, al_shell=False):
+    """Las órdenes simples de una línea, también las de `$(…)`, `bash -c` y un texto que se da a un shell.
+
+    `al_shell`: si lo que escribe la línea le llega a un shell, que lo ejecuta."""
     if hondura > 4:
         return []
     halladas = []
     lectura = _leer(linea)
-    for antes, con_comillas, cuerpo, despues in lectura.documentos:
-        if set(re.findall(r"[\w.-]+", antes)) & _SHELLS or _acaba_en_un_shell(despues):
-            halladas.extend(ordenes(cuerpo if con_comillas else _sin_una_barra(cuerpo), hondura + 1))
-        if not con_comillas:  # sin comillas en la marca, el shell sustituye dentro del documento, lo lea quien lo lea
-            halladas.extend(_sustituidas(_leer(cuerpo, documento=True), hondura))
+    for pieza in _piezas(_trozos(lectura.limpio, lectura.seguro), al_shell):
+        orden = _orden(pieza.trozos)
+        halladas.append(orden)
+        for cruda in _ejecuta(orden):
+            halladas += _de_otro_shell(cruda, lectura, hondura)
+        if pieza.al_shell:
+            for cruda in _escribe(orden):
+                halladas += _de_otro_shell(cruda, lectura, hondura)
+        if pieza.al_shell or pieza.lo_lee:
+            for cruda in orden.cadenas:
+                halladas += _de_otro_shell(cruda, lectura, hondura)
+            for cual in orden.documentos:
+                lectura.documentos[cual].al_shell = True
 
-    limpia = lectura.limpio
-    limpia = re.sub(r"(?<=\s)\d(?=[<>])", "", limpia)  # el `2` de `2>` no es un argumento
-    actual = []
-    for trozo in [*_trozos(limpia), ";"]:
-        if trozo and set(trozo) <= _SEPARADORES:
-            if actual:
-                halladas.extend(_simple(actual, hondura))
-            actual = []
-        else:
-            actual.append(trozo)
+    for documento in lectura.documentos:
+        if documento.al_shell:
+            halladas += ordenes(documento.cuerpo if documento.literal else _sin_una_barra(documento.cuerpo), hondura + 1)
+        if not documento.literal:  # el shell sustituye dentro del documento, lo lea quien lo lea
+            halladas += _sustituidas(_leer(documento.cuerpo, documento=True), hondura)
     return halladas + _sustituidas(lectura, hondura)
+
+
+class _Documento:
+    def __init__(self, antes, literal, marca, con_tabuladores, cuerpo=""):
+        self.al_shell = bool(set(re.findall(r"[\w.-]+", antes)) & _SHELLS)  # basta con que lo nombre delante en su línea
+        self.literal, self.marca, self.con_tabuladores, self.cuerpo = literal, marca, con_tabuladores, cuerpo
 
 
 class _Lectura:
@@ -218,8 +303,9 @@ class _Lectura:
     def __init__(self, sobra=None):
         self.en_sustitucion = sobra is not None  # si es lo de dentro de un `$(…)`
         self.halladas = []  # lo que el shell sustituye
-        self.documentos = []  # (lo que hay delante en su línea, si la marca lleva comillas, el cuerpo, lo de detrás)
-        self.pendientes = []  # los que ya se han abierto y empiezan en la línea siguiente
+        self.documentos = []
+        self.pendientes = []  # los que ya se han abierto y empiezan en la línea siguiente, y dónde está su marca
+        self.marcas = {}  # lo que se deja en el texto limpio, por su sitio en el original
         self.sobra = [] if sobra is None else sobra  # de dónde a dónde va lo que no son órdenes de este texto
         self.hasta = 0  # hasta dónde se ha seguido sin perderse
 
@@ -247,11 +333,13 @@ def _recorre(texto, i, fin, lectura, literal=False, aritmetica=False):
             if not hallado:
                 raise ValueError("comilla invertida sin cerrar")
             dentro = _sin_una_barra(hallado[1])
+            lectura.marcas[i] = f"\0s{len(lectura.halladas)}\0"
             lectura.halladas.append(dentro.replace('\\"', '"') if literal else dentro)
             lectura.sobra += [(i + 1 + desde, i + 1 + hasta) for desde, hasta in _leer(hallado[1]).sobra]
             i = hallado.end()
         elif texto.startswith("$(", i):  # lo de dentro lo mira `ordenes`, con lo que anide: aquí, solo lo que sobra
             cierre = _recorre(texto, i + 2, ")", _Lectura(lectura.sobra), aritmetica=texto.startswith("(", i + 2))
+            lectura.marcas[i] = f"\0s{len(lectura.halladas)}\0"
             lectura.halladas.append(texto[i + 2 : cierre - 1])
             i = cierre
         elif texto.startswith("${", i):
@@ -274,9 +362,8 @@ def _recorre(texto, i, fin, lectura, literal=False, aritmetica=False):
             i += 3
         elif fin != "}" and not aritmetica and (hallado := _MARCA.match(texto, i)):
             antes = texto[:i].rsplit("\n", 1)[-1]
-            con_comillas = bool(re.search(r"[\\'\"]", hallado[2]))
             marca = re.sub(r"\\(.)|['\"]", r"\1", hallado[2])
-            lectura.pendientes.append((antes, con_comillas, marca, bool(hallado[1]), i))
+            lectura.pendientes.append((i, _Documento(antes, bool(re.search(r"[\\'\"]", hallado[2])), marca, bool(hallado[1]))))
             lectura.sobra.append(hallado.span())
             i = hallado.end()
         elif texto[i] == "\n" and fin != "}" and lectura.pendientes:
@@ -293,26 +380,33 @@ def _recorre(texto, i, fin, lectura, literal=False, aritmetica=False):
 def _pasa_documentos(texto, i, lectura):
     """Desde `i`, donde empieza una línea, hasta después de los documentos pendientes. Uno sin cerrar no se salta: ante la
     duda, sus líneas se miran como órdenes."""
-    for antes, con_comillas, marca, con_tabuladores, donde in lectura.pendientes:
+    for donde, documento in lectura.pendientes:
+        marca = documento.marca
         renglon, unida = i, False
         while renglon < len(texto):
             fin = (texto.find("\n", renglon) + 1 or len(texto) + 1) - 1
-            linea = texto[renglon:fin].lstrip("\t") if con_tabuladores else texto[renglon:fin]
+            linea = texto[renglon:fin].lstrip("\t") if documento.con_tabuladores else texto[renglon:fin]
             if not unida and (linea == marca or lectura.en_sustitucion and linea.startswith(marca) and ")" in linea[len(marca) :]):
                 despues = min(fin + 1, len(texto)) if linea == marca else fin - len(linea) + len(marca)  # `$(… FIN)`
-                lectura.documentos.append((antes, con_comillas, texto[i:renglon], donde))
+                documento.cuerpo = texto[i:renglon]
+                _apunta(documento, donde, lectura)
                 lectura.sobra.append((i, despues))
                 i = despues
                 break
-            unida = not con_comillas and (len(linea) - len(linea.rstrip("\\"))) % 2 == 1  # una barra al final la une
+            unida = not documento.literal and (len(linea) - len(linea.rstrip("\\"))) % 2 == 1  # una barra al final la une
             renglon = fin + 1
     lectura.pendientes = []
     return i
 
 
+def _apunta(documento, donde, lectura):
+    lectura.marcas[donde] = f"<\0d{len(lectura.documentos)} "
+    lectura.documentos.append(documento)
+
+
 def _leer(texto, documento=False):
     """La `_Lectura` de un texto entero, con `limpio`: sin documentos ni comentarios, que `shlex` emparejaría sus
-    comillas, y con las líneas partidas ya unidas."""
+    comillas, y con las líneas partidas ya unidas. Hasta `seguro` se ha seguido sin perderse."""
     lectura, entero = _Lectura(), True
     try:
         _recorre(texto, 0, None, lectura, documento)
@@ -321,18 +415,21 @@ def _leer(texto, documento=False):
         lectura.sobra = [(desde, hasta) for desde, hasta in lectura.sobra if desde < lectura.hasta]
         for hallado in [] if documento else _DOCUMENTO.finditer(texto, lectura.hasta):
             antes = texto[: hallado.start()].rsplit("\n", 1)[-1]
-            lectura.documentos.append((antes, bool(hallado[1]), hallado[4], hallado.start()))
+            _apunta(_Documento(antes, bool(hallado[1]), hallado[2], False, hallado[4]), hallado.start(), lectura)
             lectura.sobra += [(hallado.start(), hallado.start(3)), (hallado.start(4), hallado.end())]
-    limpio, detras = texto, {donde: "" for *_, donde in lectura.documentos}
-    for desde, hasta in reversed(lectura.sobra):
-        limpio = limpio[:desde] + limpio[hasta:]
-        if desde in detras:
-            detras[desde] = limpio[desde:]
-    lectura.documentos = [(*documento, detras[donde]) for *documento, donde in lectura.documentos]
+    limpio, copiado, lectura.seguro = "", 0, None
+    for desde, hasta in sorted({*lectura.sobra, *((donde, donde) for donde in (*lectura.marcas, lectura.hasta))}):
+        limpio += texto[copiado:desde]
+        if desde == hasta == lectura.hasta:
+            lectura.seguro = len(limpio)
+        if desde == hasta and desde in lectura.marcas:
+            marca = lectura.marcas[desde]
+            limpio += " " + marca if marca[0] == "<" and not re.search(r"\s\d$", limpio[-2:]) else marca
+        copiado = max(copiado, hasta)
+    lectura.limpio = limpio + texto[copiado:]
     if not entero:  # ante la duda se mira todo, como si ninguna comilla lo hiciera texto
-        lectura.halladas += [h[1] or _sin_una_barra(h[2] or "") for h in _SUSTITUCION.finditer(limpio)]
-        limpio = limpio.replace("\\\n", " ")
-    lectura.limpio = limpio
+        sin_marcas = _ES_SUSTITUCION.sub("", re.sub(r"<\0d\d+ ", "", lectura.limpio))
+        lectura.halladas += [h[1] or _sin_una_barra(h[2] or "") for h in _SUSTITUCION.finditer(sin_marcas)]
     return lectura
 
 
@@ -345,22 +442,73 @@ def _sustituidas(lectura, hondura):
     return halladas
 
 
-def _de_otro_shell(parte, hondura):
-    r"""Las órdenes de lo que se da a `bash -c` o a `eval`.
+def _de_otro_shell(cruda, lectura, hondura):
+    r"""Las órdenes de un texto que ejecuta otro shell: lo que se da a `bash -c` o a `eval`, o le llega por una tubería.
+    Si dentro hay una sustitución, también se ejecuta lo que ella escriba.
 
     `shlex` deja sin quitar la barra de `` \` `` y la de `\$`. Entre comillas dobles se quita y entre simples se queda, y
     no se sabe cuáles eran: ante la duda, se mira de las dos maneras."""
-    halladas = ordenes(parte, hondura + 1)
-    sin_barras = re.sub(r"\\([`$])", r"\1", parte)
-    return halladas if sin_barras == parte else halladas + ordenes(sin_barras, hondura + 1)
+    halladas = []
+    parte = _ES_SUSTITUCION.sub("", cruda)
+    for texto in dict.fromkeys((parte, re.sub(r"\\([`$])", r"\1", parte))):
+        halladas += ordenes(texto, hondura + 1)
+    for cual in _ES_SUSTITUCION.findall(cruda):
+        halladas += ordenes(lectura.halladas[int(cual)], hondura + 1, al_shell=True)
+    return halladas
 
 
-def _simple(trozos, hondura):
-    partes, salidas, pendiente = [], [], None
+def _con_formato(partes):
+    """Lo que escribe `printf`, más o menos."""
+    formato, valores, escrito = partes[0], partes[1:], ""
+    while True:
+        quedaban = len(valores)
+        escrito += re.sub(r"%%|%[-+ #0-9.*]*[a-zA-Z]", lambda h: "%" if h[0] == "%%" else valores.pop(0) if valores else "", formato)
+        if not valores or len(valores) == quedaban:
+            return escrito
+
+
+def _escribe(orden):
+    """Lo que escribe una orden y se ve en ella misma. Unos `echo` entienden `\\n` y otros no: se mira de las dos maneras."""
+    partes = orden.crudas[1:]
+    if orden.programa == "echo":
+        while partes and re.fullmatch(r"-[neE]+", partes[0]):
+            partes = partes[1:]
+        texto = " ".join(partes)
+    elif orden.programa == "printf" and partes:
+        texto = _con_formato(partes[1:] if partes[0] == "--" and partes[1:] else partes)
+    else:
+        return []
+    return dict.fromkeys((texto, re.sub(r"\\(.)", lambda h: {"n": "\n", "t": "\t"}.get(h[1], h[1]), texto)))
+
+
+def _ejecuta(orden):
+    """Lo que una orden ejecuta de lo que lleva escrito."""
+    if orden.programa == "eval":
+        return [" ".join(orden.crudas[1:])]
+    if orden.programa in _SHELLS:
+        for opcion, valor in zip(orden.crudas[1:], orden.crudas[2:]):
+            if re.fullmatch(r"-\w*c", opcion):
+                return [valor]
+    return []
+
+
+def _lee_ordenes(orden):
+    """Si ejecuta lo que le llega. Vale con que nombre un shell: también lo es el de `docker exec -i x bash`."""
+    if orden.programa in ("source", "."):
+        return len(orden.partes) < 2 or bool(_ENTRADA.fullmatch(orden.partes[1]))
+    return orden.programa not in _LECTORES and any(os.path.basename(parte) in _SHELLS for parte in orden.partes)
+
+
+def _orden(trozos):
+    partes, salidas, cadenas, documentos, pendiente = [], [], [], [], None
     for trozo in trozos:
         if pendiente is not None:
             if ">" in pendiente:
-                salidas.append(trozo)
+                salidas.append(_ES_SUSTITUCION.sub("", trozo))
+            elif pendiente == "<<<":
+                cadenas.append(trozo)
+            elif hallado := _ES_DOCUMENTO.fullmatch(trozo):
+                documentos.append(int(hallado[1]))
             pendiente = None
         elif trozo and set(trozo) <= set("<>&|") and set(trozo) & set("<>"):
             pendiente = trozo
@@ -381,16 +529,9 @@ def _simple(trozos, hondura):
                 partes.pop(0)
         else:
             break
-    orden = Orden(partes, asignaciones, salidas)
-    dentro = []
-    if orden.programa in _SHELLS:
-        for indice, parte in enumerate(orden.partes[1:], 1):
-            if re.fullmatch(r"-\w*c", parte) and indice + 1 < len(orden.partes):
-                dentro = _de_otro_shell(orden.partes[indice + 1], hondura)
-                break
-    elif orden.programa == "eval":
-        dentro = _de_otro_shell(" ".join(orden.partes[1:]), hondura)
-    return [orden, *dentro]
+    orden = Orden([_ES_SUSTITUCION.sub("", p) for p in partes], [_ES_SUSTITUCION.sub("", a) for a in asignaciones], salidas)
+    orden.crudas, orden.cadenas, orden.documentos = partes, cadenas, documentos
+    return orden
 
 
 def escritos(orden):
