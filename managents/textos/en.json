@@ -668,6 +668,7 @@
   "una orden que se ejecuta aquí; se puede repetir, y valen todas juntas": "a command that runs here; can be repeated, and they all count together",
   "ejecutar aquí las órdenes de prueba sobre el commit puesto": "run the test commands here on the checked-out commit",
   "solo la orden número N": "only command number N",
+  "Sale con 0 solo si ya no falta ninguna orden por pasar. Con --solo N, si faltan otras, sale con 1 aunque esa haya pasado.": "Exits with 0 only when no command is left to pass. With --solo N, if others are missing, it exits with 1 even if that one passed.",
   "Fusión": "Merging",
   "sin GitHub, nadie exige las pruebas": "without GitHub, nobody requires the tests",
   "GitHub exige las pruebas en «{rama}»": "GitHub requires the tests on “{rama}”",
