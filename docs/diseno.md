@@ -249,7 +249,8 @@ dos partes:
 
 - **Lo que mide ManAgents**, de la transcripción, de git y de la bóveda: cómo acabó, cuánto duró y
   costó, qué órdenes ejecutó y cuáles fallaron, commits y ficheros de su rama, lo que dejó sin commit,
-  lo que escribió fuera de su sitio y las órdenes que parecen ir contra las reglas.
+  lo que escribió fuera de su sitio, las órdenes que parecen ir contra las reglas y los commits que
+  firmó como herramienta, que las reglas le piden no firmar. Es un aviso: no impide nada.
 - **Lo que afirma el agente**, cotejado. Cada afirmación llega con su prueba, una orden que ejecutó o un
   commit de su rama. ManAgents la busca y marca ✓ si la orden acabó con código 0 o el commit está en la
   rama, ✗ si la orden falló y — si no hay prueba.
