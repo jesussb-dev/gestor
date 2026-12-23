@@ -293,7 +293,10 @@ def main(argumentos, configuracion=None, claude=None):
     pruebas.add_argument("proyecto", nargs="?", help=t("por defecto, el de esta carpeta"))
     pruebas.add_argument("--ci", action="append", metavar="FLUJO", help=t("un flujo de GitHub Actions, por su nombre; se puede repetir"))
     pruebas.add_argument("--orden", action="append", metavar="ORDEN", help=t("una orden que se ejecuta aquí; se puede repetir, y valen todas juntas"))
-    probar = acciones.add_parser("probar", help=t("ejecutar aquí las órdenes de prueba sobre el commit puesto"))
+    probar = acciones.add_parser(
+        "probar", help=t("ejecutar aquí las órdenes de prueba sobre el commit puesto"),
+        epilog=t("Sale con 0 solo si ya no falta ninguna orden por pasar. Con --solo N, si faltan otras, sale con 1 aunque esa haya pasado."),
+    )
     probar.add_argument("--solo", type=int, metavar="N", help=t("solo la orden número N"))
     opciones = analizador.parse_args(argumentos)
     try:

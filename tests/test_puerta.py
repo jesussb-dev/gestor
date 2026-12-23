@@ -340,6 +340,21 @@ class LaOrden(ConGitHub):
         self.correr("pruebas", "Demo", "--orden", "true")
         self.assertEqual(self.controles.puerta(REPO).ci, [])
 
+    def test_por_tandas_sale_con_1_mientras_falte_alguna(self):
+        self.confirmar_algo("uno")
+        self.correr("activar", "Demo")
+        self.correr("pruebas", "Demo", "--orden", "true", "--orden", ":")
+        self.desde(self.repo)
+        codigo, dicho = self.correr("probar", "--solo", "1")
+        self.assertEqual(codigo, 1)
+        self.assertIn("faltan 1 de 2", dicho, "la suya pasó: el 1 es por la otra")
+        self.assertEqual(self.correr("probar", "--solo", "2")[0], 0)
+
+    def test_la_ayuda_de_probar_dice_con_que_codigo_sale(self):
+        with contextlib.redirect_stdout(io.StringIO()) as salida, self.assertRaises(SystemExit):
+            reglas.main(["probar", "--help"], self.conf)
+        self.assertIn("sale con 1 aunque esa haya pasado", " ".join(salida.getvalue().split()))
+
     def test_el_estado_ve_que_la_han_apagado(self):
         self.activar().guardar(ci=["CI"])
         self.git("config", f"{guardian.PUERTA}.enabled", "false")
