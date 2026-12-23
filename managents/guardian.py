@@ -91,8 +91,12 @@ _PREVIAS = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "}",
 _ASIGNACION = re.compile(r"[A-Za-z_]\w*\+?=")
 _DOCUMENTO = re.compile(r"(?<!<)<<(?!<)-?[ \t]*(['\"]?)([A-Za-z_][\w.-]*)\1([^\n]*)\n(.*?)(?<=\n)[ \t]*\2[ \t]*(?=\n|\)|$)", re.S)
 _SHELLS = {"sh", "bash", "zsh", "dash"}
-# `$(…)` o `…`. Una comilla invertida escapada es texto: se consume junto a su barra, para no abrir nada con ella.
+# `$(…)` o `…`, sin mirar en qué comillas están: solo para lo que `_recorre` no sabe seguir. Una comilla invertida
+# escapada es texto: se consume junto a su barra, para no abrir nada con ella.
 _SUSTITUCION = re.compile(r"\\[\\`]|\$\(([^()]*)\)|`((?:[^`\\]|\\.)*)`", re.S)
+_INVERTIDAS = re.compile(r"`((?:[^`\\]|\\.)*)`", re.S)
+_COMILLAS_SIMPLES = re.compile(r"'[^']*'|\$'(?:[^'\\]|\\.)*'", re.S)
+_COMENTARIO = re.compile(r"(?:(?<=[\s;&|()])|(?<![\s\S]))#[^\n]*")
 # Opciones de git y de gh que van antes del subcomando y llevan un valor detrás.
 _GLOBALES = {"git": {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--exec-path"}, "gh": {"-R", "--repo"}}
 
@@ -145,7 +149,7 @@ def ordenes(linea, hondura=0):
         if set(re.findall(r"[\w.-]+", antes)) & _SHELLS:
             halladas.extend(ordenes(hallado[4] if hallado[1] else _sin_una_barra(hallado[4]), hondura + 1))
         if not hallado[1]:  # sin comillas en la marca, el shell sustituye dentro del documento, lo lea quien lo lea
-            halladas.extend(_sustituidas(hallado[4], hondura))
+            halladas.extend(_sustituidas(hallado[4], hondura, documento=True))
         return hallado[3] + "\n"
 
     limpia = _DOCUMENTO.sub(sin_documento, linea).replace("\\\n", " ")
@@ -166,16 +170,67 @@ def ordenes(linea, hondura=0):
     return halladas + _sustituidas(limpia, hondura)
 
 
-def _sustituidas(texto, hondura):
-    return [orden for hallado in _SUSTITUCION.finditer(texto)
-            for orden in ordenes(hallado[1] or _sin_una_barra(hallado[2] or ""), hondura + 1)]
+def _recorre(texto, i, fin, halladas, literal):
+    """Desde `i` hasta pasar `fin`, apunta en `halladas` lo que el shell sustituye. `ValueError` si algo no se cierra.
+
+    `literal`: dentro de comillas dobles o de un documento, donde una comilla simple y un `#` son texto."""
+    while i < len(texto):
+        if texto[i] == fin:
+            return i + 1
+        if texto[i] == "\\":
+            i += 2
+        elif texto[i] == "`":
+            hallado = _INVERTIDAS.match(texto, i)
+            if not hallado:
+                raise ValueError("comilla invertida sin cerrar")
+            dentro = _sin_una_barra(hallado[1])
+            halladas.append(dentro.replace('\\"', '"') if literal else dentro)
+            i = hallado.end()
+        elif texto.startswith("$(", i):
+            cierre = _recorre(texto, i + 2, ")", [], False)  # lo de dentro lo mira `ordenes`, con lo que anide
+            halladas.append(texto[i + 2 : cierre - 1])
+            i = cierre
+        elif texto.startswith("${", i):
+            i = _recorre(texto, i + 2, "}", halladas, literal)
+        elif literal:
+            i += 1
+        elif texto[i] == '"':
+            i = _recorre(texto, i + 1, '"', halladas, True)
+        elif texto[i] == "(" and fin == ")":
+            i = _recorre(texto, i + 1, ")", halladas, False)
+        elif hallado := _COMILLAS_SIMPLES.match(texto, i) or (fin != "}" and _COMENTARIO.match(texto, i)):
+            i = hallado.end()
+        elif texto[i] == "'":
+            raise ValueError("comilla simple sin cerrar")
+        else:
+            i += 1
+    if fin:
+        raise ValueError(f"falta {fin}")
+    return i
 
 
-def _sin_comillas_dobles(parte):
-    r"""Lo que `shlex` deja sin quitar entre comillas dobles: la barra de `` \` `` y la de `\$`.
+def _sustituidas(texto, hondura, documento=False):
+    dentro = []
+    try:
+        _recorre(texto, 0, None, dentro, documento)
+    except (ValueError, RecursionError):  # ante la duda se mira todo, como si ninguna comilla lo hiciera texto
+        dentro += [hallado[1] or _sin_una_barra(hallado[2] or "") for hallado in _SUSTITUCION.finditer(texto)]
+    halladas = []
+    for linea in dentro:
+        halladas += ordenes(linea, hondura + 1)
+        if linea.startswith("("):  # `$((…))`: en la aritmética, las comillas simples no hacen texto lo de dentro
+            halladas += _sustituidas(linea, hondura + 1, documento=True)
+    return halladas
 
-    No se sabe si las comillas eran simples, y ahí la barra se queda: ante la duda, se mira como si ejecutara."""
-    return re.sub(r"\\([`$])", r"\1", parte)
+
+def _de_otro_shell(parte, hondura):
+    r"""Las órdenes de lo que se da a `bash -c` o a `eval`.
+
+    `shlex` deja sin quitar la barra de `` \` `` y la de `\$`. Entre comillas dobles se quita y entre simples se queda, y
+    no se sabe cuáles eran: ante la duda, se mira de las dos maneras."""
+    halladas = ordenes(parte, hondura + 1)
+    sin_barras = re.sub(r"\\([`$])", r"\1", parte)
+    return halladas if sin_barras == parte else halladas + ordenes(sin_barras, hondura + 1)
 
 
 def _simple(trozos, hondura):
@@ -209,10 +264,10 @@ def _simple(trozos, hondura):
     if orden.programa in _SHELLS:
         for indice, parte in enumerate(orden.partes[1:], 1):
             if re.fullmatch(r"-\w*c", parte) and indice + 1 < len(orden.partes):
-                dentro = ordenes(_sin_comillas_dobles(orden.partes[indice + 1]), hondura + 1)
+                dentro = _de_otro_shell(orden.partes[indice + 1], hondura)
                 break
     elif orden.programa == "eval":
-        dentro = ordenes(_sin_comillas_dobles(" ".join(orden.partes[1:])), hondura + 1)
+        dentro = _de_otro_shell(" ".join(orden.partes[1:]), hondura)
     return [orden, *dentro]
 
 

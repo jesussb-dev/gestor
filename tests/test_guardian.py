@@ -96,6 +96,54 @@ class LasOrdenes(unittest.TestCase):
             with self.subTest(linea):
                 self.assertIn("gh pr merge 3", textos(linea))
 
+    def test_entre_comillas_simples_o_con_el_dolar_escapado_es_texto(self):
+        """Comprobado con bash: en ninguna de estas se ejecuta."""
+        for linea in (
+            "echo 'usa `gh pr merge 3` y ya'",
+            "echo 'usa $(gh pr merge 3) y ya'",
+            r'echo "usa \$(gh pr merge 3) y ya"',
+            "cat <<FIN\n\\$(gh pr merge 3)\nFIN",
+            r"echo $'it\'s `gh pr merge 3`'",
+            "echo hola # it's `gh pr merge 3`",
+        ):
+            with self.subTest(linea):
+                self.assertFalse([t for t in textos(linea) if t.startswith("gh pr merge")])
+
+    def test_una_comilla_simple_que_no_abre_nada_no_esconde_lo_que_se_ejecuta(self):
+        """Comprobado con bash: en todas estas, lo de dentro llega a ejecutarse."""
+        for linea in (
+            '''echo "it's `gh pr merge 3` it's"''',
+            r"echo \'`gh pr merge 3`\'",
+            "# it's\necho \"`gh pr merge 3`\" # it's",
+            "cat <<FIN\nit's $(gh pr merge 3) it's\nFIN",
+            '''echo "${x:-'$(gh pr merge 3)'}"''',
+            "f() {\necho ${x:- #} \"`gh pr merge 3`\"\n}; f",
+            '''echo "$(case a in a) echo "it's `gh pr merge 3`";; esac)"''',  # no se sabe seguir: se mira todo
+            r'''echo "`echo \"'\" \`gh pr merge 3\` \"'\"`"''',
+            r'bash -c "echo \$(gh pr merge 3)"',
+            "bash -c 'echo \"$(gh pr merge 3)\"'",
+            r"bash -c '\``gh pr merge 3`\`'",
+            r"eval 'echo \\`gh pr merge 3`'",
+            "bash <<FIN\necho \\$(gh pr merge 3)\nFIN",
+            "echo $((1+'$(gh pr merge 3)'))",  # en la aritmética, las simples no hacen texto
+        ):
+            with self.subTest(linea):
+                self.assertIn("gh pr merge 3", textos(linea))
+
+    def test_ve_la_sustitucion_con_parentesis_dentro(self):
+        for linea in (
+            'echo "$(gh pr merge 3 $(echo x))"',
+            'echo "$(gh pr merge 3 "(a)")"',
+            'echo "$(gh pr merge 3 \')\')"',
+            'echo "$(echo "$(echo "$(echo "$(echo "$(gh pr merge 3)")")")")"',
+        ):
+            with self.subTest(linea):
+                self.assertTrue([t for t in textos(linea) if t.startswith("gh pr merge 3")])
+
+    def test_muy_anidada_no_lo_atasca(self):
+        orden = "from managents import guardian; guardian.ordenes('echo ' + '$((1+' * 30 + '1' + '))' * 30)"
+        subprocess.run([sys.executable, "-c", orden], cwd=Path(__file__).parents[1], timeout=20, check=True)
+
     def test_en_que_ficheros_escribe(self):
         for linea, ruta in (
             ("cat > A.java <<'FIN'\nclass A {}\nFIN", "A.java"),
