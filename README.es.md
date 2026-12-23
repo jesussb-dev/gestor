@@ -166,6 +166,16 @@ managents reglas permitir fusion-con-commit   # una excepción, para una sola ve
 managents reglas desactivar MiProyecto
 ```
 
+**Fusionar solo con las pruebas en verde.** Si GitHub protege la rama principal, las pruebas las exige el servidor. Si
+el repo es privado y su plan no admite protegerla, `activar` pone una puerta local: no se sube directamente a la rama
+principal, y `gh pr merge` solo pasa si las pruebas de ese commit exacto están en verde. Tú dices cuáles valen, un
+flujo de GitHub Actions u órdenes que se ejecutan en tu equipo:
+
+```bash
+managents reglas pruebas MiProyecto --ci CI --orden "npm test"
+managents reglas probar                       # ejecuta las órdenes y apunta el commit
+```
+
 Las excepciones las das tú desde tu terminal; al agente se le rechaza esa orden. Hace falta Claude Code
 2.1.295 o posterior y un git que admita ganchos en su configuración (probado con 2.56). Nada de esto se sube
 al repo del proyecto.

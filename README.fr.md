@@ -168,6 +168,16 @@ managents reglas permitir fusion-avec-commit   # une exception, pour une seule f
 managents reglas desactivar MonProjet
 ```
 
+**Fusionner seulement si les tests passent.** Si GitHub protège la branche principale, c'est le serveur qui exige les
+tests. Si le dépôt est privé et que son offre ne permet pas de la protéger, `activar` met en place une barrière locale :
+rien n'est poussé directement sur la branche principale, et `gh pr merge` ne passe que si les tests de ce commit précis
+ont réussi. Vous dites lesquels comptent, un workflow GitHub Actions ou des commandes exécutées sur votre machine :
+
+```bash
+managents reglas pruebas MonProjet --ci CI --orden "npm test"
+managents reglas probar                       # exécute les commandes et note le commit
+```
+
 Vous accordez les exceptions depuis votre propre terminal ; cette commande est refusée à l'agent. Il faut Claude
 Code 2.1.295 ou plus récent et un git qui accepte des hooks dans sa configuration (testé avec 2.56). Rien de tout
 cela n'est ajouté au dépôt du projet.

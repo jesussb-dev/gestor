@@ -1,12 +1,13 @@
 """El guardián: decide si una acción incumple una regla, siempre igual y sin que intervenga un modelo.
 
 Lo ejecutan Claude Code, antes de cada herramienta, y git, antes de mover una rama. Corre suelto
-(`python3 -I -S guardian.py claude|agente|git`), copiado a los datos de ManAgents junto a un `ajustes.json`
+(`python3 -I -S guardian.py claude|agente|git|subida`), copiado a los datos de ManAgents junto a un `ajustes.json`
 que dice dónde están las skills y qué se apunta: por eso no importa nada del paquete.
 
 - `claude`: una sesión con una persona delante. Cambiar los propios controles se le pregunta.
 - `agente`: el agente autónomo. Cambiarlos se rechaza.
 - `git`: el suceso `reference-transaction`, que `--no-verify` no se salta.
+- `subida`: el suceso `pre-push`, solo en los proyectos con la puerta local de fusión.
 
 Si algo falla aquí dentro, la acción se rechaza: un control que se abre al romperse no es un control.
 El diseño, con lo que no garantiza, está en `docs/diseno-reglas.md`.
@@ -36,6 +37,19 @@ MENSAJES = {
         "ganchos": "Los ganchos de git de este proyecto no se apagan ni se cambian desde una sesión.",
         "mando": "Activar, desactivar o permitir reglas lo hace la persona desde su terminal, no el agente.",
         "controles": "{fichero} es parte de los controles que vigilan esta sesión: cambiarlo lo decide la persona.",
+        "fusion": "Puerta de fusión de {repo}: {motivo}",
+        "fusion_sin_commit": "pasa --match-head-commit {sha}, el commit entero que se va a fusionar.",
+        "fusion_sin_pr": "GitHub no contesta por esa PR y no se sabe qué se fusionaría ({error}).",
+        "fusion_sin_pruebas": "falta decir qué pruebas valen. Lo hace la persona desde su terminal: managents reglas pruebas --help",
+        "fusion_sin_verde": "las pruebas de {sha} no constan en verde.",
+        "fusion_ci": "En GitHub, el flujo «{flujo}»: {estado}.",
+        "fusion_local": "Aquí faltan {faltan} de {total} órdenes de prueba. Con ese commit puesto y sin cambios: managents reglas probar",
+        "fusion_otra_via": "se fusiona y se sube con una PR y «gh pr merge», que es donde se miran las pruebas.",
+        "ci_nada": "no ha corrido sobre ese commit",
+        "ci_mal": "sin acabar o en rojo ({cuales})",
+        "ci_saltada": "no ha llegado a probar nada",
+        "subida": "A «{principal}» no se sube directamente: abre una rama y una PR.",
+        "sin_puerta": "la puerta de fusión está puesta en git, pero falta {ruta}. Que la persona repita: managents reglas activar",
         "averia": "El guardián de ManAgents ha fallado y, por seguridad, rechaza la acción: {error}",
         "rota": "{ruta}: {error}",
     },
@@ -47,6 +61,19 @@ MENSAJES = {
         "ganchos": "This project's git hooks are not turned off or changed from a session.",
         "mando": "Enabling, disabling or allowing rules is done by the person from their terminal, not by the agent.",
         "controles": "{fichero} is part of the controls that watch this session: changing it is the person's decision.",
+        "fusion": "Merge gate of {repo}: {motivo}",
+        "fusion_sin_commit": "pass --match-head-commit {sha}, the full commit that is going to be merged.",
+        "fusion_sin_pr": "GitHub does not answer for that PR, so what would be merged is unknown ({error}).",
+        "fusion_sin_pruebas": "nobody has said which tests count. The person does it from their terminal: managents reglas pruebas --help",
+        "fusion_sin_verde": "the tests of {sha} are not on record as passing.",
+        "fusion_ci": "On GitHub, the “{flujo}” workflow: {estado}.",
+        "fusion_local": "Here, {faltan} of {total} test commands are missing. With that commit checked out and no changes: managents reglas probar",
+        "fusion_otra_via": "merging and uploading go through a PR and “gh pr merge”, which is where the tests are checked.",
+        "ci_nada": "it has not run on that commit",
+        "ci_mal": "unfinished or failed ({cuales})",
+        "ci_saltada": "it did not get to test anything",
+        "subida": "“{principal}” is not pushed to directly: open a branch and a PR.",
+        "sin_puerta": "the merge gate is set in git, but {ruta} is missing. The person has to repeat: managents reglas activar",
         "averia": "The ManAgents guardian failed and, to be safe, rejects the action: {error}",
         "rota": "{ruta}: {error}",
     },
@@ -378,6 +405,124 @@ class Memoria:
         return True
 
 
+# ---------------------------------------------------------------- la puerta local de fusión
+
+PUERTA = "hook.managents-puerta"  # su sección en la configuración de git del proyecto
+DE_LA_PUERTA = ("puerta-fusion", "puerta-subida")  # para dar excepciones, como a una regla
+_BUENAS = {"SUCCESS", "NEUTRAL", "SKIPPED"}
+_REPO_EN_URL = re.compile(r"github\.com[^:/]*[:/]+(?:\d+/)?([\w.-]+/[\w.-]+)")
+# Opciones de `gh pr merge` y de `gh api` que llevan un valor detrás.
+_CON_VALOR = {
+    "-A", "--author-email", "-b", "--body", "-F", "--body-file", "-t", "--subject", "--match-head-commit", "-R", "--repo",
+    "-X", "--method", "-f", "--raw-field", "--field", "-H", "--header", "--input", "-q", "--jq", "--template", "--cache", "--hostname", "-p", "--preview",
+}
+_MUTACIONES = re.compile(r"mergePullRequest|mergeBranch|enablePullRequestAutoMerge|createCommitOnBranch|updateRefs?\b")
+_DE_GITHUB = re.compile(r"(?i)^mcp__.*github.*__(merge_pull_request|enable_pr_auto_merge|push_files|create_or_update_file|delete_file)$")
+
+
+class SinPuerta(Exception):
+    """La puerta está puesta en git y falta su fichero: no se sabe qué exige."""
+
+
+def repo_de(texto):
+    """`dueño/repo` de una dirección de GitHub o de lo que admite `gh -R`, en minúsculas; None si no lo es."""
+    hallado = _REPO_EN_URL.search(texto)
+    if not hallado and not re.fullmatch(r"([\w.-]+/)?[\w.-]+/[\w.-]+", texto):
+        return None
+    return (hallado[1] if hallado else "/".join(texto.split("/")[-2:])).lower().removesuffix(".git")
+
+
+class Puerta:
+    """Qué se exige para fusionar en un repo, y qué commits han pasado aquí sus pruebas.
+
+    La persona dice qué vale: `ci`, los flujos de GitHub Actions, u `ordenes`, las que se ejecutan aquí. No
+    se adivina: un verde puede ser de un revisor que no prueba nada."""
+
+    def __init__(self, propia, repo):
+        self.repo = repo.lower()
+        base = Path(propia) / "puertas"
+        self.fichero = base / f"{self.repo.replace('/', '--')}.json"
+        self.pases = base / f"{self.repo.replace('/', '--')}.pases"
+        try:
+            self.datos = json.loads(self.fichero.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            self.datos = {}
+
+    principal = property(lambda self: self.datos["principal"])
+    activa = property(lambda self: bool(self.datos.get("activa")))
+    ci = property(lambda self: self.datos.get("ci") or [])
+    ordenes = property(lambda self: self.datos.get("ordenes") or [])
+
+    def guardar(self, **cambios):
+        self.datos = {**self.datos, "repo": self.repo, **cambios}
+        self.fichero.parent.mkdir(parents=True, exist_ok=True)
+        temporal = self.fichero.with_name(f".{self.fichero.name}.tmp")
+        temporal.write_text(json.dumps(self.datos, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(temporal, self.fichero)
+
+    def apuntar(self, commit, orden):
+        """Una línea por orden que pasa: dos pases a la vez no se pisan."""
+        with open(self.pases, "a", encoding="utf-8") as fichero:
+            fichero.write(json.dumps([commit, orden], ensure_ascii=False) + "\n")
+
+    def faltan(self, commit):
+        """Las órdenes de prueba que no constan en verde sobre ese commit."""
+        try:
+            lineas = self.pases.read_text(encoding="utf-8").splitlines()
+        except FileNotFoundError:
+            lineas = []
+        pasadas = [json.loads(linea) for linea in lineas]
+        return [orden for orden in self.ordenes if [commit, orden] not in pasadas]
+
+
+def puerta_de_carpeta(propia, carpeta):
+    """La puerta del repo de esa carpeta, también desde un worktree; None si no la tiene puesta."""
+    if not os.path.isdir(carpeta):
+        return None
+    puesta = _ejecutar(["git", "config", "--get", f"{PUERTA}.command"], carpeta).stdout.split()
+    if not puesta:
+        return None
+    puerta = Puerta(propia, puesta[-1])
+    if not puerta.activa:
+        raise SinPuerta(str(puerta.fichero))
+    return puerta
+
+
+def puerta_de_repo(propia, repo):
+    puerta = Puerta(propia, repo)
+    return puerta if puerta.activa else None
+
+
+def estado_del_flujo(flujo, comprobaciones):
+    """None si ese flujo está en verde; si no, (clave del mensaje, comprobaciones que lo impiden)."""
+    suyas = [c for c in comprobaciones if c.get("workflowName") == flujo]
+    if not suyas:
+        return "ci_nada", []
+    malas = [str(c.get("name")) for c in suyas if c.get("conclusion") not in _BUENAS]  # sin acabar no trae conclusión
+    if malas:
+        return "ci_mal", malas
+    return None if any(c["conclusion"] == "SUCCESS" for c in suyas) else ("ci_saltada", [])
+
+
+def _de_gh(orden):
+    """(palabras sueltas, opciones → valor) de una orden de `gh`."""
+    palabras, opciones, partes = [], {}, [*orden.globales, *orden.partes[1:]]
+    while partes:
+        parte = partes.pop(0)
+        if not parte.startswith("-") or parte == "-":
+            palabras.append(parte)
+        elif parte.startswith("--") and "=" in parte:
+            clave, _, valor = parte.partition("=")
+            opciones[clave] = valor
+        elif parte in _CON_VALOR:
+            opciones[parte] = partes.pop(0) if partes else ""
+        elif not parte.startswith("--") and parte[:2] in _CON_VALOR:
+            opciones[parte[:2]] = parte[2:].removeprefix("=")  # `-XPUT`
+        else:
+            opciones[parte] = ""
+    return palabras, opciones
+
+
 # ---------------------------------------------------------------- Claude Code
 
 _LECTORES = {"cat", "head", "tail", "less", "more", "grep", "rg", "ls", "wc", "stat", "file", "diff", "cmp", "jq", "find", "sha256sum", "echo", "test", "["}
@@ -465,6 +610,8 @@ class Guardian:
         entrada = aviso.get("tool_input")
         entrada = entrada if isinstance(entrada, dict) else {}
         carpeta = aviso.get("cwd") or os.getcwd()
+        if _DE_GITHUB.match(str(aviso.get("tool_name"))):
+            return self._mirar_herramienta_de_github(entrada, aviso["tool_name"])
         if isinstance(entrada.get("command"), str):
             return self._mirar_orden(entrada["command"], carpeta, aviso)
         ruta = entrada.get("file_path") or entrada.get("notebook_path")
@@ -504,9 +651,11 @@ class Guardian:
         return None
 
     def _mirar_orden(self, linea, carpeta, aviso):
-        preguntar = None
+        preguntar, aqui = None, carpeta
         for orden in ordenes(linea):
-            if orden.programa == "managents" and orden.partes[1:2] in (["reglas"], ["rules"]) and orden.partes[2:3] != ["estado"]:
+            if orden.programa == "cd" and len(orden.partes) > 1:
+                aqui = os.path.join(aqui, os.path.expanduser(orden.partes[-1]))
+            if orden.programa == "managents" and orden.partes[1:2] in (["reglas"], ["rules"]) and orden.partes[2:3] not in (["estado"], ["probar"]):
                 return "deny", self._di("mando")
             if _sin_verificar(orden):
                 return "deny", self._di("sin_verificar")
@@ -528,7 +677,100 @@ class Guardian:
                     continue
                 if not self.memoria.gastar(regla.id, "claude"):
                     return "deny", self.de_regla(regla)
+            if orden.programa == "gh":
+                decision = self._mirar_gh(orden, aqui)
+                if decision:
+                    return decision
         return preguntar
+
+    # ------------------------------------------------------------ la puerta local de fusión
+
+    def _mirar_gh(self, orden, carpeta):
+        palabras, opciones = _de_gh(orden)
+        fusiona = palabras[:2] == ["pr", "merge"] and not {"--help", "-h", "--disable-auto"} & set(opciones)
+        if not fusiona and palabras[:1] != ["api"]:
+            return None
+        dicho = [opciones.get("-R") or opciones.get("--repo"), *palabras[1:]]
+        dicho += [a.split("=", 1)[1] for a in orden.asignaciones if a.startswith("GH_REPO=")]
+        if fusiona:
+            repo = next((repo_de(d) for d in dicho if d and ("github.com" in d or d not in palabras)), None)
+        else:
+            en_ruta = re.search(r"(?:^|/)repos/([\w.-]+/[\w.-]+)", " ".join(palabras[1:]))
+            repo = en_ruta[1] if en_ruta else None
+        try:
+            puerta = puerta_de_repo(self.propia, repo) if repo else puerta_de_carpeta(self.propia, carpeta)
+        except SinPuerta as error:
+            return "deny", self._di("sin_puerta", ruta=error)
+        if puerta is None:
+            return None
+        if fusiona:
+            motivo = self._no_se_fusiona(puerta, palabras[2:3], opciones, orden, carpeta)
+            if motivo and self.memoria.gastar("puerta-fusion", "claude"):
+                return None
+            return motivo and ("deny", f"{self._di('fusion', repo=puerta.repo, motivo=motivo)}\n{self._di('excepcion', id='puerta-fusion')}")
+        return self._otra_via(puerta) if self._escribe_en_la_principal(palabras, opciones, orden, puerta) else None
+
+    def _no_se_fusiona(self, puerta, pr, opciones, orden, carpeta):
+        """Por qué no se puede fusionar esa PR, o None si las pruebas de su commit constan en verde."""
+        if not puerta.ci and not puerta.ordenes:
+            return self._di("fusion_sin_pruebas")
+        consulta = _ejecutar(["gh", "pr", "view", *pr, "-R", puerta.repo, "--json", "headRefOid,statusCheckRollup"], carpeta) if pr else (
+            _ejecutar(["gh", "pr", "view", "--json", "headRefOid,statusCheckRollup"], carpeta))
+        if consulta.returncode != 0:
+            return self._di("fusion_sin_pr", error=consulta.stderr.strip()[:200])
+        datos = json.loads(consulta.stdout)
+        commit = datos["headRefOid"]
+        if opciones.get("--match-head-commit") != commit:
+            return self._di("fusion_sin_commit", sha=commit)
+        dicho = [self._di("fusion_sin_verde", sha=commit[:8])]
+        estados = {flujo: estado_del_flujo(flujo, datos.get("statusCheckRollup") or []) for flujo in puerta.ci}
+        if puerta.ci and not any(estados.values()):
+            return None
+        for flujo, estado in estados.items():
+            if estado:
+                dicho.append(self._di("fusion_ci", flujo=flujo, estado=self._di(estado[0], cuales=", ".join(estado[1][:5]))))
+        if puerta.ordenes:
+            faltan = puerta.faltan(commit)
+            if not faltan:
+                return None
+            dicho.append(self._di("fusion_local", faltan=len(faltan), total=len(puerta.ordenes)))
+        return " ".join(dicho)
+
+    @staticmethod
+    def _escribe_en_la_principal(palabras, opciones, orden, puerta):
+        """Si una llamada a la API fusiona o mueve la rama principal sin pasar por `gh pr merge`."""
+        if palabras[1:2] == ["graphql"]:
+            return bool(_MUTACIONES.search(orden.texto))
+        metodo = (opciones.get("-X") or opciones.get("--method") or "").upper()
+        con_datos = {"-f", "-F", "--field", "--raw-field", "--input"} & set(opciones)
+        if metodo == "GET" or not metodo and not con_datos:
+            return False
+        principal = re.escape(puerta.principal)
+        return bool(re.search(rf"/pulls/\d+/merge$|/merges$|/git/refs/heads/{principal}$|/contents/|/merge-upstream$", " ".join(palabras[1:2]).split("?")[0]))
+
+    def _otra_via(self, puerta):
+        return "deny", self._di("fusion", repo=puerta.repo, motivo=self._di("fusion_otra_via"))
+
+    def _mirar_herramienta_de_github(self, entrada, herramienta):
+        """Un servidor MCP de GitHub fusiona y sube sin pasar por la terminal."""
+        puerta = puerta_de_repo(self.propia, f"{entrada.get('owner')}/{entrada.get('repo')}")
+        if puerta is None or "merge" not in herramienta.lower() and entrada.get("branch") not in (None, "", puerta.principal):
+            return None
+        return self._otra_via(puerta)
+
+    def subida(self, lineas, carpeta):
+        """Lo que se sube directamente a la rama principal. Estrenarla en un remoto vacío sí se puede."""
+        try:
+            puerta = puerta_de_carpeta(self.propia, carpeta)
+        except SinPuerta as error:
+            return [self._di("sin_puerta", ruta=error)]
+        if puerta is None:
+            return []
+        for linea in lineas:
+            _, _, remota, habia = linea.rsplit(maxsplit=3)
+            if remota == f"refs/heads/{puerta.principal}" and habia.strip("0") and not self.memoria.gastar("puerta-subida", "git"):
+                return [f"{self._di('subida', principal=puerta.principal)}\n{self._di('excepcion', id='puerta-subida')}"]
+        return []
 
     def despues(self, aviso):
         """Apunta la skill que se acaba de cargar, o su fichero si se ha leído entero."""
@@ -636,16 +878,18 @@ def main(argumentos, entrada=None, salida=None, propia=None):
     entrada, salida = entrada or sys.stdin, salida or sys.stdout
     propia = Path(propia or Path(__file__).resolve().parent)
     modo, textos, aviso = argumentos[0], MENSAJES["es"], {}
+    de_git = modo in ("git", "subida")
     if modo == "git" and argumentos[1:] != ["prepared"]:
         return 0  # es la fase en la que se rechaza; en las demás no hay nada que decidir
     try:
-        if modo != "git":
+        if not de_git:
             aviso = json.load(entrada)
         ajustes = json.loads((propia / "ajustes.json").read_text(encoding="utf-8"))
         textos = MENSAJES.get(ajustes.get("idioma"), textos)
-        if modo == "git":
-            guardian = Guardian(cargar(ajustes["skills"]), Memoria(propia), ajustes["skills"], propia, modo, ajustes.get("idioma"))
-            faltas = guardian.transaccion(entrada.read().splitlines(), os.getcwd())
+        if de_git:
+            reglas = cargar(ajustes["skills"]) if modo == "git" else Reglas({}, [])
+            guardian = Guardian(reglas, Memoria(propia), ajustes["skills"], propia, modo, ajustes.get("idioma"))
+            faltas = (guardian.transaccion if modo == "git" else guardian.subida)(entrada.read().splitlines(), os.getcwd())
             if faltas:
                 print("\n".join(dict.fromkeys(faltas)), file=sys.stderr)
             return 1 if faltas else 0
@@ -653,7 +897,7 @@ def main(argumentos, entrada=None, salida=None, propia=None):
         return 0
     except Exception as error:
         motivo = textos["averia"].format(error=f"{type(error).__name__}: {error}")
-        if modo != "git" and aviso.get("hook_event_name") == "PreToolUse":
+        if not de_git and aviso.get("hook_event_name") == "PreToolUse":
             _responder("deny", motivo, salida)
             return 0
         print(motivo, file=sys.stderr)
