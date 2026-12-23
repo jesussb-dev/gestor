@@ -295,7 +295,7 @@ def main(argumentos, configuracion=None, claude=None):
     pruebas.add_argument("--orden", action="append", metavar="ORDEN", help=t("una orden que se ejecuta aquí; se puede repetir, y valen todas juntas"))
     probar = acciones.add_parser(
         "probar", help=t("ejecutar aquí las órdenes de prueba sobre el commit puesto"),
-        epilog=t("Sale con 0 solo si ya no falta ninguna orden por pasar. Con --solo N, si faltan otras, sale con 1 aunque esa haya pasado."),
+        epilog=t("Sale con 0 si ya no falta ninguna orden por pasar. Con --solo N, si esa ha pasado, aunque falten otras: para fusionar hacen falta todas."),
     )
     probar.add_argument("--solo", type=int, metavar="N", help=t("solo la orden número N"))
     opciones = analizador.parse_args(argumentos)

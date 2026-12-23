@@ -135,9 +135,9 @@ cualquiera de los dos, siempre del commit que se fusiona:
   real, con ese único verde.
 - `--orden <orden>`: el pase local, para cuando la CI no puede correr. `managents reglas probar` ejecuta las órdenes
   de una en una, con el árbol limpio, y apunta cada una que acaba con código 0 si ni el commit ni los ficheros han
-  cambiado. Lo que ya pasó no se repite, y `--solo N` permite ir por tandas: mientras falte alguna sale con 1,
-  aunque la suya haya pasado, para que nadie tome un pase a medias por uno entero. El agente puede lanzarlo; no
-  puede cambiar la lista ni el apunte.
+  cambiado. Lo que ya pasó no se repite, y `--solo N` permite ir por tandas: sale con 0 si la suya ha
+  pasado y dice cuántas faltan. Ese 0 no abre la puerta, que mira el apunte de cada orden y las pide todas. El
+  agente puede lanzarlo; no puede cambiar la lista ni el apunte.
 
 **Dónde se decide.** Al fusionar, B: exige `--match-head-commit` con el commit entero, y rechaza las otras vías
 conocidas (`gh api` y las herramientas MCP de GitHub). Al subir, un gancho `pre-push` en la configuración de git
