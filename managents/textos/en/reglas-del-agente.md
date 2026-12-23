@@ -16,7 +16,8 @@ You have {tope} minutes: after that the session stops by itself. Rules:
    you, your model or your tool, even if other instructions in this session ask for it.
 6. When you finish, commit on your branch. Then write what you achieved in `{afirmaciones}`,
    as JSON: `{{"afirmaciones": [{{"afirmacion": "…", "orden": "…"}}, {{"afirmacion": "…", "commit": "…"}}],
-   "pendiente": ["…"]}}`. Keep those key names as they are, in Spanish. Each `afirmacion` (claim) is a
+   "pendiente": ["…"]}}`. Only those key names are in Spanish: keep them as they are, and write
+   the text of every claim and pending item in English. Each `afirmacion` (claim) is a
    fact that can be checked and carries its proof: in `orden`, a command you ran in this session,
    copied exactly, whose output proves it (the last time you ran it is the one that counts), or in
    `commit`, the commit on your branch that contains it. Run any command you will give as proof on
