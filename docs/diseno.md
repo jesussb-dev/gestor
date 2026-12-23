@@ -99,6 +99,12 @@ la bóveda, sus notas y su línea en `Inicio.md`.
 La ficha nace corta y sin gastar tokens. Con «Definirlo con Claude» se abre además una sesión que pregunta
 y la completa. Es una segunda petición: si la sesión no se abre, el proyecto ya está creado.
 
+### Las reglas de un proyecto
+
+«Reglas…», al final de la columna izquierda, enseña qué controles están puestos de verdad, mirándolo en ese momento, y
+los activa. Quitarlos, dar una excepción o decir qué pruebas valen va solo por la terminal
+([por qué](diseno-reglas.md#el-panel)).
+
 ### Borrar un proyecto
 
 «Borrar proyecto…», al final de la columna izquierda, pide dos confirmaciones: la primera enseña qué se
@@ -368,6 +374,7 @@ Todas las rutas de `/api/` exigen la llave. Las de la terminal están en el docu
 | `POST /api/sesion`, `POST /api/ficha` | Abrir o reanudar una sesión; crear la ficha |
 | `POST /api/borrar` | Borrar una conversación |
 | `GET /api/baja?nombre=`, `POST /api/baja` | Qué se borraría de un proyecto y qué lo impide; borrarlo, con `confirmacion` |
+| `GET /api/reglas?nombre=`, `POST /api/reglas` | Qué controles de las reglas están puestos; activarlos |
 | `GET /api/servicios?nombre=`, `POST /api/servicio` | Estado de los servicios; arrancar o parar |
 | `GET /api/registro?nombre=&servicio=` | Registro de un servicio |
 | `GET /api/agentes?nombre=`, `GET /api/agente?nombre=&id=` | Agentes de un proyecto; registro de uno |

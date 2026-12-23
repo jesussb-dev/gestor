@@ -125,6 +125,15 @@ Igual, en cualquiera de los dos idiomas. Borra todos los de la demostración, qu
 node herramientas/navegador/borrar-proyecto.mjs $T    # capturas en $T
 ```
 
+## Las reglas
+
+Igual, en cualquiera de los dos idiomas. Convierte el primer proyecto de la demostración en un repo con una regla, así
+que necesita una recién arrancada:
+
+```bash
+node herramientas/navegador/reglas.mjs $T             # capturas en $T
+```
+
 ## Los idiomas
 
 Igual, con la demostración en inglés. Recorre la página, avisa de cualquier texto que siga en español teniendo

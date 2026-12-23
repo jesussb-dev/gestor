@@ -166,6 +166,8 @@ managents reglas permitir fusion-con-commit   # una excepción, para una sola ve
 managents reglas desactivar MiProyecto
 ```
 
+«Reglas…», al final de la ficha del proyecto en el panel, enseña ese mismo estado y también los activa.
+
 **Fusionar solo con las pruebas en verde.** Si GitHub protege la rama principal, las pruebas las exige el servidor. Si
 el repo es privado y su plan no admite protegerla, `activar` pone una puerta local: no se sube directamente a la rama
 principal, y `gh pr merge` solo pasa si las pruebas de ese commit exacto están en verde. Tú dices cuáles valen, un

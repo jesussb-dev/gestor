@@ -51,6 +51,7 @@ const PARAR = ['M7 7h10v10H7z'];
 const AGENTE = ['M12 3v3', 'M10 3h4', 'M6 6h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z', 'M9 11v2', 'M15 11v2', 'M2 11v3', 'M22 11v3'];
 const TERMINAL = ['M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z', 'M7 9l3 3-3 3', 'M13 15h4'];
 const PAPELERA = ['M4 7h16', 'M10 11v6', 'M14 11v6', 'M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12', 'M9 7V4h6v3'];
+const ESCUDO = ['M12 3l8 3v6c0 4.500-3.200 7.800-8 9-4.800-1.200-8-4.500-8-9V6z', 'M9 12l2 2 4-4'];
 const ATRAS = ['M19 12H5', 'M11 18l-6-6 6-6'];
 const SERVIDOR = ['M5 4h14a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z', 'M5 13h14a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z', 'M8 7.500h.01', 'M8 16.500h.01'];
 
@@ -452,10 +453,15 @@ function pintarIdentidad() {
       clase: 'mt-4 inline-flex items-center gap-1.5 text-sm text-enlace underline decoration-enlace/40 underline-offset-4 hover:decoration-enlace',
       href: `obsidian://open?path=${encodeURIComponent(`${d.notas}/Ficha.md`)}`,
     }, icono(FUERA, 14), t('Abrir en Obsidian')),
-    h('p', { clase: 'mt-6 border-t border-niebla/15 pt-3' }, h('button', {
-      clase: 'inline-flex items-center gap-1.5 text-xs text-tinta-3 transition-colors hover:text-coral focus-visible:text-coral disabled:cursor-wait disabled:opacity-50',
-      type: 'button', 'data-foco': 'borrar-proyecto', on: { click: (suceso) => abrirBaja(suceso.currentTarget, d.nombre) },
-    }, icono(PAPELERA, 13), t('Borrar proyecto…')))));
+    h('div', { clase: 'mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-niebla/15 pt-3' },
+      d.existe && h('button', {
+        clase: 'inline-flex items-center gap-1.5 text-xs text-tinta-3 transition-colors hover:text-tinta focus-visible:text-tinta disabled:cursor-wait disabled:opacity-50',
+        type: 'button', 'data-foco': 'reglas', on: { click: (suceso) => abrirReglas(suceso.currentTarget, d.nombre) },
+      }, icono(ESCUDO, 13), t('Reglas…')),
+      h('button', {
+        clase: 'inline-flex items-center gap-1.5 text-xs text-tinta-3 transition-colors hover:text-coral focus-visible:text-coral disabled:cursor-wait disabled:opacity-50',
+        type: 'button', 'data-foco': 'borrar-proyecto', on: { click: (suceso) => abrirBaja(suceso.currentTarget, d.nombre) },
+      }, icono(PAPELERA, 13), t('Borrar proyecto…')))));
 }
 
 // ---------- Centro: sesiones ----------
@@ -1893,6 +1899,80 @@ function pintarNombreDeBaja(datos) {
   });
   cuerpoBaja.replaceChildren(formulario);
   campo.focus();
+}
+
+// ---------- Las reglas de un proyecto ----------
+
+// Qué controles están puestos de verdad, mirándolo al abrir. Desde aquí solo se activan: lo que los afloja
+// (desactivar, permitir, decir qué pruebas valen) va por la terminal de la persona (`Panel.activar_reglas`).
+const tituloReglas = h('h2', { id: 'titulo-reglas', clase: 'border-b border-niebla/15 px-5 py-3.5 font-titulo text-2xl leading-tight wrap-anywhere' });
+const cuerpoReglas = h('div', { clase: 'max-h-[70vh] overflow-y-auto px-5 py-4 text-sm' });
+const ventanaReglas = h('dialog', {
+  clase: 'm-auto w-[min(34rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-niebla/20 bg-panel/95 p-0 text-tinta shadow-2xl backdrop:bg-abismo/75 backdrop:backdrop-blur-sm',
+  'aria-labelledby': 'titulo-reglas',
+}, tituloReglas, cuerpoReglas);
+document.body.append(ventanaReglas);
+
+async function abrirReglas(boton, nombre) {
+  boton.disabled = true;
+  try {
+    const datos = await api(`/api/reglas?nombre=${encodeURIComponent(nombre)}`);
+    if (estado.elegido !== nombre) return; // mientras contestaba se ha pasado a otro
+    pintarReglas(datos);
+    ventanaReglas.showModal();
+    ventanaReglas.querySelector('[data-foco="cerrar-reglas"]').focus();
+  } catch (error) {
+    fallo(error);
+  } finally {
+    boton.disabled = false;
+  }
+}
+
+function filaDeControl(control) {
+  const [marca, color, dicho] = control.puesto ? ['✓', 'text-verde', t('Puesto')]
+    : control.puesto === false ? ['✗', 'text-coral', t('Sin poner')] : ['–', 'text-tinta-3', t('No se exige')];
+  return h('li', { clase: 'grid grid-cols-[1rem_minmax(0,1fr)] gap-1.5' },
+    h('span', { clase: `font-bold ${color}`, role: 'img', 'aria-label': dicho }, marca),
+    h('div', { clase: 'wrap-anywhere' }, h('span', { clase: 'font-semibold' }, control.nombre),
+      control.detalle && h('p', { clase: 'text-xs leading-snug text-tinta-2' }, control.detalle)));
+}
+
+function pintarReglas(datos, motivo) {
+  tituloReglas.textContent = t('Reglas de «{proyecto}»', { proyecto: datos.proyecto });
+  const activar = datos.falta && h('button', { clase: `${BOTON} disabled:cursor-wait disabled:opacity-50`, type: 'button', 'data-foco': 'activar-reglas' },
+    icono(ESCUDO, 13), datos.activas ? t('Poner lo que falta') : t('Activar'));
+  if (activar) activar.addEventListener('click', () => activarReglas(datos.proyecto, activar));
+  cuerpoReglas.replaceChildren(...[
+    h('p', { clase: 'text-tinta-2' }, t('Hacen cumplir las reglas de tus skills: rechazan la orden, el fichero o el commit que las incumple.')),
+    h('ul', { clase: 'mt-4 grid gap-2.5' }, datos.controles.map(filaDeControl)),
+    datos.hecho && h('div', { clase: 'mt-4 rounded-lg border border-verde/50 bg-verde/8 px-3 py-2.5', role: 'status' }, datos.hecho.map((frase) => h('p', {}, frase))),
+    h('p', { clase: 'mt-4 text-xs leading-relaxed text-tinta-3' },
+      enTrozos('Quitarlos, dar una excepción o decir qué pruebas valen se hace solo desde tu terminal, para que un agente no pueda pedirlo aquí: {orden}', { orden: h('code', { clase: 'text-tinta-2 select-all' }, datos.desactivar) })),
+    motivo && h('p', { clase: 'mt-3 wrap-anywhere text-coral', role: 'alert' }, motivo),
+    h('div', { clase: 'mt-5 flex justify-end gap-2' },
+      h('button', { clase: BOTON, type: 'button', 'data-foco': 'cerrar-reglas', on: { click: () => ventanaReglas.close() } }, t('Cerrar')), activar),
+  ].filter(Boolean));
+}
+
+async function activarReglas(nombre, boton) {
+  boton.disabled = true;
+  let datos, motivo;
+  try {
+    try {
+      datos = await api('/api/reglas', { proyecto: nombre });
+    } catch (error) {
+      if (error instanceof SinLlave) throw error;
+      motivo = error.message;
+      datos = await api(`/api/reglas?nombre=${encodeURIComponent(nombre)}`); // al fallar se deshace: ya no es lo de antes
+    }
+  } catch (error) {
+    ventanaReglas.close();
+    fallo(error);
+    return;
+  }
+  if (!ventanaReglas.open || estado.elegido !== nombre) return; // se cerró mientras contestaba
+  pintarReglas(datos, motivo);
+  ventanaReglas.querySelector('[data-foco="cerrar-reglas"]').focus();
 }
 
 async function archivarHechas() {

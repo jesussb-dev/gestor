@@ -679,5 +679,14 @@
   "Hay una prueba vacía.": "There is an empty test.",
   "Ninguna: no se puede fusionar.": "None: nothing can be merged.",
   "No hay orden número {numero}.": "There is no command number {numero}.",
-  "Falta {ruta}. Repite: managents reglas activar": "{ruta} is missing. Repeat: managents reglas activar"
+  "Falta {ruta}. Repite: managents reglas activar": "{ruta} is missing. Repeat: managents reglas activar",
+  "Reglas…": "Rules…",
+  "Reglas de «{proyecto}»": "Rules of “{proyecto}”",
+  "Puesto": "In place",
+  "Sin poner": "Not in place",
+  "No se exige": "Not required",
+  "Activar": "Enable",
+  "Poner lo que falta": "Add what is missing",
+  "Hacen cumplir las reglas de tus skills: rechazan la orden, el fichero o el commit que las incumple.": "They enforce the rules of your skills: they reject the command, file or commit that breaks them.",
+  "Quitarlos, dar una excepción o decir qué pruebas valen se hace solo desde tu terminal, para que un agente no pueda pedirlo aquí: {orden}": "Removing them, granting an exception or saying which tests count is done only from your terminal, so that an agent cannot ask for it here: {orden}"
 }

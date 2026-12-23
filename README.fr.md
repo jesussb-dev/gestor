@@ -168,6 +168,8 @@ managents reglas permitir fusion-avec-commit   # une exception, pour une seule f
 managents reglas desactivar MonProjet
 ```
 
+« Rules… », en bas de la fiche du projet dans le panneau, montre ce même état et permet aussi de les activer.
+
 **Fusionner seulement si les tests passent.** Si GitHub protège la branche principale, c'est le serveur qui exige les
 tests. Si le dépôt est privé et que son offre ne permet pas de la protéger, `activar` met en place une barrière locale :
 rien n'est poussé directement sur la branche principale, et `gh pr merge` ne passe que si les tests de ce commit précis

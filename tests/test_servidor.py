@@ -2,8 +2,10 @@ import base64
 import http.client
 import io
 import json
+import os
 import queue
 import re
+import shutil
 import socket
 import struct
 import subprocess
@@ -15,7 +17,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from managents import agentes, config, idioma, informe, servicios, servidor, sesiones, terminales, vivo
+from managents import agentes, config, idioma, informe, puerta, reglas, servicios, servidor, sesiones, terminales, vivo
+from tests.test_reglas import REGLA
 from tests.test_servicios import Maquina, contenedor
 
 TOKEN = "token-de-prueba"
@@ -658,6 +661,99 @@ class BorrarProyecto(ConServidor):
         self.assertEqual(datos["impedimentos"], [])
         self.assertIn("Servicio «Infraestructura»: Cannot connect", datos["avisos"][1])
         self.assertEqual(self.borrar()[0], 200)
+
+
+class LasReglas(ConServidor):
+    """Con git de verdad y un `claude` que solo dice su versión."""
+
+    def setUp(self):
+        super().setUp()
+        raiz = self.repo.parents[1]
+        limpio = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        entorno = mock.patch.dict(os.environ, {**limpio, "HOME": str(raiz), "GIT_CONFIG_NOSYSTEM": "1"}, clear=True)
+        entorno.start()
+        self.addCleanup(entorno.stop)
+        subprocess.run(["git", "init", "-q", "-b", "main"], cwd=self.repo, check=True)
+        skill = reglas.skills(self.configuracion) / "una"
+        skill.mkdir(parents=True)
+        (skill / "reglas.json").write_text(json.dumps({"lectura": ["*.sql"], "reglas": [REGLA]}))
+        self.claude = raiz / "claude"
+        self.version("2.1.357")
+        self.panel.herramienta.claude = str(self.claude)
+        self.ajustes = self.repo / ".claude" / "settings.local.json"
+
+    def version(self, cual):
+        self.claude.write_text(f"#!/bin/sh\necho '{cual} (Claude Code)'\n")
+        self.claude.chmod(0o755)
+
+    def mirar(self):
+        estado, datos = self.pedir("GET", "/api/reglas?nombre=Demo")
+        self.assertEqual(estado, 200, datos)
+        return datos
+
+    def activar(self, **mas):
+        estado, datos = self.pedir("POST", "/api/reglas", {"proyecto": "Demo"}, **mas)
+        if estado == 409 and "Este git no admite" in datos["error"]:
+            self.skipTest("este git no admite ganchos en la configuración")
+        return estado, datos
+
+    def puestos(self, datos):
+        return [control["puesto"] for control in datos["controles"]]
+
+    def test_mirar_dice_que_falta_y_no_toca_nada(self):
+        datos = self.mirar()
+        self.assertEqual((self.puestos(datos), datos["activas"], datos["falta"]), ([False, False, False, None], False, True))
+        self.assertEqual(datos["desactivar"], "managents reglas desactivar Demo")
+        self.assertFalse(self.ajustes.exists() or reglas.carpeta(self.configuracion).exists())
+
+    def test_activar_los_pone_de_verdad(self):
+        estado, datos = self.activar()
+        self.assertEqual((estado, self.puestos(datos), datos["falta"]), (200, [True, True, True, None], False))
+        self.assertIn("Demo: 1 reglas y 1 skills", datos["hecho"][0])
+        self.assertIn("PreToolUse", json.loads(self.ajustes.read_text())["hooks"])
+        self.assertEqual(self.puestos(self.mirar()), [True, True, True, None])
+
+    def test_sin_puerta_local_falta_y_sin_decir_las_pruebas_ya_no(self):
+        privado = puerta.Situacion(puerta.LOCAL, "yo/demo", "main")
+        with mock.patch.object(puerta, "situacion", return_value=puerta.Situacion(puerta.SIN_GITHUB)):
+            self.activar()
+        with mock.patch.object(puerta, "situacion", return_value=privado):
+            datos = self.mirar()
+            self.assertEqual((self.puestos(datos), datos["activas"], datos["falta"]), ([True, True, True, False], True, True))
+            datos = self.activar()[1]
+            self.assertEqual((self.puestos(datos)[-1], datos["falta"]), (False, False))
+            self.assertIn("managents reglas pruebas", datos["controles"][-1]["detalle"])
+
+    def test_si_no_se_puede_dice_por_que_y_no_deja_nada(self):
+        self.version("2.1.200")
+        estado, datos = self.activar()
+        self.assertEqual(estado, 409)
+        self.assertIn("2.1.295", datos["error"])
+        self.assertFalse(self.ajustes.exists())
+        self.panel.herramienta.claude = str(self.claude) + "-que-no-esta"
+        self.assertIn("No se pudo ejecutar", self.activar()[1]["error"])
+
+    def test_si_el_disco_no_deja_se_dice_y_no_es_un_error_interno(self):
+        (self.repo / ".claude").write_text("un fichero donde va la carpeta")
+        for metodo, ruta, cuerpo in (("GET", "/api/reglas?nombre=Demo", None), ("POST", "/api/reglas", {"proyecto": "Demo"})):
+            estado, datos = self.pedir(metodo, ruta, cuerpo)
+            self.assertEqual((estado, ".claude" in datos["error"]), (409, True), datos)
+
+    def test_desde_aqui_no_se_afloja_nada(self):
+        self.activar()
+        for cuerpo in ({"accion": "desactivar"}, {"activar": False}, {"permitir": "x"}, {"ordenes": ["true"]}):
+            with self.subTest(cuerpo):
+                self.pedir("POST", "/api/reglas", {"proyecto": "Demo", **cuerpo})
+                self.assertEqual(self.puestos(self.mirar()), [True, True, True, None])
+        self.assertFalse((reglas.carpeta(self.configuracion) / "permisos").exists())
+
+    def test_ni_sin_llave_ni_sin_carpeta(self):
+        self.assertEqual(self.activar(token="otra")[0], 403)
+        self.assertFalse(self.ajustes.exists())
+        shutil.rmtree(self.repo)
+        for metodo, ruta, cuerpo in (("GET", "/api/reglas?nombre=Demo", None), ("POST", "/api/reglas", {"proyecto": "Demo"})):
+            estado, datos = self.pedir(metodo, ruta, cuerpo)
+            self.assertEqual((estado, "Esta carpeta no existe" in datos["error"]), (409, True))
 
 
 class BorrarConversaciones(ConServidor):
