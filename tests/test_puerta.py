@@ -151,6 +151,7 @@ class AlFusionar(ConSkills):
 
     def test_el_agente_puede_probar_y_no_decir_que_vale(self):
         self.assertEqual(self.bash("managents reglas probar --solo 1"), (None, ""))
+        self.assertEqual(self.bash(r'gh pr create --title "La ayuda de \`managents reglas probar\` dice"'), (None, ""))
         self.assertEqual(self.bash("managents reglas pruebas --orden true")[0], "deny")
         self.assertEqual(self.bash(f"echo x >> {self.puerta.pases}")[0], "ask")
 
