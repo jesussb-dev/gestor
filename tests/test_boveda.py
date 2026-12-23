@@ -186,6 +186,37 @@ class LeerBitacora(unittest.TestCase):
         self.assertEqual([e.titulo for e in entradas], ["2026-11-12 · Segunda sesión"])
 
 
+class AnadirABitacora(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.ruta = Path(tmp.name) / "Bitacora.md"
+
+    def titulos(self):
+        return [e.titulo for e in boveda.leer_bitacora(self.ruta.read_text(encoding="utf-8"))]
+
+    def test_va_encima_de_la_mas_reciente_y_lo_demas_no_cambia(self):
+        self.ruta.write_text(BITACORA, encoding="utf-8")
+        boveda.anadir_a_bitacora(self.ruta, "## 2026-11-13 · Tercera\n\n- Hecho: lo tercero")
+        self.assertEqual(self.titulos(), ["2026-11-13 · Tercera", "2026-11-12 · Segunda sesión", "2026-11-10 · Primera sesión"])
+        self.assertEqual(self.ruta.read_text(encoding="utf-8").replace("## 2026-11-13 · Tercera\n\n- Hecho: lo tercero\n\n", ""), BITACORA)
+
+    def test_una_entrada_de_ejemplo_dentro_de_un_comentario_no_cuenta(self):
+        self.ruta.write_text("# Bitácora\n\n<!--\n## AAAA-MM-DD · Ejemplo\n-->\n\n## 2026-11-10 · Una\n", encoding="utf-8")
+        boveda.anadir_a_bitacora(self.ruta, "## 2026-11-13 · Otra")
+        self.assertEqual(self.titulos(), ["2026-11-13 · Otra", "2026-11-10 · Una"])
+
+    def test_sin_entradas_o_sin_fichero_tambien(self):
+        for antes in (None, "", "# Bitácora — Demo", "# Bitácora — Demo\n"):
+            with self.subTest(antes=antes):
+                self.ruta.unlink(missing_ok=True)
+                if antes is not None:
+                    self.ruta.write_text(antes, encoding="utf-8")
+                boveda.anadir_a_bitacora(self.ruta, "## 2026-11-13 · Primera")
+                self.assertTrue(self.ruta.read_text(encoding="utf-8").startswith("# Bitácora — "))
+                self.assertIn("\n\n## 2026-11-13 · Primera\n", self.ruta.read_text(encoding="utf-8"))
+
+
 class SeguirPor(unittest.TestCase):
     def test_saca_el_paso_siguiente_de_la_entrada(self):
         entrada = boveda.leer_bitacora(BITACORA, 1)[0]

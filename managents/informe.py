@@ -3,8 +3,8 @@
 El informe no lo escribe el agente sino ManAgents, con lo que dejan tres fuentes que el agente no
 puede maquillar: la transcripción de su sesión (cada orden con su resultado, los ficheros que
 escribió, las skills que cargó, si acabó su turno), git (los commits de su rama, lo que dejó sin
-commit) y la bóveda (la bitácora, la tarea). Lo único que pone el agente son sus afirmaciones, en
-un JSON, y cada una lleva su prueba: la orden exacta que la demuestra o el commit que la contiene.
+commit) y la bóveda (la bitácora, la tarea). Lo único que pone el agente, en un JSON, son lo que cuenta
+para su entrada en la bitácora, que también escribe ManAgents (`entrada`), y sus afirmaciones, y cada una lleva su prueba: la orden exacta que la demuestra o el commit que la contiene.
 ManAgents busca esa prueba y marca la afirmación con lo que encontró; si no hay prueba, lo dice.
 
 La transcripción llega como `Transcripcion`, que no depende de la herramienta: la de Claude Code
@@ -467,6 +467,27 @@ def leer_afirmaciones(ruta):
     if len(lista) > MAS_AFIRMACIONES:
         avisos.append(t("Solo se cotejan las {maximo} primeras de {total}.", maximo=MAS_AFIRMACIONES, total=len(lista)))
     return afirmaciones, pendientes, " ".join(avisos) or None
+
+
+def leer_entrada(ruta):
+    """(hecho, pregunta) que el agente deja junto a sus afirmaciones para la bitácora; None en el que falte."""
+    try:
+        datos = json.loads(Path(ruta).read_text(encoding="utf-8")) if ruta else None
+    except (OSError, ValueError):  # por qué no se lee ya lo dice `leer_afirmaciones`, en el informe
+        datos = None
+    valores = (datos.get(clave) for clave in ("hecho", "pregunta")) if isinstance(datos, dict) else (None, None)
+    return tuple(_una_linea(valor) if isinstance(valor, str) and valor.strip() else None for valor in valores)
+
+
+def entrada(fecha, tarea, hecho, pregunta, guardado, rama):
+    """La entrada de un agente en la bitácora. `rama` es lo que dijo git (`Rama`)."""
+    lineas = [t("## {fecha} · Agente · {tarea}", fecha=fecha, tarea=tarea), ""]
+    lineas += [f"- {t(campo)}: {valor}" for campo, valor in ((marca("Hecho"), hecho), (marca("Pregunta"), pregunta)) if valor]
+    lineas.append(t("- Informe → `{informe}`", informe=guardado))
+    if rama.nombre:
+        commit = f" · `{rama.commits[0][0][:8]}`" if rama.commits else ""
+        lineas.append(f"- {t('Rama y commit')}: `{rama.nombre}`{commit}")
+    return "\n".join(lineas)
 
 
 def _normal(orden):
@@ -1095,6 +1116,13 @@ def apuntar(datos, identificador, apunte):
     ruta = _apunte(datos, identificador)
     ruta.parent.mkdir(parents=True, exist_ok=True)
     boveda._escribir(ruta, json.dumps(apunte, ensure_ascii=False, indent=1))
+
+
+def anotar_entrada(datos, identificador):
+    """Que su entrada ya está en la bitácora: si la persona la borra, no se vuelve a poner."""
+    apunte = leer_apunte(datos, identificador) or {}
+    apunte["en_la_bitacora"] = True
+    apuntar(datos, identificador, apunte)
 
 
 def anotar_parada(datos, identificador, momento):

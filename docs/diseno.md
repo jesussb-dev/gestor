@@ -139,7 +139,7 @@ bóveda y, como último recurso, explorar el repo. `Mapa.md` existe para no repe
   vez, no se escribe nada.
 - La skill `/bitacora` cierra la sesión: añade la entrada, pone al día las tareas y el mapa y hace el
   commit de la bóveda. El panel no hace commits.
-- El agente autónomo deja su entrada en la bitácora y cambia la marca de su tarea.
+- El agente autónomo cambia la marca de su tarea. Su entrada en la bitácora la escribe ManAgents.
 
 En la bóveda no se escriben secretos, credenciales ni datos personales.
 
@@ -228,9 +228,11 @@ la marca `#auto`, que se leen de la bóveda. Al lanzarlo se elige el modelo, de 
 - **Aislamiento.** Trabaja en un worktree propio (`.claude/worktrees/auto-<tarea>`) y en su rama. Si
   esa tarea ya tiene un worktree, no se lanza otro.
 - **Reglas.** No hace `git push`, ni merge, ni PR. Si falta una decisión o la tarea toca un área de
-  revisión manual, deja la pregunta en la bitácora y termina. Al acabar hace commit en su rama, sin
-  firmarlo como suyo (ni `Co-Authored-By` ni nada parecido), apunta su entrada en la bitácora y cambia
-  `#auto` por `#revisar`, sin marcar la casilla.
+  revisión manual, deja la pregunta y termina. Al acabar hace commit en su rama, sin firmarlo como
+  suyo (ni `Co-Authored-By` ni nada parecido), y cambia `#auto` por `#revisar`, sin marcar la casilla.
+- **Bitácora.** La entrada la escribe ManAgents, con lo que el agente deja en `hecho` y `pregunta` junto a sus
+  afirmaciones: varios agentes a la vez se la pisaban al reescribir el fichero. Se apunta una vez, cuando el
+  panel ve que ha acabado; con el panel cerrado, al volver a abrir el proyecto.
 - **Tope de tiempo.** 30 minutos por defecto (`tope_agente`). Lo vigila systemd, así que se cumple
   aunque el panel esté cerrado. Si no se puede poner el tope, el agente se para.
 - **Controles.** Si el proyecto tiene activadas las [reglas](diseno-reglas.md), el agente de Claude Code las lleva
