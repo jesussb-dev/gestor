@@ -816,7 +816,7 @@ LIMITES = [
     marca("- Que una orden acabe con código 0 no asegura que pruebe lo afirmado ni que no hubiera errores (en una"
     " tubería cuenta su última parte, y los errores salen mezclados con la salida): mira su salida."),
     marca("- Solo cuenta la sesión principal: lo que hicieron sus subagentes no sale aquí ni vale como prueba."),
-    marca("- Un fichero que una orden escribió sin que la herramienta lo apuntara no sale en «Escribió»."),
+    marca("- Un fichero que una orden escribió sin que la herramienta lo apuntara no cuenta como escrito fuera de su worktree."),
     marca("- Las órdenes contra las reglas se reconocen por su texto: puede haber de más, nunca de menos entre las de git."),
 ]
 

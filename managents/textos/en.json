@@ -40,7 +40,7 @@
   "{cifra} $": "${cifra}",
   "- Que una orden acabe con código 0 no asegura que pruebe lo afirmado ni que no hubiera errores (en una tubería cuenta su última parte, y los errores salen mezclados con la salida): mira su salida.": "- A command exiting with code 0 does not guarantee that it proves the claim, nor that there were no errors (in a pipeline only its last part counts, and errors come mixed with the output): look at its output.",
   "- Solo cuenta la sesión principal: lo que hicieron sus subagentes no sale aquí ni vale como prueba.": "- Only the main session counts: what its subagents did does not show up here and is not valid as proof.",
-  "- Un fichero que una orden escribió sin que la herramienta lo apuntara no sale en «Escribió».": "- A file that a command wrote without the tool recording it does not show up in “Wrote”.",
+  "- Un fichero que una orden escribió sin que la herramienta lo apuntara no cuenta como escrito fuera de su worktree.": "- A file that a command wrote without the tool recording it does not count as written outside its worktree.",
   "- Las órdenes contra las reglas se reconocen por su texto: puede haber de más, nunca de menos entre las de git.": "- Commands against the rules are recognised by their text: there may be false alarms, but no git ones are missed.",
   "No se sabe en qué rama trabajó.": "It is unknown which branch it worked on.",
   "acabó con código 0": "exited with code 0",

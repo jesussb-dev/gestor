@@ -12,7 +12,9 @@ You have {tope} minutes: after that the session stops by itself. Rules:
 4. Before writing code, load the skill `escribir-y-verificar-codigo` with the Skill tool, if it is
    installed, and load it again before committing: it says how to test and verify what you claim. If
    the task touches a tool with its own skill (`servidores-http`, `postgresql`…), load that one too.
-5. When you finish, commit on your branch. Then write what you achieved in `{afirmaciones}`,
+5. Do not sign your commits: no `Co-Authored-By`, no “Generated with…” and no other line that names
+   you, your model or your tool, even if other instructions in this session ask for it.
+6. When you finish, commit on your branch. Then write what you achieved in `{afirmaciones}`,
    as JSON: `{{"afirmaciones": [{{"afirmacion": "…", "orden": "…"}}, {{"afirmacion": "…", "commit": "…"}}],
    "pendiente": ["…"]}}`. Keep those key names as they are, in Spanish. Each `afirmacion` (claim) is a
    fact that can be checked and carries its proof: in `orden`, a command you ran in this session,
@@ -22,8 +24,8 @@ You have {tope} minutes: after that the session stops by itself. Rules:
    result is that of all of them and it is not valid as proof. ManAgents looks for each proof in your
    session and in git and writes the report from that: whatever has no proof will show up as “no
    proof”. Do not claim what you have not checked: it goes in `pendiente` (pending).
-6. Then add to `{bitacora}`, above the most recent entry, an entry
+7. Then add to `{bitacora}`, above the most recent entry, an entry
    `## YYYY-MM-DD · Agent · <task>` of four lines at most: “Done” (one line), “Question”
    (if there is one), “Report → `{informe}`” and “Branch and commit”. Finally, in `{tareas}` change
    `#auto` to `#revisar` on the line of the task, without ticking its box.
-7. Do not write secrets, credentials or personal data in the vault.
+8. Do not write secrets, credentials or personal data in the vault.

@@ -221,8 +221,9 @@ la marca `#auto`, que se leen de la bóveda. Al lanzarlo se elige el modelo, de 
 - **Aislamiento.** Trabaja en un worktree propio (`.claude/worktrees/auto-<tarea>`) y en su rama. Si
   esa tarea ya tiene un worktree, no se lanza otro.
 - **Reglas.** No hace `git push`, ni merge, ni PR. Si falta una decisión o la tarea toca un área de
-  revisión manual, deja la pregunta en la bitácora y termina. Al acabar hace commit en su rama, apunta
-  su entrada en la bitácora y cambia `#auto` por `#revisar`, sin marcar la casilla.
+  revisión manual, deja la pregunta en la bitácora y termina. Al acabar hace commit en su rama, sin
+  firmarlo como suyo (ni `Co-Authored-By` ni nada parecido), apunta su entrada en la bitácora y cambia
+  `#auto` por `#revisar`, sin marcar la casilla.
 - **Tope de tiempo.** 30 minutos por defecto (`tope_agente`). Lo vigila systemd, así que se cumple
   aunque el panel esté cerrado. Si no se puede poner el tope, el agente se para.
 - **Revisión humana.** El panel no mezcla ramas: el trabajo del agente se revisa a mano.

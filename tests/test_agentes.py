@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 
-from managents import agentes, boveda, config, servicios
+from managents import agentes, boveda, config, idioma, servicios
 from tests.test_servicios import Maquina
 
 ID = "cb35fa6e"
@@ -175,6 +175,13 @@ class Instrucciones(Base):
             self.assertIn(regla, texto.replace("No preguntes", "no preguntes"))
         self.assertIn(str(self.notas / "Bitacora.md"), texto)
         self.assertIn(str(self.notas / "Tareas.md"), texto)
+
+    def test_en_los_dos_idiomas_prohiben_firmar_los_commits(self):
+        self.addCleanup(idioma.poner, idioma.actual())
+        for codigo, regla in (("es", "No firmes tus commits: ni `Co-Authored-By`"), ("en", "Do not sign your commits: no `Co-Authored-By`")):
+            with self.subTest(codigo):
+                idioma.poner(codigo)
+                self.assertIn(regla, agentes.instrucciones(self.proyecto, self.configuracion, self.tarea))
 
     def test_piden_las_afirmaciones_con_su_prueba_donde_las_buscara_managents(self):
         rutas = (self.notas / "Informes" / "a.afirmaciones.json", self.notas / "Informes" / "a.md")
