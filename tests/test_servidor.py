@@ -17,7 +17,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from managents import agentes, config, idioma, informe, puerta, reglas, servicios, servidor, sesiones, terminales, vivo
+from managents import agentes, boveda, config, idioma, informe, puerta, reglas, servicios, servidor, sesiones, terminales, vivo
 from tests.test_reglas import REGLA
 from tests.test_servicios import Maquina, contenedor
 
@@ -1715,6 +1715,93 @@ class Agentes(ConServidor):
         self.assertEqual(estado, 200)
         self.assertEqual((datos["estado"], datos["guardado"]), ("borrador", None))
         self.assertTrue(datos["informe"].startswith("# Informe del agente · Tercera, para el agente"))
+
+    # ---- Su entrada en la bitácora ----
+
+    CUENTA = {**DICE, "hecho": "La tercera lista\n## funciona", "pregunta": "¿Y la cuarta?"}
+
+    def bitacora(self):
+        return boveda.leer_bitacora((self.notas / "Bitacora.md").read_text(encoding="utf-8"))
+
+    def test_al_acabar_managents_apunta_su_entrada_con_lo_que_dejo(self):
+        antes = self.bitacora()
+        self.acabado(*self.PRUEBAS, self.FIN, afirmaciones=self.CUENTA)
+        self.pedir("GET", "/api/agentes?nombre=Demo")
+        nueva, *resto = self.bitacora()
+        self.assertEqual(resto, antes)
+        self.assertEqual(nueva.titulo, "2026-12-20 · Agente · Tercera, para el agente")
+        lineas = nueva.cuerpo.splitlines()
+        # En una línea: un salto no abre otra entrada.
+        self.assertEqual(lineas[:2], ["- Hecho: La tercera lista ## funciona", "- Pregunta: ¿Y la cuarta?"])
+        self.assertEqual(lineas[2], f"- Informe → `{self.apunte()['informe']}`")
+        self.assertTrue(lineas[3].startswith("- Rama y commit: `worktree-auto-tercera-para-el-agente`"), lineas[3])
+        self.assertIn("Bitácora: tiene una entrada que apunta a este informe.", self.borrador().read_text(encoding="utf-8"))
+
+    def test_la_entrada_se_apunta_una_vez_y_si_la_persona_la_borra_no_vuelve(self):
+        self.acabado(*self.PRUEBAS, self.FIN, afirmaciones=self.CUENTA)
+        antes = (self.notas / "Bitacora.md").read_text(encoding="utf-8")
+        for _ in range(2):
+            self.pedir("GET", "/api/agentes?nombre=Demo")
+            self.borrador().unlink()  # que el informe se rehaga
+            self.panel._informes.clear()
+        self.assertEqual([e.titulo for e in self.bitacora()].count("2026-12-20 · Agente · Tercera, para el agente"), 1)
+        (self.notas / "Bitacora.md").write_text(antes, encoding="utf-8")
+        self.pedir("GET", "/api/agentes?nombre=Demo")
+        self.assertTrue(self.borrador().is_file())
+        self.assertEqual((self.notas / "Bitacora.md").read_text(encoding="utf-8"), antes)
+
+    def test_no_se_apunta_mientras_trabaja_ni_si_no_dejo_que_apuntar_ni_si_ya_la_escribio(self):
+        fichero = self.notas / "Bitacora.md"
+        original = fichero.read_text(encoding="utf-8")
+        self.acabado(*self.PRUEBAS, estado="working", afirmaciones=self.CUENTA)
+        self.pedir("GET", f"/api/informe?nombre=Demo&id={self.CORTO}")
+        self.assertEqual(fichero.read_text(encoding="utf-8"), original)
+        sesion = self.sesion(sessionId=OTRO_ID, state="done")
+        del sesion["pid"]
+        self.hay(sesion)
+        ruta = Path(self.apunte()["afirmaciones"])
+        for dejo in (self.DICE, {**self.DICE, "hecho": " ", "pregunta": 3}, []):  # un agente de antes, y dos raros
+            with self.subTest(dejo=dejo):
+                ruta.write_text(json.dumps(dejo), encoding="utf-8")
+                self.borrador().unlink(missing_ok=True)
+                self.panel._informes.clear()
+                self.pedir("GET", "/api/agentes?nombre=Demo")
+                self.assertEqual(fichero.read_text(encoding="utf-8"), original)
+        ruta.write_text(json.dumps(self.CUENTA), encoding="utf-8")
+        suya = f"# Bitácora\n\n## 2026-12-20 · Agente · x\nInforme → `{self.apunte()['informe']}`\n"
+        fichero.write_text(suya, encoding="utf-8")
+        self.borrador().unlink(missing_ok=True)
+        self.panel._informes.clear()
+        self.pedir("GET", "/api/agentes?nombre=Demo")
+        self.assertEqual(fichero.read_text(encoding="utf-8"), suya)
+
+    def test_varios_agentes_que_acaban_a_la_vez_no_se_pisan(self):
+        proyecto = self.panel._buscar("Demo")
+        leer = boveda.leer
+
+        def despacio(ruta):  # quien lee tarda en escribir: sin turnos, el último borraría lo de los demás
+            texto = leer(ruta)
+            if Path(ruta).name == "Bitacora.md":
+                time.sleep(0.02)
+            return texto
+
+        def apunta(numero):
+            identificador = f"{numero:08x}"
+            afirmaciones = self.configuracion.datos / "agentes" / f"{identificador}.afirmaciones.json"
+            apunte = {"afirmaciones": str(afirmaciones), "informe": str(self.notas / "Informes" / f"informe-{numero}.md")}
+            informe.apuntar(self.configuracion.datos, identificador, apunte)
+            afirmaciones.write_text(json.dumps({"hecho": f"Lo {numero}"}), encoding="utf-8")
+            self.panel._apuntar_en_bitacora(proyecto, {"id": identificador, "tarea": f"Tarea {numero}"}, None, informe.Rama(None))
+
+        with mock.patch.object(boveda, "leer", despacio):
+            hilos = [threading.Thread(target=apunta, args=(numero,)) for numero in range(6)]
+            for hilo in hilos:
+                hilo.start()
+            for hilo in hilos:
+                hilo.join()
+        cuerpos = "\n".join(e.cuerpo for e in self.bitacora())
+        for numero in range(6):
+            self.assertIn(f"- Hecho: Lo {numero}", cuerpos)
 
     def test_mientras_trabaja_el_informe_no_se_guarda(self):
         self.acabado(*self.PRUEBAS, estado="working", afirmaciones=self.DICE)

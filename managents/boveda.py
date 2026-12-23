@@ -187,6 +187,20 @@ def leer_bitacora(texto, limite=None):
     return entradas
 
 
+def anadir_a_bitacora(ruta, entrada):
+    """Pone una entrada encima de la más reciente. Lo demás del fichero no cambia."""
+    ruta = Path(ruta)
+    texto = leer(ruta) or t("# Bitácora — {carpeta}\n", carpeta=ruta.parent.name)
+    lineas = texto.splitlines(keepends=True)
+    for indice, linea in _fuera_de_comentarios([l.rstrip("\n") for l in lineas]):
+        if linea.startswith("## "):
+            lineas.insert(indice, f"{entrada}\n\n")
+            break
+    else:
+        lineas = [texto.rstrip("\n"), f"\n\n{entrada}\n"]
+    _escribir(ruta, "".join(lineas))
+
+
 def seguir_por(cuerpo):
     """Paso siguiente que dejó apuntado una entrada de la bitácora, o cadena vacía."""
     lineas = cuerpo.splitlines()

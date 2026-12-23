@@ -57,8 +57,8 @@ def explicar(resultado):
     if sin_confianza:
         carpeta = sin_confianza.group(1)
         return t(
-            "Claude Code no se fía todavía de la carpeta {carpeta}, y el agente la necesita para escribir la bitácora "
-            "y las tareas. Ábrela una vez a mano y acepta el aviso de confianza: `cd {carpeta} && claude`, acepta, "
+            "Claude Code no se fía todavía de la carpeta {carpeta}, y el agente la necesita para marcar su tarea. "
+            "Ábrela una vez a mano y acepta el aviso de confianza: `cd {carpeta} && claude`, acepta, "
             "sal con /exit y vuelve a lanzar el agente.", carpeta=carpeta)
     return servicios.motivo(resultado)
 
@@ -96,7 +96,7 @@ def rama_de(nombre, proyecto):
 def instrucciones(proyecto, configuracion, tarea, rutas=None):
     """Lo que se añade a las instrucciones de la sesión: el resumen de arranque y las reglas.
     `rutas` son las de sus afirmaciones y su informe (`informe.rutas`); si no se dan, las de ahora."""
-    afirmaciones, guardado = rutas or informe.rutas(
+    afirmaciones, _ = rutas or informe.rutas(
         proyecto.notas, configuracion.datos, proyecto.nombre, worktree(tarea.texto), datetime.now()
     )
     reglas = boveda.leer(configuracion.boveda / "Agente" / "Reglas.md")
@@ -112,7 +112,6 @@ def instrucciones(proyecto, configuracion, tarea, rutas=None):
             rama=f"worktree-{worktree(tarea.texto)}",
             tope=configuracion.tope_agente,
             afirmaciones=afirmaciones,
-            informe=guardado,
         )
     )
 

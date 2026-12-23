@@ -61,7 +61,7 @@ def _exigir_id(identificador):
 
 def configuracion_del_agente(instrucciones, boveda, afirmaciones):
     """Lo que la sesión del agente lleva en `OPENCODE_CONFIG_CONTENT`: sus instrucciones, las skills de la
-    bóveda y los permisos. Fuera de su worktree solo escribe en la bóveda (bitácora y tareas), en la
+    bóveda y los permisos. Fuera de su worktree solo escribe en la bóveda (la marca de su tarea), en la
     carpeta de sus afirmaciones y en /tmp. Lo que estos permisos no ven lo para la unidad (`rutas_escribibles`)."""
     return {
         "instructions": [str(instrucciones)],

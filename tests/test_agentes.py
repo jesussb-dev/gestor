@@ -190,14 +190,22 @@ class Instrucciones(Base):
         self.assertIn('{"afirmaciones": [{"afirmacion": "…", "orden": "…"}', texto)
         self.assertIn("«sin prueba»", texto)
         self.assertIn("ejecútala sola, en su propia llamada", texto)
-        self.assertIn(f"«Informe → `{rutas[1]}`»", texto)
+        self.assertIn('"hecho": "…", "pregunta": "…"}', texto)
+
+    def test_la_bitacora_la_escribe_managents_y_no_el_agente(self):
+        self.addCleanup(idioma.poner, idioma.actual())
+        for codigo, regla in (("es", "No escribas en `{}`"), ("en", "Do not write to `{}`")):
+            with self.subTest(codigo):
+                idioma.poner(codigo)
+                texto = agentes.instrucciones(self.proyecto, self.configuracion, self.tarea)
+                self.assertIn(regla.format(self.notas / "Bitacora.md"), texto)
 
     def test_en_ingles_solo_los_nombres_de_las_claves_van_en_espanol(self):
         self.addCleanup(idioma.poner, idioma.actual())
         idioma.poner("en")
         texto = " ".join(agentes.instrucciones(self.proyecto, self.configuracion, self.tarea).split())
         self.assertIn("Only those key names are in Spanish", texto)
-        self.assertIn("write the text of every claim and pending item in English", texto)
+        self.assertIn("write the text of every claim and pending item, and of `hecho` and `pregunta`, in English", texto)
 
     def test_piden_cargar_la_skill_de_escribir_y_verificar_antes_de_programar_y_antes_del_commit(self):
         texto = agentes.instrucciones(self.proyecto, self.configuracion, self.tarea)

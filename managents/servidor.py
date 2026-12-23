@@ -139,6 +139,7 @@ class Panel:
         self.vigia = vigia or vivo.Vigia(self._publicar_vivo)
         self._usos = {}  # herramienta → (cuándo se calculó, uso de 5 horas)
         self._cierre_uso = threading.Lock()
+        self._bitacora = threading.Lock()  # dos agentes que acaban a la vez no se pisan la entrada
         self._apertura = threading.Lock()  # mirar si una sesión ya está abierta y abrirla, de una vez
         self.precalentados = {}  # herramienta → Precalentado (`precalentar`)
         self._informes = {}  # agente → (estado, fin de su sesión) del informe que ya está guardado
@@ -970,6 +971,8 @@ class Panel:
         hechos_de_git = informe.de_git(
             proyecto.ruta, transcripcion.base if transcripcion else None, rama, worktree, None if fin is None else fin + 120
         )
+        if not trabajando:
+            self._apuntar_en_bitacora(proyecto, agente, fin, hechos_de_git)
         afirmaciones, pendientes, problema = informe.leer_afirmaciones(apunte.get("afirmaciones"))
         de_la_tarea = [tarea for tarea in self._tareas(proyecto) if agentes.titulo(tarea.texto) == agente["tarea"]]
         # La bitácora nombra el informe por su nombre en la bóveda aunque aún no esté allí.
@@ -1000,6 +1003,24 @@ class Panel:
         if borrador is not None:
             informe.guardar(borrador, texto)
         return texto, "trabajando" if trabajando else "borrador"
+
+    def _apuntar_en_bitacora(self, proyecto, agente, fin, rama):
+        """Escribe, una sola vez, la entrada de un agente que ya no trabaja, con lo que dejó para ella. La escribe
+        ManAgents y no el agente: varios a la vez leían el fichero y lo reescribían entero, y se perdían entradas."""
+        datos = self.configuracion.datos
+        with self._bitacora:
+            apunte = informe.leer_apunte(datos, agente["id"]) or {}
+            hecho, pregunta = informe.leer_entrada(apunte.get("afirmaciones"))
+            if not (proyecto.notas and apunte.get("informe") and (hecho or pregunta)) or apunte.get("en_la_bitacora"):
+                return
+            bitacora = proyecto.notas / "Bitacora.md"
+            if Path(apunte["informe"]).name not in boveda.leer(bitacora):  # un agente puede haberla escrito él
+                cuando = datetime.now() if fin is None else datetime.fromtimestamp(fin)
+                fecha = cuando.strftime("%Y-%m-%d")
+                boveda.anadir_a_bitacora(
+                    bitacora, informe.entrada(fecha, agente["tarea"], hecho, pregunta, apunte["informe"], rama)
+                )
+            informe.anotar_entrada(datos, agente["id"])
 
     def _en_la_boveda(self, proyecto, ruta):
         try:
