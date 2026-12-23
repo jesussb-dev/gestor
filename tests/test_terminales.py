@@ -273,9 +273,11 @@ while n < 200000: n += len(sys.stdin.buffer.read1(65536))
 print('total', n, flush=True)
 """
 
+# `os.write` y no `print`: la señal puede llegar con el `print` de «listo» a medias, y otro `print`
+# dentro del manejador acabaría en «reentrant call».
 AVISA_DEL_TAMANO = """\
 import os, signal, time
-signal.signal(signal.SIGWINCH, lambda *a: print(os.get_terminal_size(), flush=True))
+signal.signal(signal.SIGWINCH, lambda *a: os.write(1, f'{os.get_terminal_size()}\\n'.encode()))
 print('listo', flush=True)
 while True: time.sleep(0.05)
 """
