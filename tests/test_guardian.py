@@ -1,0 +1,403 @@
+"""El guardián: qué rechaza, qué deja pasar y que, si se rompe, rechaza."""
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from managents import guardian
+
+SESION = "11111111-1111-4111-8111-111111111111"
+FUSION = {
+    "id": "fusion", "tipo": "orden", "patron": "^gh pr merge(?!.*--match-head-commit)", "motivo": "Pasa el commit.",
+    "salta": ["gh pr merge 31 --squash"], "no_salta": ["gh pr merge 31 --match-head-commit c3f41cd"],
+}
+VETADO = {
+    "id": "vetado", "tipo": "contenido", "patron": r"has_table_privilege\(", "ficheros": ["*.sql"], "motivo": "Usa la otra.",
+    "salta": ["select has_table_privilege('t')"], "no_salta": ["select has_any_column_privilege('t')"],
+}
+
+
+def textos(linea):
+    return [orden.texto for orden in guardian.ordenes(linea)]
+
+
+class LasOrdenes(unittest.TestCase):
+    def test_encuentra_la_orden_se_escriba_como_se_escriba(self):
+        for linea in (
+            "gh pr merge 3",
+            "cd /x && gh pr merge 3",
+            "true; gh pr merge 3 | cat",
+            "echo a\ngh pr merge 3",
+            "GH_TOKEN=x gh pr merge 3",
+            "/usr/bin/gh pr merge 3",
+            "gh -R yo/repo pr merge 3",
+            "sudo -u otro env -u X A=1 timeout 5 gh pr merge 3",
+            "if true; then gh pr merge 3; fi",
+            "bash -lc 'cd /x && gh pr merge 3'",
+            'echo "$(gh pr merge 3)"',
+            "x=`gh pr merge 3`",
+            "(gh pr merge 3)",
+            "gh pr \\\n merge 3",
+            "bash <<'FIN'\ngh pr merge 3\nFIN",
+            "echo 3 | xargs -n 1 gh pr merge 3",
+            "cat <<< hola\ngh pr merge 3",
+            "echo $((1<<2))\ngh pr merge 3",
+            "echo it's; gh pr merge 3",
+            "eval 'gh pr merge 3'",
+            "gh pr merge 3 2>&1 > salida",
+        ):
+            with self.subTest(linea):
+                self.assertIn("gh pr merge 3", [t.removesuffix(" 1") for t in textos(linea)])
+
+    def test_no_la_ve_donde_solo_se_nombra(self):
+        for linea in (
+            "git commit -m 'explica gh pr merge 3'",
+            "git commit -F - <<'FIN'\ngh pr merge 3\nno es' una orden\nFIN",
+            'git commit -m "$(cat <<\'FIN\'\ngh pr merge 3\nFIN\n)"',
+            "grep -r 'gh pr merge 3' docs",
+        ):
+            with self.subTest(linea):
+                self.assertFalse([t for t in textos(linea) if t.startswith("gh pr merge")])
+
+    def test_en_que_ficheros_escribe(self):
+        for linea, ruta in (
+            ("cat > A.java <<'FIN'\nclass A {}\nFIN", "A.java"),
+            ("echo x >> A.java", "A.java"),
+            ("echo x | tee -a A.java", "A.java"),
+            ("sed -i s/a/b/ A.java", "A.java"),
+            ("cp /tmp/x A.java", "A.java"),
+        ):
+            with self.subTest(linea):
+                self.assertIn(ruta, [r for orden in guardian.ordenes(linea) for r in guardian.escritos(orden)])
+        self.assertEqual([r for orden in guardian.ordenes("cat A.java | sed s/a/b/") for r in guardian.escritos(orden)], [])
+
+
+class ConSkills(unittest.TestCase):
+    MODO = "claude"
+
+    def setUp(self):
+        temporal = tempfile.TemporaryDirectory()
+        self.addCleanup(temporal.cleanup)
+        self.raiz = Path(temporal.name).resolve()
+        self.skills, self.propia, self.repo = (self.raiz / n for n in ("Skills", "propia", "repo"))
+        for carpeta in (self.skills, self.propia, self.repo):
+            carpeta.mkdir()
+        self.skill("git-github", reglas=[FUSION])
+        self.skill("postgresql", lectura=["*.sql"], reglas=[VETADO])
+        (self.propia / "ajustes.json").write_text(json.dumps({"skills": str(self.skills), "idioma": "es"}))
+        self.memoria = guardian.Memoria(self.propia)
+
+    def skill(self, nombre, **datos):
+        (self.skills / nombre).mkdir(exist_ok=True)
+        (self.skills / nombre / "SKILL.md").write_text("x")
+        (self.skills / nombre / "reglas.json").write_text(json.dumps(datos))
+
+    def aviso(self, suceso, herramienta=None, modo=None, sesion=SESION, agente=None, **mas):
+        entrada = {k: mas.pop(k) for k in ("command", "file_path", "content", "old_string", "new_string", "skill", "offset") if k in mas}
+        aviso = {"hook_event_name": suceso, "session_id": sesion, "cwd": str(self.repo), "tool_name": herramienta, "tool_input": entrada, **mas}
+        if agente:
+            aviso["agent_id"] = agente
+        salida = io.StringIO()
+        codigo = guardian.main([modo or self.MODO], io.StringIO(json.dumps(aviso)), salida, self.propia)
+        self.assertEqual(codigo, 0)
+        if not salida.getvalue():
+            return None, ""
+        dicho = json.loads(salida.getvalue())["hookSpecificOutput"]
+        return dicho["permissionDecision"], dicho["permissionDecisionReason"]
+
+    def bash(self, orden, **mas):
+        return self.aviso("PreToolUse", "Bash", command=orden, **mas)
+
+    def escribir(self, ruta, contenido="", **mas):
+        return self.aviso("PreToolUse", "Write", file_path=str(self.repo / ruta), content=contenido, **mas)
+
+
+class LaLectura(ConSkills):
+    def test_no_deja_tocar_el_fichero_hasta_cargar_su_skill(self):
+        decision, motivo = self.escribir("V1.sql")
+        self.assertEqual(decision, "deny")
+        self.assertIn("«postgresql»", motivo)
+        self.aviso("PostToolUse", "Skill", skill="git-github")
+        self.assertEqual(self.escribir("V1.sql")[0], "deny")
+        self.aviso("PostToolUse", "Skill", skill="postgresql")
+        self.assertEqual(self.escribir("V1.sql"), (None, ""))
+
+    def test_tampoco_desde_la_terminal(self):
+        self.assertIn("«postgresql»", self.bash("echo 'select 1' > V1.sql")[1])
+        self.assertEqual(self.bash("cat V1.sql"), (None, ""))
+
+    def test_los_demas_ficheros_no_la_piden(self):
+        self.assertEqual(self.escribir("a.txt"), (None, ""))
+
+    def test_leerlos_no_la_pide(self):
+        for herramienta in ("Read", "Grep"):
+            self.assertEqual(self.aviso("PreToolUse", herramienta, file_path=str(self.repo / "V1.sql")), (None, ""))
+
+    def test_vale_si_la_escribe_la_persona_o_si_se_lee_entera(self):
+        self.aviso("UserPromptExpansion", command_name="postgresql")
+        self.assertEqual(self.escribir("V1.sql"), (None, ""))
+        fichero = str(self.skills / "postgresql" / "SKILL.md")
+        self.aviso("PostToolUse", "Read", sesion="otra", file_path=fichero, offset=3)
+        self.assertEqual(self.escribir("V1.sql", sesion="otra")[0], "deny")
+        self.aviso("PostToolUse", "Read", sesion="otra", file_path=fichero)
+        self.assertEqual(self.escribir("V1.sql", sesion="otra"), (None, ""))
+
+    def test_un_subagente_tiene_que_cargar_la_suya(self):
+        self.aviso("PostToolUse", "Skill", skill="postgresql")
+        self.assertEqual(self.escribir("V1.sql", agente="a1")[0], "deny")
+        self.aviso("PostToolUse", "Skill", skill="postgresql", agente="a1")
+        self.assertEqual(self.escribir("V1.sql", agente="a1"), (None, ""))
+
+    def test_se_olvida_al_compactar_y_no_al_reanudar(self):
+        self.aviso("PostToolUse", "Skill", skill="postgresql")
+        self.aviso("SessionStart", source="resume")
+        self.assertEqual(self.escribir("V1.sql"), (None, ""))
+        self.aviso("SessionStart", source="compact")
+        self.assertEqual(self.escribir("V1.sql")[0], "deny")
+
+
+class LasReglas(ConSkills):
+    def test_rechaza_la_orden_y_dice_por_que(self):
+        decision, motivo = self.bash("cd /x && gh pr merge 3 --squash")
+        self.assertEqual(decision, "deny")
+        self.assertIn("Regla «fusion» (git-github): Pasa el commit.", motivo)
+        self.assertEqual(self.bash("gh pr merge 3 --match-head-commit abc"), (None, ""))
+
+    def test_una_excepcion_vale_una_vez(self):
+        self.memoria.permitir("fusion")
+        self.assertEqual(self.bash("gh pr merge 3"), (None, ""))
+        self.assertEqual(self.bash("gh pr merge 3")[0], "deny")
+
+    def test_el_contenido_que_se_anade_salta_y_el_que_ya_estaba_no(self):
+        self.aviso("PostToolUse", "Skill", skill="postgresql")
+        mala = "select has_table_privilege('t');"
+        self.assertIn("«vetado»", self.escribir("V1.sql", f"a\n{mala}\n")[1])
+        (self.repo / "V1.sql").write_text(f"a\n{mala}\n")
+        self.assertEqual(self.escribir("V1.sql", f"b\n{mala}\n"), (None, ""))
+        editar = lambda antes, despues: self.aviso(  # noqa: E731
+            "PreToolUse", "Edit", file_path=str(self.repo / "V1.sql"), old_string=antes, new_string=despues
+        )
+        self.assertIn("«vetado»", editar("a", mala)[1])
+        self.assertEqual(editar(mala, f"{mala}\nb"), (None, ""))
+
+    def test_una_regla_rota_lo_para_todo_y_dice_cual(self):
+        rotas = {
+            "no salta con su caso": {**FUSION, "salta": ["gh pr view"]},
+            "salta con el que no debe": {**FUSION, "no_salta": ["gh pr merge 3"]},
+            "sin casos": {**FUSION, "no_salta": []},
+            "patrón": {**FUSION, "patron": "("},
+            "comprobación": {**FUSION, "comprobacion": "nada"},
+            "clave": {**FUSION, "patrón": "x"},
+            "contenido sin ficheros": {**VETADO, "ficheros": []},
+            "repetida": {**FUSION, "id": "vetado"},
+        }
+        for nombre, regla in rotas.items():
+            with self.subTest(nombre):
+                self.skill("git-github", reglas=[regla])
+                decision, motivo = self.bash("ls")
+                self.assertEqual(decision, "deny")
+                self.assertIn("reglas.json", motivo)
+
+    def test_sin_ajustes_o_sin_skills_rechaza(self):
+        shutil.rmtree(self.skills)
+        self.assertEqual(self.bash("ls")[0], "deny")
+        (self.propia / "ajustes.json").unlink()
+        self.assertEqual(self.bash("ls")[0], "deny")
+
+
+class LosControles(ConSkills):
+    def test_no_se_saltan_los_ganchos_de_git(self):
+        for orden in (
+            "git commit --no-verify -m x", "git commit -nm x", "git commit -qam x -n", "git push --no-verify", "git -C /x commit --no-veri",
+            "git -c hook.managents.enabled=false commit -m x", "git -c core.hooksPath=/dev/null commit", "git config --unset core.hooksPath",
+            "git config hook.managents.enabled false", "git config --local --remove-section hook.managents", "git config --edit",
+            "GIT_CONFIG_COUNT=1 git commit", "export GIT_CONFIG_GLOBAL=/x",
+            "managents reglas permitir fusion", "managents reglas desactivar repo",
+        ):
+            with self.subTest(orden):
+                self.assertEqual(self.bash(orden)[0], "deny")
+
+    def test_lo_normal_pasa(self):
+        for orden in (
+            "git commit -m 'sin --no-verify'", "git commit -am -n", "git commit -mn", "git push -n", "git config core.hooksPath",
+            "git config --local --get hook.managents.command", "git config user.name x", "git hook list pre-commit",
+            "managents reglas estado", "managents --demo", "cat .claude/settings.json", "git log --oneline", "npm test",
+        ):
+            with self.subTest(orden):
+                self.assertEqual(self.bash(orden), (None, ""))
+
+    def test_cambiar_los_controles_se_pregunta_y_al_agente_autonomo_se_le_rechaza(self):
+        rutas = (
+            self.repo / ".claude" / "settings.local.json", self.repo / ".git" / "config",
+            self.skills / "git-github" / "reglas.json", self.propia / "guardian.py", Path.home() / ".claude" / "settings.json",
+        )
+        for modo, esperado in (("claude", "ask"), ("agente", "deny")):
+            for ruta in rutas:
+                with self.subTest(modo, ruta=ruta.name):
+                    self.assertEqual(self.aviso("PreToolUse", "Write", modo=modo, file_path=str(ruta), content="")[0], esperado)
+                    for orden in (f"echo x > {ruta}", f"rm {ruta}", f"python3 x.py {ruta}"):
+                        self.assertEqual(self.bash(orden, modo=modo)[0], esperado, orden)
+
+    def test_por_un_enlace_tambien_es_un_control(self):
+        enlace = self.raiz / "enlace"
+        enlace.symlink_to(self.skills / "git-github")
+        self.assertEqual(self.bash(f"rm {enlace}/reglas.json")[0], "ask")
+
+    def test_una_pregunta_no_tapa_un_rechazo_que_viene_despues(self):
+        self.assertEqual(self.bash("rm .claude/settings.json; gh pr merge 3")[0], "deny")
+
+
+class LasComprobaciones(ConSkills):
+    def orden(self, linea):
+        return guardian.ordenes(linea)[0]
+
+    def git(self, *orden, carpeta=None):
+        subprocess.run(["git", "-c", "user.name=p", "-c", "user.email=p@example.invalid", *orden], cwd=carpeta or self.repo, check=True, capture_output=True)
+
+    def test_un_worktree_con_ficheros_ignorados(self):
+        self.git("init", "-q")
+        (self.repo / ".gitignore").write_text("progress.md\nnode_modules/\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "x")
+        self.git("worktree", "add", "-q", "../wt")
+        mirar = lambda: guardian.worktree_con_ignorados(self.orden("git worktree remove --force ../wt"), str(self.repo))  # noqa: E731
+        (self.raiz / "wt" / "node_modules").mkdir()
+        (self.raiz / "wt" / "node_modules" / "a").touch()
+        self.assertFalse(mirar())
+        (self.raiz / "wt" / "progress.md").touch()
+        self.assertTrue(mirar())
+
+    def test_npx_de_algo_que_no_es_del_proyecto(self):
+        mirar = lambda linea: guardian.npx_sin_dependencia(self.orden(linea), str(self.repo))  # noqa: E731
+        self.assertTrue(mirar("npx --yes prettier@3 --check ."))
+        (self.repo / "package.json").write_text('{"devDependencies": {"prettier": "3"}}')
+        self.assertFalse(mirar("npx --yes prettier@3 --check ."))
+        self.assertTrue(mirar("npx eslint ."))
+
+    def test_subir_a_la_rama_de_una_pr_fusionada(self):
+        def respuestas(codigo, salida, error="", remoto="git@github.com:yo/r.git"):
+            def ejecutar(orden, carpeta):
+                if orden[0] == "gh":
+                    return subprocess.CompletedProcess(orden, codigo, salida, error)
+                return subprocess.CompletedProcess(orden, 0, remoto if "remote" in orden else "rama\n", "")
+            return mock.patch.object(guardian, "_ejecutar", ejecutar)
+
+        for respuesta, esperado in (
+            (respuestas(0, "MERGED\n"), True), (respuestas(0, "OPEN\n"), False),
+            (respuestas(1, "", 'no pull requests found for branch "rama"'), False), (respuestas(1, "", "HTTP 401"), True),
+            (respuestas(1, "", "HTTP 401", remoto="git@gitlab.com:yo/r.git"), False),
+        ):
+            with respuesta:
+                self.assertEqual(guardian.rama_ya_fusionada(self.orden("git push"), "/x"), esperado)
+
+
+class EnGit(ConSkills):
+    """Con git de verdad y el guion suelto, como se instala."""
+
+    def setUp(self):
+        super().setUp()
+        self.entorno = {**{k: v for k, v in os.environ.items() if not k.startswith("GIT_")}, "HOME": str(self.raiz), "GIT_CONFIG_NOSYSTEM": "1"}
+        shutil.copy(guardian.__file__, self.propia / "guardian.py")
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "user.name", "p")
+        self.git("config", "user.email", "p@example.invalid")
+        self.confirmar("i.txt", "i")
+        self.git("config", "hook.managents.command", f"{sys.executable} -I -S {self.propia / 'guardian.py'} git")
+        self.git("config", "hook.managents.event", "reference-transaction")
+        if self.git("hook", "list", "reference-transaction", bien=None).stdout.strip() != "managents":
+            self.skipTest("este git no admite ganchos en la configuración")
+
+    def git(self, *orden, bien=True, carpeta=None):
+        hecho = subprocess.run(["git", *orden], cwd=carpeta or self.repo, env=self.entorno, capture_output=True, text=True)
+        if bien is not None:
+            self.assertEqual(hecho.returncode == 0, bien, f"{orden}: {hecho.stderr}")
+        return hecho
+
+    def confirmar(self, ruta, texto, *opciones, bien=True):
+        (self.repo / ruta).write_text(texto)
+        self.git("add", ruta)
+        return self.git("commit", "-qm", ruta, *opciones, bien=bien)
+
+    MALA = "select has_table_privilege('t');\n"
+
+    def test_rechaza_el_commit_que_incumple_aunque_pida_saltarse_los_ganchos(self):
+        antes = self.git("rev-parse", "HEAD").stdout
+        dicho = self.confirmar("V1.sql", f"a\n{self.MALA}", "--no-verify", bien=False)
+        self.assertIn("«vetado»", dicho.stderr)
+        self.assertIn("V1.sql", dicho.stderr)
+        self.assertEqual(self.git("rev-parse", "HEAD").stdout, antes)
+
+    def test_el_mismo_texto_en_otro_fichero_o_uno_bueno_pasan(self):
+        self.confirmar("notas.md", self.MALA)
+        self.confirmar("V1.sql", "select 1;\n")
+
+    def test_no_se_cuela_haciendo_el_commit_sin_rama(self):
+        self.git("checkout", "-q", "--detach")
+        self.confirmar("V1.sql", self.MALA)
+        self.git("branch", "otra", bien=False)
+        self.git("checkout", "-qb", "otra", bien=False)
+
+    def test_una_excepcion_vale_para_un_commit(self):
+        self.memoria.permitir("vetado")
+        self.confirmar("V1.sql", self.MALA)
+        self.confirmar("V2.sql", self.MALA, bien=False)
+
+    def test_lo_que_viene_de_fuera_y_lo_que_ya_estaba_no_estorban(self):
+        otro = self.raiz / "otro"
+        self.git("clone", "-q", str(self.repo), str(otro))
+        (otro / "V9.sql").write_text(self.MALA)
+        self.git("add", ".", carpeta=otro)
+        self.git("-c", "user.name=o", "-c", "user.email=o@example.invalid", "commit", "-qm", "ajeno", carpeta=otro)
+        self.git("remote", "add", "o", str(otro))
+        self.git("fetch", "-q", "o")
+        self.confirmar("a.txt", "a")
+        self.git("merge", "-q", "--no-edit", "o/main")
+        self.confirmar("V9.sql", f"{self.MALA}select 1;\n")
+        self.confirmar("b.txt", "b")
+        self.git("commit", "-q", "--amend", "-m", "c")
+        self.git("reset", "-q", "--hard", "HEAD~1")
+
+    def test_ve_lo_que_mete_la_propia_fusion(self):
+        self.git("checkout", "-qb", "rama")
+        self.confirmar("V1.sql", "uno\n")
+        self.git("checkout", "-q", "main")
+        self.confirmar("V1.sql", "dos\n")
+        self.git("merge", "rama", bien=False)
+        (self.repo / "V1.sql").write_text(self.MALA)
+        self.git("add", ".")
+        self.assertIn("«vetado»", self.git("commit", "-qm", "fusión", bien=False).stderr)
+
+    def test_si_el_guardian_falta_o_se_rompe_no_se_mueve_ninguna_rama(self):
+        (self.skills / "git-github" / "reglas.json").write_text("{")
+        self.assertIn("reglas.json", self.confirmar("a.txt", "a", bien=False).stderr)
+        (self.propia / "guardian.py").unlink()
+        self.confirmar("b.txt", "b", bien=False)
+
+
+class LasFases(ConSkills):
+    def test_solo_mira_en_la_que_se_puede_parar(self):
+        (self.propia / "ajustes.json").unlink()
+        with mock.patch("sys.stderr", io.StringIO()):
+            codigos = {fase: guardian.main(["git", fase], io.StringIO(""), None, self.propia) for fase in ("preparing", "prepared", "committed", "aborted")}
+        self.assertEqual(codigos, {"preparing": 0, "prepared": 1, "committed": 0, "aborted": 0})
+
+
+class ElDiff(unittest.TestCase):
+    def test_una_linea_que_parece_cabecera_no_cambia_de_fichero(self):
+        diff = "diff --git a/a.sql b/a.sql\n--- a/a.sql\n+++ b/a.sql\n@@ -1 +1,2 @@\n-x\n+++ b/otro\n+y\ndiff --git a/b b/b\n--- a/b\n+++ /dev/null\n@@ -1 +0,0 @@\n-z\n"
+        self.assertEqual(list(guardian.anadidas(diff)), [("a.sql", "++ b/otro"), ("a.sql", "y")])
+
+
+class LosMensajes(unittest.TestCase):
+    def test_estan_en_todos_los_idiomas(self):
+        self.assertEqual(guardian.MENSAJES["es"].keys(), guardian.MENSAJES["en"].keys())
+
+
+if __name__ == "__main__":
+    unittest.main()

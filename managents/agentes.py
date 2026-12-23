@@ -15,7 +15,7 @@ import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 
-from managents import boveda, informe, servicios, sesiones
+from managents import boveda, informe, reglas, servicios, sesiones
 from managents.herramientas.base import FalloDeHerramienta
 from managents.idioma import largo, marca, t
 
@@ -140,7 +140,8 @@ def _modelo(configuracion, elegido):
     return elegido
 
 
-def orden_de_lanzamiento(proyecto, configuracion, tarea, fichero, claude="claude", modelo=None):
+def orden_de_lanzamiento(proyecto, configuracion, tarea, fichero, claude="claude", modelo=None, ajustes=None):
+    """Con `ajustes`, la sesión lleva ese fichero: los controles de las reglas, si el proyecto los tiene."""
     orden = [
         claude,
         "--bg",
@@ -155,6 +156,8 @@ def orden_de_lanzamiento(proyecto, configuracion, tarea, fichero, claude="claude
         "--append-system-prompt-file",
         str(fichero),
     ]
+    if ajustes is not None:
+        orden += ["--settings", str(ajustes)]
     modelo = _modelo(configuracion, modelo)
     if modelo:
         orden += ["--model", modelo]
@@ -388,7 +391,13 @@ class Agentes:
         texto = instrucciones(proyecto, configuracion, tarea, rutas=(afirmaciones, guardado))
         fichero.write_text(texto, encoding="utf-8")
 
-        orden = orden_de_lanzamiento(proyecto, configuracion, tarea, fichero, claude=self.claude, modelo=modelo)
+        try:
+            ajustes = reglas.ajustes_del_agente(proyecto, configuracion)
+        except reglas.NoSePuede as error:  # sin saber si lleva controles, no se lanza sin ellos
+            raise Fallo(str(error)) from error
+        orden = orden_de_lanzamiento(
+            proyecto, configuracion, tarea, fichero, claude=self.claude, modelo=modelo, ajustes=ajustes
+        )
         resultado = self._correr(orden, directorio=proyecto.ruta, espera=ESPERA_DE_LANZAMIENTO)
         if resultado.codigo != 0:
             raise Fallo(explicar(resultado))

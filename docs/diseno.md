@@ -58,6 +58,7 @@ Principios:
 | `managents/terminales.py`, `vivo.py`, `gancho.py` | La sesión dentro del panel (ver su documento) |
 | `managents/servicios.py` | docker compose y unidades de systemd de usuario |
 | `managents/agentes.py`, `informe.py` | Agente autónomo de Claude Code e informe de cualquier agente |
+| `managents/guardian.py`, `reglas.py` | Hacen cumplir las reglas de las skills ([diseño](diseno-reglas.md)) |
 | `managents/libro.py`, `cuota.py`, `linea_de_estado.py` | Libro de coste y cuota restante |
 | `managents/herramientas/` | La interfaz común de las herramientas y lo propio de cada una |
 | `managents/servidor.py` | API JSON, ficheros estáticos y arranque |
@@ -226,6 +227,8 @@ la marca `#auto`, que se leen de la bóveda. Al lanzarlo se elige el modelo, de 
   `#auto` por `#revisar`, sin marcar la casilla.
 - **Tope de tiempo.** 30 minutos por defecto (`tope_agente`). Lo vigila systemd, así que se cumple
   aunque el panel esté cerrado. Si no se puede poner el tope, el agente se para.
+- **Controles.** Si el proyecto tiene activadas las [reglas](diseno-reglas.md), el agente de Claude Code las lleva
+  con `--settings`; el de OpenCode solo encuentra los ganchos de git.
 - **Revisión humana.** El panel no mezcla ramas: el trabajo del agente se revisa a mano.
 
 Cada herramienta lo hace a su manera. Con Claude Code es una sesión en segundo plano (`claude --bg -w`)
