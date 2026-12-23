@@ -166,6 +166,16 @@ managents reglas permitir merge-com-commit   # uma exceção, para uma única ve
 managents reglas desactivar MeuProjeto
 ```
 
+**Fazer merge só com os testes aprovados.** Se o GitHub protege a branch principal, quem exige os testes é o servidor.
+Se o repositório é privado e o plano não permite protegê-la, `activar` coloca uma barreira local: nada é enviado
+diretamente para a branch principal, e `gh pr merge` só passa se os testes desse commit exato foram aprovados. Você diz
+quais valem, um workflow do GitHub Actions ou comandos executados na sua máquina:
+
+```bash
+managents reglas pruebas MeuProjeto --ci CI --orden "npm test"
+managents reglas probar                       # executa os comandos e registra o commit
+```
+
 As exceções são dadas por você, no seu terminal; ao agente esse comando é recusado. É preciso ter o Claude Code
 2.1.295 ou posterior e um git que aceite hooks na configuração (testado com o 2.56). Nada disso vai para o
 repositório do projeto.

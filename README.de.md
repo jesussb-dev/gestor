@@ -173,6 +173,16 @@ managents reglas permitir merge-mit-commit   # eine Ausnahme, nur für ein Mal
 managents reglas desactivar MeinProjekt
 ```
 
+**Mergen nur mit bestandenen Tests.** Schützt GitHub den Hauptbranch, verlangt der Server die Tests. Ist das Repo
+privat und erlaubt der Tarif keinen Schutz, richtet `activar` eine lokale Schranke ein: Direkt auf den Hauptbranch
+wird nicht gepusht, und `gh pr merge` geht nur durch, wenn die Tests genau dieses Commits bestanden sind. Du legst
+fest, welche zählen, ein GitHub-Actions-Workflow oder Befehle, die auf deinem Rechner laufen:
+
+```bash
+managents reglas pruebas MeinProjekt --ci CI --orden "npm test"
+managents reglas probar                       # führt die Befehle aus und vermerkt den Commit
+```
+
 Ausnahmen gewährst du in deinem eigenen Terminal; dem Agenten wird dieser Befehl verweigert. Nötig sind Claude
 Code 2.1.295 oder neuer und ein git, das Hooks in seiner Konfiguration unterstützt (getestet mit 2.56). Nichts
 davon landet im Repo des Projekts.

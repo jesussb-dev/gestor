@@ -166,6 +166,16 @@ managents reglas permitir merge-with-commit   # one exception, for one time only
 managents reglas desactivar MyProject
 ```
 
+**Merging only with passing tests.** If GitHub protects the main branch, the server requires the tests. If the repo
+is private and its plan does not allow protection, `activar` sets a local gate: nothing is pushed directly to the
+main branch, and `gh pr merge` only goes through if the tests of that exact commit passed. You say which ones count,
+a GitHub Actions workflow or commands that run on your machine:
+
+```bash
+managents reglas pruebas MyProject --ci CI --orden "npm test"
+managents reglas probar                       # runs the commands and records the commit
+```
+
 You grant exceptions from your own terminal; the agent is refused that command. It needs Claude Code 2.1.295
 or later and a git that supports hooks in its configuration (tested with 2.56). None of this is added to the
 project's repo.

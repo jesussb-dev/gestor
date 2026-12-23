@@ -1,12 +1,13 @@
 # Diseño · Reglas que el agente no se puede saltar
 
 Estado (2026-12-23): hechos los controles A, B y los ganchos de git de D, con su orden
-`managents reglas activar|desactivar|estado|permitir`. La rama `main` de este repo está protegida. Faltan el
-botón del panel y la puerta local de fusión. «Ensayado» quiere decir probado ese día en un repo desechable, con git 2.56.0 y
-sesiones reales de Claude Code 2.1.357.
+`managents reglas activar|desactivar|estado|permitir`, y la puerta local de fusión, con `pruebas` y `probar`. La
+rama `main` de este repo está protegida. Falta el botón del panel. «Ensayado» quiere decir probado ese día en un
+repo desechable, con git 2.56.0 y sesiones reales de Claude Code 2.1.357.
 
 El código: `managents/guardian.py` decide (un solo fichero, que se copia a los datos de ManAgents y corre
-suelto) y `managents/reglas.py` lo pone y lo quita en cada proyecto.
+suelto), `managents/reglas.py` lo pone y lo quita en cada proyecto y `managents/puerta.py` mira qué puede exigir
+GitHub y ejecuta el pase local.
 
 ## Para qué
 
@@ -115,11 +116,38 @@ Los ganchos de git son iguales en todos. Lo que cambia es cómo se exigen las pr
 |---|---|---|
 | Público en GitHub | Protección de rama con las pruebas obligatorias, también para administradores | La decide el servidor |
 | Privado con un plan que admita protección | Lo mismo | La decide el servidor |
-| Privado sin ella | `gh pr merge` solo pasa si las pruebas del commit exacto están en verde, y la subida directa a la rama principal se rechaza | Local: no cubre un clic en la web |
-| Sin CI o sin GitHub | La orden de pruebas del proyecto, antes de subir | Local |
+| Privado sin ella | La puerta local: `gh pr merge` solo pasa si las pruebas del commit exacto están en verde, y la subida directa a la rama principal se rechaza | Local: no cubre un clic en la web |
+| Sin GitHub | La orden de pruebas del proyecto, antes de subir. Sin hacer: `estado` dice que nadie las exige | Local |
 
-ManAgents detecta el caso con `gh` y lo enseña. La protección la activa la persona. Con ella se deja de
-subir directamente a la rama principal y se pasa por PR (por comprobar en el repo real).
+ManAgents detecta el caso con `gh` y lo enseña en `managents reglas estado`. La protección la activa la persona. Con
+ella se deja de subir directamente a la rama principal y se pasa por PR.
+
+### La puerta local de fusión
+
+`activar` la pone solo si GitHub contesta que el plan no admite proteger la rama. Si el plan la admite y no está
+puesta, lo dice y no pone nada. Si GitHub no contesta, la deja como estaba.
+
+**Qué es «en verde».** Lo dice la persona con `managents reglas pruebas`, y hasta entonces no se fusiona. Vale
+cualquiera de los dos, siempre del commit que se fusiona:
+
+- `--ci <flujo>`: todas las comprobaciones de ese flujo de GitHub Actions han acabado bien y alguna ha llegado a
+  correr. Se pide su nombre porque un verde suelto puede ser de un revisor que no prueba nada: visto en una PR
+  real, con ese único verde.
+- `--orden <orden>`: el pase local, para cuando la CI no puede correr. `managents reglas probar` ejecuta las órdenes
+  de una en una, con el árbol limpio, y apunta cada una que acaba con código 0 si ni el commit ni los ficheros han
+  cambiado. Lo que ya pasó no se repite, y `--solo N` permite ir por tandas. El agente puede lanzarlo; no puede
+  cambiar la lista ni el apunte.
+
+**Dónde se decide.** Al fusionar, B: exige `--match-head-commit` con el commit entero, y rechaza las otras vías
+conocidas (`gh api` y las herramientas MCP de GitHub). Al subir, un gancho `pre-push` en la configuración de git
+(`hook.managents-puerta`), junto al que tenga el proyecto. Estrenar la rama principal en un remoto vacío sí se puede.
+
+**Sus excepciones:** `managents reglas permitir puerta-fusion` o `puerta-subida`.
+
+**Lo que no cubre:** la web y otros equipos; `git push --no-verify` desde la terminal de la persona (al agente se lo
+rechaza B); una fusión hecha a mano por la persona, que no pasa por B; y que la rama esté al día con la principal: las
+pruebas son del commit de la PR, no del resultado de fusionarlo. Tampoco vigila que un commit no cambie las propias
+pruebas, igual que una CI cuyo flujo está en el repo.
 
 ## Lo que no garantiza
 
@@ -136,7 +164,7 @@ subir directamente a la rama principal y se pasa por PR (por comprobar en el rep
 2. Hecho: protección de `main` en ManAgents, con PR obligatoria y las seis comprobaciones de la CI, también para
    administradores. Si cambia el nombre de una comprobación o las versiones de Python, hay que cambiarlo en GitHub.
 3. Botón en el panel.
-4. Puerta local de fusión, para los repos privados sin protección de rama.
+4. Hecho: puerta local de fusión, para los repos privados sin protección de rama. Sin activar aún en ninguno.
 5. Los demás proyectos, uno a uno.
 
 Cada regla y cada control se ven fallar quitando solo lo que prueban.

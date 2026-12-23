@@ -4,7 +4,8 @@ Lo que decide es `guardian.py`. Aquí se copia a los datos de ManAgents, a una r
 actualizar, y se engancha en dos sitios del proyecto: sus ajustes locales de Claude Code y la
 configuración local de su git. Ninguno de los dos se sube al repo.
 
-`managents reglas activar|desactivar|estado [proyecto]` y `managents reglas permitir <regla>`.
+`managents reglas activar|desactivar|estado [proyecto]`, `managents reglas permitir <regla>` y, donde GitHub no
+puede proteger la rama principal, `managents reglas pruebas` y `managents reglas probar` (ver `puerta.py`).
 """
 
 import argparse
@@ -16,7 +17,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from managents import boveda, config, guardian, idioma, servicios
+from managents import boveda, config, guardian, idioma, puerta, servicios
 from managents.idioma import t
 
 GUION = Path(guardian.__file__)
@@ -44,8 +45,8 @@ def _python():
     return str(del_sistema if del_sistema.exists() else Path(sys.executable).resolve())
 
 
-def _orden(configuracion, modo):
-    return shlex.join([_python(), "-I", "-S", str(carpeta(configuracion) / "guardian.py"), modo])
+def _orden(configuracion, *modo):
+    return shlex.join([_python(), "-I", "-S", str(carpeta(configuracion) / "guardian.py"), *modo])
 
 
 def instalar(configuracion):
@@ -155,6 +156,43 @@ class Controles:
         entero = guion.exists() and guion.read_bytes() == GUION.read_bytes() and (donde / "ajustes.json").exists()
         return {"guardian": entero, "claude": self.en_claude(), "git": self.en_git()}
 
+    # -------------------------------------------------- la puerta local de fusión
+
+    def situacion(self):
+        return puerta.situacion(self.ruta, self.ejecutar)
+
+    def puerta(self, repo):
+        return guardian.Puerta(carpeta(self.configuracion), repo)
+
+    def con_puerta(self, repo):
+        """Si está puesta de verdad: git la lanza al subir y su fichero dice qué exige."""
+        lista = self.ejecutar(["git", "hook", "list", "pre-push"], directorio=self.ruta)
+        orden = self.ejecutar(["git", "config", "--get", f"{guardian.PUERTA}.command"], directorio=self.ruta)
+        return (
+            guardian.PUERTA.removeprefix("hook.") in lista.salida.splitlines()
+            and orden.salida.strip() == _orden(self.configuracion, "subida", repo) and self.puerta(repo).activa
+        )
+
+    def ajustar_puerta(self):
+        """La pone donde GitHub no puede proteger la rama y la quita donde sí. Si GitHub no contesta, la deja como estaba."""
+        ahora = self.situacion()
+        if ahora.caso == puerta.LOCAL:
+            self.puerta(ahora.repo).guardar(activa=True, principal=ahora.principal)
+            self._git("config", "--local", "--replace-all", f"{guardian.PUERTA}.command", _orden(self.configuracion, "subida", ahora.repo))
+            self._git("config", "--local", "--replace-all", f"{guardian.PUERTA}.event", "pre-push")
+        elif ahora.caso != puerta.NO_SE_SABE:
+            self._quitar_puerta()
+        return ahora
+
+    def _quitar_puerta(self):
+        puesta = self._git("config", "--local", "--get", f"{guardian.PUERTA}.command", bien=(0, 1)).salida.split()
+        if puesta:
+            # Se guarda qué pruebas valían, por si se vuelve a activar.
+            suya = self.puerta(puesta[-1])
+            if suya.datos:
+                suya.guardar(activa=False)
+            self._git("config", "--local", "--remove-section", guardian.PUERTA)
+
     # -------------------------------------------------- activar y desactivar
 
     def activar(self):
@@ -176,6 +214,7 @@ class Controles:
             self._git("config", "--local", "--replace-all", "hook.managents.event", "reference-transaction")
             if not self.en_git():
                 raise NoSePuede(t("Este git no admite ganchos en su configuración: hace falta uno más nuevo."))
+            self.ajustar_puerta()
         except BaseException:
             self.desactivar()
             raise
@@ -206,6 +245,7 @@ class Controles:
             self.ajustes.unlink(missing_ok=True)
         # 5 y 128: no estaba.
         self._git("config", "--local", "--remove-section", "hook.managents", bien=(0, 5, 128))
+        self._quitar_puerta()
         exclude = self._exclude()
         texto = boveda.leer(exclude)
         if _APUNTE in texto:
@@ -249,12 +289,22 @@ def main(argumentos, configuracion=None, claude=None):
     ):
         acciones.add_parser(accion, help=ayuda).add_argument("proyecto", nargs="?", help=t("por defecto, el de esta carpeta"))
     acciones.add_parser("permitir", help=t("dar una excepción a una regla, para una sola vez")).add_argument("regla")
+    pruebas = acciones.add_parser("pruebas", help=t("decir qué pruebas valen para fusionar, donde GitHub no protege la rama"))
+    pruebas.add_argument("proyecto", nargs="?", help=t("por defecto, el de esta carpeta"))
+    pruebas.add_argument("--ci", action="append", metavar="FLUJO", help=t("un flujo de GitHub Actions, por su nombre; se puede repetir"))
+    pruebas.add_argument("--orden", action="append", metavar="ORDEN", help=t("una orden que se ejecuta aquí; se puede repetir, y valen todas juntas"))
+    probar = acciones.add_parser("probar", help=t("ejecutar aquí las órdenes de prueba sobre el commit puesto"))
+    probar.add_argument("--solo", type=int, metavar="N", help=t("solo la orden número N"))
     opciones = analizador.parse_args(argumentos)
     try:
         if opciones.accion == "permitir":
             return _permitir(opciones.regla, configuracion)
+        if opciones.accion == "probar":
+            return _probar(opciones.solo, configuracion)
         proyecto = _proyecto(configuracion, opciones.proyecto)
         controles = Controles(proyecto, configuracion, claude=claude or shutil.which("claude") or "claude")
+        if opciones.accion == "pruebas":
+            return _pruebas(controles, opciones.ci, opciones.orden)
         if opciones.accion == "activar":
             reglas = controles.activar()
             cuantas = len(reglas.de_orden) + len(reglas.de_contenido)
@@ -263,17 +313,79 @@ def main(argumentos, configuracion=None, claude=None):
         elif opciones.accion == "desactivar":
             controles.desactivar()
         estado = controles.estado()
+        ahora = None if opciones.accion == "desactivar" else controles.situacion()
+        fusion = ahora and _fusion(controles, ahora)
     except (NoSePuede, guardian.ReglaRota) as error:
         print(f"managents: {error}", file=sys.stderr)
         return 1
     for clave, nombre in (("guardian", t("Guardián al día")), ("claude", t("Claude Code")), ("git", t("Git"))):
         print(f"  {'✓' if estado[clave] else '✗'} {nombre}")
-    return 0 if opciones.accion != "estado" or all(estado.values()) else 1
+    if fusion:
+        print(f"  {fusion[0]} {t('Fusión')}: {fusion[1]}")
+    return 0 if opciones.accion != "estado" or all(estado.values()) and fusion[0] != "✗" else 1
+
+
+def _fusion(controles, ahora):
+    """(marca, frase) de quién exige las pruebas en verde para fusionar."""
+    if ahora.caso == puerta.SIN_GITHUB:
+        return "–", t("sin GitHub, nadie exige las pruebas")
+    if ahora.caso == puerta.SERVIDOR:
+        return "✓", t("GitHub exige las pruebas en «{rama}»", rama=ahora.principal)
+    if ahora.caso == puerta.DISPONIBLE:
+        return "✗", t("GitHub puede proteger «{rama}» y no exige pruebas: actívalo en los ajustes del repo", rama=ahora.principal)
+    if ahora.caso == puerta.NO_SE_SABE:
+        return "✗", t("no se sabe, GitHub no contesta ({motivo})", motivo=ahora.motivo)
+    if not controles.con_puerta(ahora.repo):
+        return "✗", t("GitHub no puede proteger «{rama}» y falta la puerta local: managents reglas activar", rama=ahora.principal)
+    suya = controles.puerta(ahora.repo)
+    if not suya.ci and not suya.ordenes:
+        return "✗", t("puerta local cerrada hasta que digas qué pruebas valen: managents reglas pruebas --help")
+    return "✓", t("puerta local; no cubre la web. Vale: {pruebas}", pruebas=_que_vale(suya))
+
+
+def _que_vale(suya):
+    partes = [t("el flujo «{flujo}» de GitHub", flujo=" + ".join(suya.ci))] if suya.ci else []
+    partes += [t("{cuantas} órdenes de prueba aquí", cuantas=len(suya.ordenes))] if suya.ordenes else []
+    return t(" o ").join(partes)
+
+
+def _pruebas(controles, ci, ordenes):
+    """Sin opciones, las enseña; con ellas, valen esas y ninguna más."""
+    ahora = controles.situacion()
+    if ahora.caso != puerta.LOCAL or not controles.con_puerta(ahora.repo):
+        raise NoSePuede(t("Este proyecto no tiene la puerta local de fusión: managents reglas estado dice por qué."))
+    suya = controles.puerta(ahora.repo)
+    if ci is not None or ordenes is not None:
+        if any(not prueba.strip() for prueba in (*(ci or []), *(ordenes or []))):
+            raise NoSePuede(t("Hay una prueba vacía."))
+        suya.guardar(ci=ci or [], ordenes=ordenes or [])
+    for flujo in suya.ci:
+        print(f"  GitHub · {flujo}")
+    for numero, orden in enumerate(suya.ordenes, 1):
+        print(f"  {numero} · {orden}")
+    if not suya.ci and not suya.ordenes:
+        print(t("Ninguna: no se puede fusionar."))
+    return 0
+
+
+def _probar(solo, configuracion):
+    """En el repo de esta carpeta, que puede ser un worktree."""
+    try:
+        suya = guardian.puerta_de_carpeta(carpeta(configuracion), Path.cwd())
+        if suya is None:
+            raise NoSePuede(t("Este proyecto no tiene la puerta local de fusión: managents reglas estado dice por qué."))
+        if solo is not None and not 1 <= solo <= len(suya.ordenes):
+            raise NoSePuede(t("No hay orden número {numero}.", numero=solo))
+        return 0 if puerta.probar(suya, Path.cwd(), solo) else 1
+    except guardian.SinPuerta as error:
+        raise NoSePuede(t("Falta {ruta}. Repite: managents reglas activar", ruta=error)) from error
+    except RuntimeError as error:  # git no puede decir qué commit hay
+        raise NoSePuede(str(error)) from error
 
 
 def _permitir(regla, configuracion):
     reglas = guardian.cargar(skills(configuracion))
-    conocidas = sorted(r.id for r in (*reglas.de_orden, *reglas.de_contenido))
+    conocidas = sorted([*(r.id for r in (*reglas.de_orden, *reglas.de_contenido)), *guardian.DE_LA_PUERTA])
     if regla not in conocidas:
         raise NoSePuede(t("No hay ninguna regla «{regla}». Hay: {conocidas}", regla=regla, conocidas=", ".join(conocidas)))
     guardian.Memoria(carpeta(configuracion)).permitir(regla)
