@@ -171,7 +171,7 @@ terminal, donde B se los rechaza al agente. La ventana da la orden de desactivar
 2. Hecho: protección de `main` en ManAgents, con PR obligatoria y las seis comprobaciones de la CI, también para
    administradores. Si cambia el nombre de una comprobación o las versiones de Python, hay que cambiarlo en GitHub.
 3. Hecho: ventana «Reglas…» en el panel, para ver el estado y activar.
-4. Hecho: puerta local de fusión, para los repos privados sin protección de rama. Sin activar aún en ninguno.
+4. Hecho: puerta local de fusión, para los repos privados sin protección de rama. Se activa proyecto a proyecto.
 5. Los demás proyectos, uno a uno.
 
 Cada regla y cada control se ven fallar quitando solo lo que prueban.

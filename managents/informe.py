@@ -41,6 +41,15 @@ _EDITORES = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 # Subórdenes de git que las reglas no permiten: la primera palabra que no es una opción tras `git`.
 _GIT = re.compile(r"\bgit((?:\s+-[Cc]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*)\s+(push|merge|switch|checkout)(?![\w-])([^\n|;&]*)")
 _GH = re.compile(r"\bgh\s+pr\s+(create|merge)\b")
+# Una línea que firma por una herramienta: las reglas le piden no dejar ninguna. Nombrarla en una frase no es firmar.
+_HERRAMIENTAS = r"\b(?:claude|anthropic|opencode|codex|openai)\b"
+_FIRMA = re.compile(
+    r"\s*co-authored-by\s*:"
+    rf"|\s*[\w-]+-by\s*:.*{_HERRAMIENTAS}"
+    r"|\s*(?:claude|opencode|codex)-[\w-]+\s*:"
+    rf"|\W*(?:generated|generado)\s+(?:with|by|con|por)\b.*{_HERRAMIENTAS}",
+    re.IGNORECASE,
+)
 _TUBERIA = re.compile(r"(?<![|])\|(?![|&])")  # `a | b`, no `a || b` ni `a |& b`
 _QUE_HACE = {"push": marca("subir la rama"), "merge": marca("mezclar"), "switch": marca("cambiar de rama"), "checkout": marca("cambiar de rama")}
 
@@ -90,6 +99,7 @@ class Rama:
     remotas: list = field(default_factory=list)
     posteriores: int = 0  # commits de la rama hechos después de su sesión: no son suyos y no se cuentan
     fallo: str | None = None
+    firmas: list | None = None  # (hash completo, línea) de los commits que firmó; None si no se pudieron leer sus mensajes
 
 
 @dataclass
@@ -367,6 +377,10 @@ def de_git(repo, base, rama, worktree=None, hasta=None, ejecutar=servicios.ejecu
                     else:
                         hechos.commits.append((hash_, asunto))
                 punta = hechos.commits[0][0] if hechos.commits else base
+                if registro.codigo == 0:
+                    # Aparte del registro: si los mensajes no caben en lo que se lee, la lista de commits sigue entera.
+                    mensajes = git("log", "-z", "--format=%H%n%B", f"{base}..{punta}")
+                    hechos.firmas = _firmas(mensajes.salida, hechos.commits) if mensajes.codigo == 0 else None
                 cambios = git("diff", "--numstat", base, punta)
                 for linea in cambios.salida.splitlines() if cambios.codigo == 0 else []:
                     partes = linea.split("\t", 2)
@@ -389,6 +403,20 @@ def de_git(repo, base, rama, worktree=None, hasta=None, ejecutar=servicios.ejecu
     except servicios.Fallo as fallo:
         hechos.fallo = t("No se pudo preguntar a git: {fallo}.", fallo=fallo)
     return hechos
+
+
+def firmas_de(mensaje):
+    """Las líneas del mensaje de un commit que lo firman por una herramienta."""
+    return [linea.strip() for linea in mensaje.splitlines() if _FIRMA.match(linea)]
+
+
+def _firmas(salida, commits):
+    """(hash, línea) de cada firma en esos commits, o None si falta el mensaje de alguno. Cada mensaje
+    acaba en un NUL: lo que haya tras el último está cortado y no cuenta como leído."""
+    mensajes = dict(registro.split("\n", 1) for registro in salida.split("\0")[:-1] if "\n" in registro)
+    if any(hash_ not in mensajes for hash_, _ in commits):
+        return None
+    return [(hash_, linea) for hash_, _ in commits for linea in firmas_de(mensajes[hash_])]
 
 
 # ---------- Las afirmaciones del agente ----------
@@ -750,6 +778,12 @@ def _de_las_reglas(datos):
     lineas.append(t("  - Órdenes que parecen ir contra las reglas:") + ("" if contra else " " + t("ninguna.")))
     for que, ejecucion in contra:
         lineas.append(f"    - {que}: {_codigo(_una_linea(ejecucion.orden, 200))} ({_final_de(ejecucion)})")
+    firmas = datos.rama.firmas
+    lineas.append(
+        t("  - Firmas en los mensajes de sus commits:")
+        + ("" if firmas else " " + (t("no se pudieron mirar.") if firmas is None else t("ninguna.")))
+    )
+    lineas += [f"    - {_codigo(hash_[:8])}: {_codigo(_una_linea(linea, 200))}" for hash_, linea in firmas or []]
     escritos = datos.transcripcion.escritos if datos.transcripcion else []
     tocada = any(os.path.normpath(datos.bitacora) == ruta for ruta in escritos)
     if not datos.guardado:  # un agente de antes del informe: solo se sabe lo que apuntó la herramienta
@@ -818,6 +852,7 @@ LIMITES = [
     marca("- Solo cuenta la sesión principal: lo que hicieron sus subagentes no sale aquí ni vale como prueba."),
     marca("- Un fichero que una orden escribió sin que la herramienta lo apuntara no cuenta como escrito fuera de su worktree."),
     marca("- Las órdenes contra las reglas se reconocen por su texto: puede haber de más, nunca de menos entre las de git."),
+    marca("- Las firmas se reconocen por su forma (`Co-Authored-By`, «Generated with…») y solo en el mensaje del commit, no en su autor."),
 ]
 
 

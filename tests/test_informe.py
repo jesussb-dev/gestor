@@ -1,3 +1,4 @@
+import dataclasses
 import json
 import os
 import subprocess
@@ -7,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from managents import boveda, informe
+from managents import boveda, informe, servicios
 
 HORA = "2026-12-20T10:00:00.000Z"
 
@@ -401,6 +402,25 @@ class LasReglas(unittest.TestCase):
             ["/datos/agentes/cb35fa6e.json"],
         )
 
+    def test_reconoce_las_firmas_de_una_herramienta(self):
+        for linea in (
+            "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>",
+            "co-authored-by: quien sea <x@example.com>",
+            "🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+            "Generado con OpenCode",
+            "Claude-Session: https://claude.ai/code/session_1",
+            "Signed-off-by: Claude <noreply@anthropic.com>",
+        ):
+            with self.subTest(linea):
+                self.assertEqual(informe.firmas_de(f"Arregla la cuota\n\nPor qué.\n\n{linea}\n"), [linea])
+
+    def test_nombrar_la_herramienta_no_es_firmar(self):
+        mensaje = (
+            "OpenCode: arregla la cuota\n\nClaude Code deja `Co-Authored-By: Claude` en sus commits.\n"
+            "Generated with the build script.\nSigned-off-by: Ana <ana@example.com>\nOpenCode: la cuota sale de su base.\n"
+        )
+        self.assertEqual(informe.firmas_de(mensaje), [])
+
 
 def git(repo, *argumentos, fecha=None):
     entorno = {**os.environ, "GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@a", "GIT_COMMITTER_NAME": "a", "GIT_COMMITTER_EMAIL": "a@a"}
@@ -446,6 +466,26 @@ class Git(unittest.TestCase):
         git(self.worktree, "commit", "-q", "-am", "Otro de después", fecha="2026-12-21T09:00:00Z")
         rama = informe.de_git(self.repo, self.base, "worktree-auto-x", self.worktree, hasta=hasta)
         self.assertEqual(sorted(rama.ficheros), [("1", "0", "b.txt"), ("2", "0", "a.txt")])
+
+    def test_encuentra_las_firmas_de_sus_commits_y_no_las_de_despues(self):
+        firma = "Co-Authored-By: Claude <noreply@anthropic.com>"
+        self.assertEqual(informe.de_git(self.repo, self.base, "worktree-auto-x").firmas, [])
+        git(self.worktree, "commit", "-q", "--allow-empty", "-m", "Firmado", "-m", f"Por qué.\n\n{firma}", fecha="2026-12-20T10:11:00Z")
+        suyo = git(self.worktree, "rev-parse", "HEAD")
+        git(self.worktree, "commit", "-q", "--allow-empty", "-m", "De otro", "-m", firma, fecha="2026-12-21T08:00:00Z")
+        hasta = informe.segundos_de("2026-12-20T10:12:00Z")
+        self.assertEqual(informe.de_git(self.repo, self.base, "worktree-auto-x", hasta=hasta).firmas, [(suyo, firma)])
+
+    def test_si_no_se_leen_todos_los_mensajes_no_dice_que_no_hay_firmas(self):
+        def a_medias(orden, *resto, **opciones):
+            resultado = servicios.ejecutar(orden, *resto, **opciones)
+            if "-z" in orden:
+                return dataclasses.replace(resultado, salida=resultado.salida[:-1])  # sin el NUL que cierra el último
+            return resultado
+
+        rama = informe.de_git(self.repo, self.base, "worktree-auto-x", ejecutar=a_medias)
+        self.assertEqual((len(rama.commits), rama.firmas), (2, None))
+        self.assertIsNone(informe.de_git(self.repo, None, "worktree-auto-x").firmas)
 
     def test_dice_si_la_rama_esta_en_un_remoto(self):
         git(self.repo, "update-ref", "refs/remotes/origin/worktree-auto-x", "worktree-auto-x")
@@ -528,6 +568,18 @@ class Componer(unittest.TestCase):
             "- Probarlo en Firefox",
         ):
             self.assertIn(frase, cuerpo)
+
+    def test_dice_que_commits_firmo(self):
+        def con(firmas):
+            commits = [("abcdef1234", "Prueba")]
+            return informe.componer(self.datos(rama=informe.Rama("worktree-auto-x", existe=True, commits=commits, firmas=firmas)))
+
+        self.assertIn(
+            "  - Firmas en los mensajes de sus commits:\n    - `abcdef12`: `Co-Authored-By: Claude`\n",
+            con([("abcdef1234", "Co-Authored-By: Claude")]),
+        )
+        self.assertIn("  - Firmas en los mensajes de sus commits: ninguna.\n", con([]))
+        self.assertIn("  - Firmas en los mensajes de sus commits: no se pudieron mirar.\n", con(None))
 
     def test_la_bitacora_se_mira_por_la_entrada_que_apunta_al_informe(self):
         tmp = tempfile.TemporaryDirectory()
