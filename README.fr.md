@@ -44,6 +44,8 @@ pouvez ouvrir et modifier avec Obsidian. Les notes sont à vous et se lisent san
 - **En direct.** À côté de la session, montre le contexte, les fichiers et les skills qu'elle utilise.
 - **Agents autonomes.** Vous leur confiez une tâche et ils travaillent seuls, avec des limites et un rapport
   de ce qu'ils ont fait.
+- **Règles appliquées.** Ce qu'un programme peut vérifier est toujours refusé de la même façon, au lieu de
+  rester une consigne que l'agent peut négliger.
 - **Services.** Démarre, arrête et montre le journal de ce dont le projet a besoin : docker compose, ou des
   processus comme un backend ou un frontend.
 - **Coût et quota.** Garde ce qui a été dépensé par projet, même si vous supprimez les conversations, et
@@ -118,6 +120,62 @@ l'agent est marquée selon que sa preuve a été trouvée ou non. « Keep » l'e
 Ces limites évitent les étourderies, mais ce n'est pas un environnement isolé : l'agent exécute des
 commandes sur votre ordinateur avec votre utilisateur. Avec OpenCode, systemd met en plus en lecture seule
 le disque dont il n'a pas besoin.
+
+## Règles appliquées
+
+Une skill est du texte : l'agent la lit et décide s'il la suit. ManAgents peut transformer en règles les
+consignes qu'un programme sait vérifier. Elles s'activent projet par projet et aucun modèle n'intervient : la
+même action reçoit toujours la même réponse.
+
+| Contrôle | Ce qu'il refuse | Quand |
+|---|---|---|
+| Lecture obligatoire | Modifier un type de fichier sans avoir chargé sa skill | Avant la modification |
+| Commandes et contenu | Une commande ou une ligne qui enfreint une règle | Avant de l'exécuter ou de l'écrire |
+| Git | Un commit qui ajoute une ligne contraire à une règle, même avec `--no-verify` | Quand la branche bouge |
+
+Les deux premiers sont des hooks de Claude Code et valent aussi pour ses sous-agents et pour l'agent autonome.
+Celui de git vaut pour n'importe quel outil, OpenCode compris, et cohabite avec les hooks que le dépôt a déjà.
+L'agent reçoit le motif, pour pouvoir se corriger seul. Si un contrôle tombe en panne, l'action est bloquée.
+
+Les règles vont dans le coffre, dans `Agente/Skills/<skill>/reglas.json`, à côté de chaque `SKILL.md`. Les clés
+sont en espagnol :
+
+```json
+{
+  "lectura": ["*.sql"],
+  "reglas": [
+    {
+      "id": "fusion-avec-commit",
+      "tipo": "orden",
+      "patron": "^gh pr merge(?!.*--match-head-commit)",
+      "motivo": "Passez --match-head-commit avec le commit qui a réussi la CI.",
+      "salta": ["gh pr merge 31 --squash"],
+      "no_salta": ["gh pr merge 31 --match-head-commit c3f41cd"]
+    }
+  ]
+}
+```
+
+`lectura` (lecture) indique les fichiers qui exigent cette skill, qui doit aussi se trouver dans
+`~/.claude/skills/`. Chaque règle a un cas qui doit être refusé (`salta`) et un autre qui ne doit pas l'être
+(`no_salta`) : si elle ne les respecte pas, rien n'est activé. `tipo` vaut `orden` (une commande) ou `contenido`
+(les lignes ajoutées, dans les fichiers indiqués par `ficheros`).
+
+```bash
+managents reglas activar MonProjet             # met les contrôles en place
+managents reglas estado MonProjet              # ceux qui sont vraiment en place
+managents reglas permitir fusion-avec-commit   # une exception, pour une seule fois
+managents reglas desactivar MonProjet
+```
+
+Vous accordez les exceptions depuis votre propre terminal ; cette commande est refusée à l'agent. Il faut Claude
+Code 2.1.295 ou plus récent et un git qui accepte des hooks dans sa configuration (testé avec 2.56). Rien de tout
+cela n'est ajouté au dépôt du projet.
+
+**Ce que cela ne garantit pas.** Un motif voit la forme, pas l'intention : la même erreur écrite autrement passe.
+Et l'agent travaille avec votre utilisateur : les moyens connus de désactiver les contrôles sont surveillés, pas
+tous les moyens possibles. Ce qui ne doit jamais échouer, exigez-le aussi sur le serveur, avec la CI et la
+protection de branche.
 
 ## Compatibilité
 
@@ -255,6 +313,7 @@ Dans le dossier du projet, à l'intérieur du coffre :
 | `Ficha.md` | Met à jour l'état, seulement s'il a changé |
 
 Si une leçon utile à d'autres projets est apparue, elle la propose et ne l'enregistre que si vous acceptez.
+Si un programme peut la vérifier, elle demande s'il faut aussi en faire une [règle](#règles-appliquées).
 À la fin, elle fait un commit dans le dépôt du coffre ; elle ne touche pas à celui du projet.
 
 Le panneau montre ce qu'elle écrit : « Next step » apparaît dans le cockpit sous « Where to pick up », et la
@@ -295,6 +354,7 @@ En espagnol :
 
 - [Conception](docs/diseno.md) : comment c'est fait et pourquoi, l'API et la configuration.
 - [La session dans le navigateur](docs/diseno-sesion-en-navegador.md) : le terminal, « Live » et l'orbite.
+- [Règles appliquées](docs/diseno-reglas.md) : ce que chaque contrôle couvre et ce qu'il ne couvre pas.
 - [Claude Code](docs/herramientas/claude-code.md), [OpenCode](docs/herramientas/opencode.md) et
   [Codex](docs/herramientas/codex.md) : comment chacun est intégré et quelles sont ses limites.
 

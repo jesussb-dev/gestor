@@ -44,6 +44,8 @@ with Obsidian. The notes are yours and can be read without ManAgents.
 - **Live.** Next to the session, it shows the context, the files and the skills it is using.
 - **Autonomous agents.** You give them a task and they work alone, with limits and a report of what they
   did.
+- **Enforced rules.** Whatever a program can check is always rejected the same way, instead of staying as an
+  instruction the agent may overlook.
 - **Services.** Starts, stops and shows the log of whatever the project needs: docker compose, or
   processes such as a backend or a frontend.
 - **Cost and quota.** Keeps what was spent per project, even if you delete the conversations, and shows
@@ -117,6 +119,60 @@ according to whether its proof was found. “Keep” saves it in the vault.
 
 These limits prevent slips, but they are not a sandbox: the agent runs commands on your computer as your
 user. With OpenCode, systemd also makes the disk it does not need read-only.
+
+## Enforced rules
+
+A skill is text: the agent reads it and decides whether to follow it. ManAgents can turn the instructions a
+program is able to check into rules. They are enabled project by project and no model is involved: the same
+action always gets the same answer.
+
+| Control | What it rejects | When |
+|---|---|---|
+| Required reading | Editing a type of file without having loaded its skill | Before the edit |
+| Commands and content | A command or a line that breaks a rule | Before it is run or written |
+| Git | A commit that adds a line that breaks a rule, even with `--no-verify` | When the branch moves |
+
+The first two are Claude Code hooks and also apply to its subagents and to the autonomous agent. The git one
+applies to any tool, OpenCode included, and lives alongside the hooks the repo already has. The agent is told
+the reason, so that it can correct itself. If a control fails, the action is blocked.
+
+The rules go in the vault, in `Agente/Skills/<skill>/reglas.json`, next to each `SKILL.md`. The keys are in
+Spanish:
+
+```json
+{
+  "lectura": ["*.sql"],
+  "reglas": [
+    {
+      "id": "merge-with-commit",
+      "tipo": "orden",
+      "patron": "^gh pr merge(?!.*--match-head-commit)",
+      "motivo": "Pass --match-head-commit with the commit that passed CI.",
+      "salta": ["gh pr merge 31 --squash"],
+      "no_salta": ["gh pr merge 31 --match-head-commit c3f41cd"]
+    }
+  ]
+}
+```
+
+`lectura` (reading) says which files require that skill, which must also be in `~/.claude/skills/`. Each rule
+has a case that must be caught (`salta`) and one that must not (`no_salta`): if it does not meet them, nothing
+is enabled. `tipo` is `orden` (a command) or `contenido` (added lines, in the files listed in `ficheros`).
+
+```bash
+managents reglas activar MyProject            # put the controls in place
+managents reglas estado MyProject             # which ones are really in place
+managents reglas permitir merge-with-commit   # one exception, for one time only
+managents reglas desactivar MyProject
+```
+
+You grant exceptions from your own terminal; the agent is refused that command. It needs Claude Code 2.1.295
+or later and a git that supports hooks in its configuration (tested with 2.56). None of this is added to the
+project's repo.
+
+**What it does not guarantee.** A pattern sees the form, not the intention: the same mistake written another
+way gets through. And the agent works as your user, so the known ways of turning the controls off are watched,
+not every possible one. Whatever must never fail, require it on the server too, with CI and branch protection.
 
 ## Compatibility
 
@@ -249,7 +305,8 @@ In the project's folder inside the vault:
 | `Mapa.md` | Writes down where the things that were hard to find in the repo are |
 | `Ficha.md` | Updates the status, only if it changed |
 
-If a lesson came up that is useful for other projects, it suggests it and only saves it if you accept.
+If a lesson came up that is useful for other projects, it suggests it and only saves it if you accept. If a
+program can check it, it asks whether to add it as a [rule](#enforced-rules) too.
 At the end it commits in the vault's repo; it does not touch the project's.
 
 The panel shows what it writes: “Next step” appears in the cockpit as “Where to pick up”, and the latest
@@ -290,6 +347,7 @@ In Spanish:
 
 - [Design](docs/diseno.md): how it is made and why, the API and the configuration.
 - [The session in the browser](docs/diseno-sesion-en-navegador.md): the terminal, “Live” and the orbit.
+- [Enforced rules](docs/diseno-reglas.md): what each control covers and what it does not.
 - [Claude Code](docs/herramientas/claude-code.md), [OpenCode](docs/herramientas/opencode.md) and
   [Codex](docs/herramientas/codex.md): how each one is integrated and what its limits are.
 

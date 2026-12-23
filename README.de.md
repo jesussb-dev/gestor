@@ -47,6 +47,8 @@ und bearbeiten kannst. Die Notizen gehören dir und sind auch ohne ManAgents les
 - **Live.** Zeigt neben der Sitzung den Kontext, die Dateien und die Skills, die sie gerade nutzt.
 - **Autonome Agenten.** Du gibst ihnen eine Aufgabe, und sie arbeiten allein, mit Grenzen und einem Bericht
   über das Erledigte.
+- **Durchgesetzte Regeln.** Was ein Programm prüfen kann, wird immer gleich abgelehnt, statt eine Anweisung zu
+  bleiben, die der Agent übersehen kann.
 - **Dienste.** Startet und stoppt, was das Projekt braucht, und zeigt das Protokoll: docker compose oder
   Prozesse wie ein Backend oder Frontend.
 - **Kosten und Kontingent.** Bewahrt die Ausgaben pro Projekt auf, auch wenn du die Gespräche löschst, und
@@ -122,6 +124,63 @@ Agenten ist danach markiert, ob ihr Beleg gefunden wurde. „Keep“ speichert i
 Diese Grenzen verhindern Versehen, sind aber keine Sandbox: Der Agent führt Befehle auf deinem Rechner mit
 deinem Benutzer aus. Bei OpenCode macht systemd zusätzlich den nicht benötigten Teil der Festplatte
 schreibgeschützt.
+
+## Durchgesetzte Regeln
+
+Ein Skill ist Text: Der Agent liest ihn und entscheidet, ob er sich daran hält. ManAgents kann Anweisungen, die
+ein Programm prüfen kann, in Regeln verwandeln. Sie werden pro Projekt aktiviert, und kein Modell ist
+beteiligt: Dieselbe Aktion bekommt immer dieselbe Antwort.
+
+| Kontrolle | Was sie ablehnt | Wann |
+|---|---|---|
+| Pflichtlektüre | Einen Dateityp zu bearbeiten, ohne dessen Skill geladen zu haben | Vor der Bearbeitung |
+| Befehle und Inhalt | Einen Befehl oder eine Zeile, die gegen eine Regel verstößt | Vor dem Ausführen oder Schreiben |
+| Git | Einen Commit, der eine regelwidrige Zeile hinzufügt, auch mit `--no-verify` | Wenn sich der Branch bewegt |
+
+Die ersten beiden sind Hooks von Claude Code und gelten auch für seine Subagenten und den autonomen Agenten.
+Die von git gilt für jedes Werkzeug, auch OpenCode, und verträgt sich mit den Hooks, die das Repo schon hat.
+Der Agent erfährt den Grund, damit er sich selbst korrigieren kann. Fällt eine Kontrolle aus, wird die Aktion
+blockiert.
+
+Die Regeln liegen im Vault unter `Agente/Skills/<skill>/reglas.json`, neben der jeweiligen `SKILL.md`. Die
+Schlüssel sind auf Spanisch:
+
+```json
+{
+  "lectura": ["*.sql"],
+  "reglas": [
+    {
+      "id": "merge-mit-commit",
+      "tipo": "orden",
+      "patron": "^gh pr merge(?!.*--match-head-commit)",
+      "motivo": "Gib --match-head-commit mit dem Commit an, der die CI bestanden hat.",
+      "salta": ["gh pr merge 31 --squash"],
+      "no_salta": ["gh pr merge 31 --match-head-commit c3f41cd"]
+    }
+  ]
+}
+```
+
+`lectura` (Lektüre) nennt die Dateien, die diesen Skill verlangen; er muss auch in `~/.claude/skills/` liegen.
+Jede Regel hat einen Fall, der anschlagen muss (`salta`), und einen, der es nicht darf (`no_salta`): Erfüllt sie
+das nicht, wird nichts aktiviert. `tipo` ist `orden` (ein Befehl) oder `contenido` (hinzugefügte Zeilen, in den
+unter `ficheros` genannten Dateien).
+
+```bash
+managents reglas activar MeinProjekt         # setzt die Kontrollen
+managents reglas estado MeinProjekt          # welche wirklich aktiv sind
+managents reglas permitir merge-mit-commit   # eine Ausnahme, nur für ein Mal
+managents reglas desactivar MeinProjekt
+```
+
+Ausnahmen gewährst du in deinem eigenen Terminal; dem Agenten wird dieser Befehl verweigert. Nötig sind Claude
+Code 2.1.295 oder neuer und ein git, das Hooks in seiner Konfiguration unterstützt (getestet mit 2.56). Nichts
+davon landet im Repo des Projekts.
+
+**Was das nicht garantiert.** Ein Muster sieht die Form, nicht die Absicht: Derselbe Fehler, anders geschrieben,
+kommt durch. Und der Agent arbeitet mit deinem Benutzer: Überwacht werden die bekannten Wege, die Kontrollen
+abzuschalten, nicht alle denkbaren. Was nie schiefgehen darf, verlange auch auf dem Server, mit CI und
+Branch-Schutz.
 
 ## Kompatibilität
 
@@ -258,7 +317,8 @@ Im Ordner des Projekts innerhalb des Vaults:
 | `Ficha.md` | Aktualisiert den Status, nur wenn er sich geändert hat |
 
 Hat sich eine Lektion ergeben, die auch anderen Projekten nützt, schlägt er sie vor und speichert sie nur,
-wenn du zustimmst. Am Ende macht er einen Commit im Repo des Vaults; das des Projekts rührt er nicht an.
+wenn du zustimmst. Kann ein Programm sie prüfen, fragt er, ob er sie auch als
+[Regel](#durchgesetzte-regeln) hinzufügen soll. Am Ende macht er einen Commit im Repo des Vaults; das des Projekts rührt er nicht an.
 
 Das Panel zeigt, was er schreibt: „Next step“ erscheint im Cockpit als „Where to pick up“, und der letzte
 Eintrag und die ersten fünf Aufgaben gehen in die Zusammenfassung der nächsten Sitzung ein.
@@ -298,6 +358,7 @@ Auf Spanisch:
 
 - [Entwurf](docs/diseno.md): wie es gebaut ist und warum, die API und die Konfiguration.
 - [Die Sitzung im Browser](docs/diseno-sesion-en-navegador.md): das Terminal, „Live“ und die Umlaufbahn.
+- [Durchgesetzte Regeln](docs/diseno-reglas.md): was jede Kontrolle abdeckt und was nicht.
 - [Claude Code](docs/herramientas/claude-code.md), [OpenCode](docs/herramientas/opencode.md) und
   [Codex](docs/herramientas/codex.md): wie jedes eingebunden ist und wo seine Grenzen liegen.
 
