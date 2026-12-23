@@ -214,6 +214,46 @@ class LasOrdenes(unittest.TestCase):
             with self.subTest(linea):
                 self.assertFalse([t for t in textos(linea) if t.startswith("gh pr merge")])
 
+    def test_un_documento_que_llega_a_un_shell_por_una_tuberia(self):
+        """Comprobado con bash: en todas estas se ejecuta."""
+        cuerpo = "\ngh pr merge 3\nFIN"
+        for linea in (
+            "cat <<FIN | bash" + cuerpo,
+            "cat <<'FIN' | bash" + cuerpo,
+            "cat <<FIN |& bash" + cuerpo,
+            "cat <<FIN |" + cuerpo + "\nbash",  # la tubería sigue después del documento
+            "cat <<FIN \\\n| bash" + cuerpo,
+            "cat <<FIN 2>/dev/null | tee x | env A=1 /bin/bash -s" + cuerpo,
+            "cat <<A <<FIN | bash\na\nA" + cuerpo,
+            "{ cat <<FIN" + cuerpo + "\n} | bash",
+            "(cat <<FIN" + cuerpo + "\necho) | bash",
+            "for i in 1; do cat <<FIN" + cuerpo + "\ndone | bash",
+            "cat <<FIN | (cd /; bash)" + cuerpo,
+            "cat <<FIN | while true; do bash; break; done" + cuerpo,
+            "cat <<FIN > >(bash)" + cuerpo,
+            "x=$(cat <<FIN | bash" + cuerpo + "\n)",
+            "cat <<FIN | bash" + cuerpo + "\necho it's",  # ejecuta lo anterior antes de quejarse de la comilla
+            'echo "$(case a in a) echo "it\'s";; esac)"\ncat <<FIN | bash' + cuerpo,  # no se sabe seguir: se mira todo
+        ):
+            with self.subTest(linea):
+                self.assertIn("gh pr merge 3", textos(linea))
+
+    def test_un_shell_que_no_recibe_el_documento_no_lo_hace_orden(self):
+        """Comprobado con bash: en ninguna de estas se ejecuta."""
+        cuerpo = "\ngh pr merge 3\nFIN"
+        for linea in (
+            "git commit -F - <<'FIN' && bash pruebas.sh" + cuerpo,
+            "git commit -F - <<'FIN' | tail -1" + cuerpo + "\nbash pruebas.sh",
+            "cat <<FIN || bash" + cuerpo,
+            "cat <<FIN" + cuerpo + "\necho x | bash",
+            "{ cat <<FIN" + cuerpo + "\n}; echo x | bash",
+            "cat <<FIN | grep 'a | bash'" + cuerpo,
+            "cat <<FIN # | bash" + cuerpo,
+            "cat <<FIN | (cat); bash pruebas.sh" + cuerpo,
+        ):
+            with self.subTest(linea):
+                self.assertFalse([t for t in textos(linea) if t.startswith("gh pr merge")])
+
     def test_lo_que_no_se_sabe_seguir_no_se_come_la_orden_de_despues(self):
         """Bash rechaza esta línea entera; aquí, ante la duda, se mira."""
         self.assertIn("gh pr merge 3", textos("echo $(echo a # <<B\nB\ngh pr merge 3"))
