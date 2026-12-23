@@ -163,6 +163,12 @@ terminal, donde B se los rechaza al agente. La ventana da la orden de desactivar
   para apagar los controles, no todos los posibles. Cerrarlo del todo pide otro usuario del sistema y un
   token sin permisos de administración, que queda fuera de este diseño.
 - Un patrón ve la forma que busca, no la intención: el mismo error escrito de otro modo pasa.
+- El guardián mira cada línea de terminal por separado y no sigue valores: no ve lo que un shell ejecuta desde una
+  variable (`x='…'; bash -c "$x"`) ni desde un fichero (`echo '…' > f; bash f`). Es a propósito: en 12 415 órdenes
+  reales salieron 37 así y ninguna escondía una orden vigilada, y un guion creado con otra herramienta se escaparía
+  igual. Lo que mueve una rama lo sigue mirando D.
+- Tampoco ve dos formas raras con `$(…)`: un documento abierto dentro, con el cuerpo después de cerrarlo y otro
+  documento detrás; y un shell de dentro, en otra línea, que lee el documento de la orden de fuera.
 - Una sesión abierta a mano dentro de un worktree puede no llevar A y B; D sí está.
 
 ## Orden de trabajo
