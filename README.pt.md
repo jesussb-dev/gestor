@@ -44,6 +44,8 @@ editar com o Obsidian. As notas são suas e podem ser lidas sem o ManAgents.
 - **Ao vivo.** Ao lado da sessão, mostra o contexto, os arquivos e as skills que ela está usando.
 - **Agentes autônomos.** Você passa uma tarefa e eles trabalham sozinhos, com limites e um relatório do que
   fizeram.
+- **Regras que são cumpridas.** O que um programa consegue verificar é sempre recusado do mesmo jeito, em vez de
+  ficar em uma instrução que o agente pode ignorar.
 - **Serviços.** Inicia, para e mostra o log do que o projeto precisa: docker compose, ou processos como um
   backend ou um frontend.
 - **Custo e cota.** Guarda o que foi gasto por projeto, mesmo que você apague as conversas, e mostra quanto da
@@ -117,6 +119,60 @@ conforme sua prova tenha sido encontrada ou não. “Keep” o guarda no cofre.
 
 Esses limites evitam descuidos, mas não são um ambiente isolado: o agente executa comandos no seu computador
 com o seu usuário. Com o OpenCode, o systemd também deixa somente para leitura o disco de que ele não precisa.
+
+## Regras que são cumpridas
+
+Uma skill é texto: o agente a lê e decide se vai segui-la. O ManAgents pode transformar em regras as instruções
+que um programa sabe verificar. Elas são ativadas projeto a projeto e nenhum modelo participa: a mesma ação
+recebe sempre a mesma resposta.
+
+| Controle | O que recusa | Quando |
+|---|---|---|
+| Leitura obrigatória | Editar um tipo de arquivo sem ter carregado sua skill | Antes de editar |
+| Comandos e conteúdo | Um comando ou uma linha que descumpre uma regra | Antes de executar ou escrever |
+| Git | Um commit que adiciona uma linha que descumpre uma regra, mesmo com `--no-verify` | Quando a branch se move |
+
+Os dois primeiros são hooks do Claude Code e valem também para seus subagentes e para o agente autônomo. O do git
+vale para qualquer ferramenta, inclusive o OpenCode, e convive com os hooks que o repositório já tenha. O agente
+recebe o motivo, para poder se corrigir sozinho. Se um controle falha, a ação é bloqueada.
+
+As regras ficam no cofre, em `Agente/Skills/<skill>/reglas.json`, ao lado de cada `SKILL.md`. As chaves estão em
+espanhol:
+
+```json
+{
+  "lectura": ["*.sql"],
+  "reglas": [
+    {
+      "id": "merge-com-commit",
+      "tipo": "orden",
+      "patron": "^gh pr merge(?!.*--match-head-commit)",
+      "motivo": "Passe --match-head-commit com o commit que passou na CI.",
+      "salta": ["gh pr merge 31 --squash"],
+      "no_salta": ["gh pr merge 31 --match-head-commit c3f41cd"]
+    }
+  ]
+}
+```
+
+`lectura` (leitura) diz quais arquivos exigem essa skill, que também precisa estar em `~/.claude/skills/`. Cada
+regra tem um caso que deve ser recusado (`salta`) e outro que não (`no_salta`): se ela não os cumprir, nada é
+ativado. `tipo` é `orden` (um comando) ou `contenido` (linhas adicionadas, nos arquivos indicados em `ficheros`).
+
+```bash
+managents reglas activar MeuProjeto          # coloca os controles
+managents reglas estado MeuProjeto           # os que estão ativos de verdade
+managents reglas permitir merge-com-commit   # uma exceção, para uma única vez
+managents reglas desactivar MeuProjeto
+```
+
+As exceções são dadas por você, no seu terminal; ao agente esse comando é recusado. É preciso ter o Claude Code
+2.1.295 ou posterior e um git que aceite hooks na configuração (testado com o 2.56). Nada disso vai para o
+repositório do projeto.
+
+**O que isso não garante.** Um padrão vê a forma, não a intenção: o mesmo erro escrito de outro jeito passa. E o
+agente trabalha com o seu usuário, então são vigiados os caminhos conhecidos para desligar os controles, não todos
+os possíveis. O que não pode falhar, exija também no servidor, com a CI e a proteção de branch.
 
 ## Compatibilidade
 
@@ -248,8 +304,9 @@ Na pasta do projeto dentro do cofre:
 | `Mapa.md` | Anota onde está o que foi difícil de encontrar no repositório |
 | `Ficha.md` | Atualiza o estado, só se tiver mudado |
 
-Se surgiu uma lição útil para outros projetos, ela a propõe e só a salva se você aceitar. No final, faz um
-commit no repositório do cofre; no do projeto ela não mexe.
+Se surgiu uma lição útil para outros projetos, ela a propõe e só a salva se você aceitar. Se um programa
+conseguir verificá-la, ela pergunta se deve adicioná-la também como [regra](#regras-que-são-cumpridas). No final,
+faz um commit no repositório do cofre; no do projeto ela não mexe.
 
 O painel mostra o que ela escreve: “Next step” aparece na cabine como “Where to pick up”, e a última entrada e
 as cinco primeiras tarefas entram no resumo da sessão seguinte.
@@ -289,6 +346,7 @@ Em espanhol:
 
 - [Projeto](docs/diseno.md): como é feito e por quê, a API e a configuração.
 - [A sessão no navegador](docs/diseno-sesion-en-navegador.md): o terminal, “Live” e a órbita.
+- [Regras que são cumpridas](docs/diseno-reglas.md): o que cada controle cobre e o que não cobre.
 - [Claude Code](docs/herramientas/claude-code.md), [OpenCode](docs/herramientas/opencode.md) e
   [Codex](docs/herramientas/codex.md): como cada um é integrado e quais são seus limites.
 

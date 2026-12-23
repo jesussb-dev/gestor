@@ -1,8 +1,8 @@
 # Diseño · Reglas que el agente no se puede saltar
 
 Estado (2026-12-23): hechos los controles A, B y los ganchos de git de D, con su orden
-`managents reglas activar|desactivar|estado|permitir`. Faltan el botón del panel, la protección de rama y la
-puerta local de fusión. «Ensayado» quiere decir probado ese día en un repo desechable, con git 2.56.0 y
+`managents reglas activar|desactivar|estado|permitir`. La rama `main` de este repo está protegida. Faltan el
+botón del panel y la puerta local de fusión. «Ensayado» quiere decir probado ese día en un repo desechable, con git 2.56.0 y
 sesiones reales de Claude Code 2.1.357.
 
 El código: `managents/guardian.py` decide (un solo fichero, que se copia a los datos de ManAgents y corre
@@ -133,7 +133,8 @@ subir directamente a la rama principal y se pasa por PR (por comprobar en el rep
 
 1. Hecho: ensayo con Claude Code real, lector de reglas, A, B, los ganchos de git, la orden de la terminal, el
    agente autónomo y el paso de `/bitacora`.
-2. Protección de `main` en ManAgents.
+2. Hecho: protección de `main` en ManAgents, con PR obligatoria y las seis comprobaciones de la CI, también para
+   administradores. Si cambia el nombre de una comprobación o las versiones de Python, hay que cambiarlo en GitHub.
 3. Botón en el panel.
 4. Puerta local de fusión, para los repos privados sin protección de rama.
 5. Los demás proyectos, uno a uno.

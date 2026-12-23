@@ -45,6 +45,8 @@ editar con Obsidian. Las notas son tuyas y se leen sin ManAgents.
 - **En vivo.** Junto a la sesión, enseña el contexto, los archivos y las skills que está usando.
 - **Agentes autónomos.** Les encargas una tarea y trabajan solos, con límites y un informe de lo que
   hicieron.
+- **Reglas que se cumplen.** Lo que un programa puede comprobar se rechaza siempre igual, en vez de quedar en una
+  instrucción que el agente puede pasar por alto.
 - **Servicios.** Arranca, para y enseña el registro de lo que el proyecto necesita: docker compose o
   procesos como un backend o un frontend.
 - **Coste y cuota.** Guarda lo gastado por proyecto, aunque borres las conversaciones, y enseña cuánta
@@ -118,6 +120,59 @@ según se haya encontrado o no su prueba. Con «Conservar» lo guardas en la bó
 
 Estos límites evitan descuidos, pero no son un entorno aislado: el agente ejecuta órdenes en tu equipo
 con tu usuario. Con OpenCode, además, systemd deja en solo lectura el disco que no necesita.
+
+## Reglas que se cumplen
+
+Una skill es texto: el agente la lee y decide si le hace caso. ManAgents puede convertir en reglas las
+instrucciones que un programa sabe comprobar. Se activan proyecto a proyecto y ningún modelo interviene:
+ante la misma acción, la respuesta es siempre la misma.
+
+| Control | Qué rechaza | Cuándo |
+|---|---|---|
+| Lectura obligatoria | Editar un tipo de fichero sin haber cargado su skill | Antes de editar |
+| Órdenes y contenido | Una orden o una línea que incumple una regla | Antes de ejecutarla o escribirla |
+| Git | Un commit que añade una línea que incumple una regla, también con `--no-verify` | Al mover la rama |
+
+Los dos primeros son ganchos de Claude Code y valen también en sus subagentes y en el agente autónomo. El
+de git vale para cualquier herramienta, OpenCode incluido, y convive con los ganchos que ya tenga el repo.
+Al agente se le dice el motivo, para que se corrija solo. Si un control falla, la acción se bloquea.
+
+Las reglas van en la bóveda, en `Agente/Skills/<skill>/reglas.json`, junto al `SKILL.md` de cada una:
+
+```json
+{
+  "lectura": ["*.sql"],
+  "reglas": [
+    {
+      "id": "fusion-con-commit",
+      "tipo": "orden",
+      "patron": "^gh pr merge(?!.*--match-head-commit)",
+      "motivo": "Pasa --match-head-commit con el commit que pasó la CI.",
+      "salta": ["gh pr merge 31 --squash"],
+      "no_salta": ["gh pr merge 31 --match-head-commit c3f41cd"]
+    }
+  ]
+}
+```
+
+`lectura` dice qué ficheros piden esa skill, que tiene que estar también en `~/.claude/skills/`. Cada regla
+lleva un caso que debe saltar y otro que no: si no los cumple, no se activa nada. `tipo` es `orden` o
+`contenido` (las líneas añadidas, en los ficheros que diga `ficheros`).
+
+```bash
+managents reglas activar MiProyecto           # pone los controles
+managents reglas estado MiProyecto            # los que están puestos de verdad
+managents reglas permitir fusion-con-commit   # una excepción, para una sola vez
+managents reglas desactivar MiProyecto
+```
+
+Las excepciones las das tú desde tu terminal; al agente se le rechaza esa orden. Hace falta Claude Code
+2.1.295 o posterior y un git que admita ganchos en su configuración (probado con 2.56). Nada de esto se sube
+al repo del proyecto.
+
+**Lo que no garantiza.** Un patrón ve la forma, no la intención: el mismo error escrito de otro modo pasa. Y
+el agente trabaja con tu usuario, así que se vigilan los caminos conocidos para apagar los controles, no
+todos los posibles. Lo que no pueda fallar, exígelo también en el servidor, con la CI y la protección de rama.
 
 ## Compatibilidad
 
@@ -221,7 +276,8 @@ En la carpeta del proyecto dentro de la bóveda:
 | `Mapa.md` | Apunta dónde está lo que costó encontrar en el repo |
 | `Ficha.md` | Actualiza el estado, solo si ha cambiado |
 
-Si ha salido una lección que sirva para otros proyectos, te la propone y solo la guarda si aceptas.
+Si ha salido una lección que sirva para otros proyectos, te la propone y solo la guarda si aceptas. Si un
+programa puede comprobarla, te pregunta si la añade también como [regla](#reglas-que-se-cumplen).
 Al final hace un commit en el repo de la bóveda; el del proyecto no lo toca.
 
 El panel enseña lo que escribe: «Seguir por» sale en la cabina como «Por dónde seguir», y la última
@@ -259,6 +315,7 @@ npm run css            # vuelve a generar managents/web/estilo.css
 
 - [Diseño](docs/diseno.md): cómo está hecho y por qué, la API y la configuración.
 - [La sesión en el navegador](docs/diseno-sesion-en-navegador.md): la terminal, «En vivo» y la órbita.
+- [Reglas que se cumplen](docs/diseno-reglas.md): qué cubre cada control y qué no.
 - [Claude Code](docs/herramientas/claude-code.md), [OpenCode](docs/herramientas/opencode.md) y
   [Codex](docs/herramientas/codex.md): cómo se integra cada una y qué límites tiene.
 
