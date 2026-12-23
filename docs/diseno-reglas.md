@@ -1,0 +1,141 @@
+# Diseño · Reglas que el agente no se puede saltar
+
+Estado (2026-12-23): hechos los controles A, B y los ganchos de git de D, con su orden
+`managents reglas activar|desactivar|estado|permitir`. Faltan el botón del panel, la protección de rama y la
+puerta local de fusión. «Ensayado» quiere decir probado ese día en un repo desechable, con git 2.56.0 y
+sesiones reales de Claude Code 2.1.357.
+
+El código: `managents/guardian.py` decide (un solo fichero, que se copia a los datos de ManAgents y corre
+suelto) y `managents/reglas.py` lo pone y lo quita en cada proyecto.
+
+## Para qué
+
+Las lecciones de las skills son texto: el agente las lee y decide si las sigue. Las que se pueden
+comprobar con un programa pasan a ser reglas: un programa mira la acción o el resultado y lo rechaza,
+siempre igual y sin que intervenga un modelo.
+
+- **Objetivo:** que una regla activada dé siempre el mismo resultado ante la misma entrada.
+- **Fuera:** las lecciones de criterio, que solo tienen lectura obligatoria; otro modelo como juez,
+  porque no es determinista; los controles A y B en OpenCode, que solo tendría D.
+- **Sería un fracaso:** creer que algo está protegido cuando no lo está. El panel enseña qué controles
+  están puestos de verdad en cada proyecto, comprobándolo, no recordándolo.
+
+## Alternativas
+
+| Vía | Qué da | Decisión |
+|---|---|---|
+| A. Lectura obligatoria de la skill | La regla está en el contexto; no asegura que se cumpla | Sí |
+| B. Gancho de Claude Code antes de cada acción | Para lo irreversible antes de que ocurra | Sí |
+| C. Otro modelo que juzga | Cubre las de criterio, pero no es determinista | No |
+| D. Ganchos de git y protección de rama | Mira el resultado, venga de la herramienta que venga | Sí |
+
+Se eligió A + B + D, activadas por proyecto.
+
+## Las reglas
+
+`Agente/Skills/<skill>/reglas.json`, al lado de su `SKILL.md`. Lo leen los tres controles.
+
+```json
+{
+  "lectura": ["*.java", "pom.xml"],
+  "reglas": [
+    {
+      "id": "git-fusion-con-commit",
+      "tipo": "orden",
+      "patron": "^gh pr merge(?!.*--match-head-commit)",
+      "motivo": "Pasa --match-head-commit <sha> con el commit que pasó la CI.",
+      "salta": ["gh pr merge 31 --squash"],
+      "no_salta": ["gh pr merge 31 --squash --match-head-commit c3f41cd"]
+    }
+  ]
+}
+```
+
+- `lectura`: ficheros que no se tocan sin haber cargado esa skill (control A).
+- `tipo: orden`: se compara con cada orden de una línea de terminal, separadas las compuestas (B).
+- `tipo: contenido`: se compara con las líneas **añadidas** en los `ficheros` que diga la regla (B y D).
+  El código que ya estaba no salta.
+- Lo que no cabe en un patrón usa `comprobacion`, el nombre de una función de ManAgents: por ejemplo,
+  si un worktree guarda ficheros ignorados o si lo que pide `npx` es dependencia del proyecto.
+- Una regla sin `salta` y `no_salta`, o que no los cumpla, impide activar, con su motivo a la vista.
+
+`/bitacora` pregunta, al aceptar una lección, si es «bloquea» o «solo lectura».
+
+## A y B: ganchos de Claude Code
+
+Un guion nuevo, aparte de `gancho.py`, que es solo de apuntar y sale siempre con 0.
+
+- **A.** Antes de editar un fichero de `lectura` sin su skill cargada, se rechaza y se dice cuál cargar.
+  Lo cargado se guarda por sesión y por subagente, porque cada uno tiene su contexto, y se olvida al
+  compactar. Cuenta tanto si la invoca el agente como si la persona escribe `/skill`.
+- **B.** Rechaza las órdenes y los contenidos que incumplen una regla. Además, siempre: `--no-verify`,
+  tocar `hook.managents` o `core.hooksPath`, y editar los ajustes, las reglas o el guion.
+- **Si falla, bloquea** (`onFailure: "block"`, Claude Code 2.1.295 o posterior). Ensayado: también si el
+  guion falta o se cuelga. Una regla mal escrita lo para todo hasta que se arregla.
+- **Se respeta** en modo automático, con `bypassPermissions` y en los subagentes (ensayado).
+- **Una regla incumplida se rechaza siempre**, también con la persona delante: así el agente lee el motivo y
+  se corrige solo. Solo se pregunta al cambiar los propios controles, que es lo que hace `/bitacora` al
+  añadir una regla; al agente autónomo, eso también se le rechaza. La pregunta, sin comprobar en vivo.
+- **Excepciones.** Las da la persona desde su terminal con `managents reglas permitir <regla>`, para una sola
+  vez. Es la misma orden para B y para D, y B se la prohíbe al agente.
+- **Dónde.** En `.claude/settings.local.json` del proyecto, conservando lo que haya, y anotado en
+  `.git/info/exclude` si git no lo ignora. No se sube: a otra persona le bloquearía el trabajo. El
+  agente autónomo lo recibe con `--settings`, porque trabaja en un worktree.
+
+## D: ganchos de git
+
+Se instalan en la configuración local del repo (`hook.managents.command` y `hook.managents.event`), no
+en `.git/hooks`. Ensayado: funcionan junto a un `core.hooksPath` propio del proyecto, sin tocarlo, y
+también en sus worktrees. Al activar se comprueba con `git hook list`; si ese git no los admite, D no se
+da por puesta.
+
+El suceso es `reference-transaction`, el que git lanza al mover una rama, y no `pre-commit`:
+
+| Intento | `pre-commit` | `reference-transaction` |
+|---|---|---|
+| `git commit` normal que incumple | Rechazado | Rechazado |
+| `git commit --no-verify` | **Pasa** | Rechazado |
+| `git commit-tree` y `git update-ref` | No se ejecuta | Rechazado |
+| `-c core.hooksPath=/dev/null` | Sin ensayar | Rechazado |
+| `-c hook.managents.enabled=false` | **Pasa** | **Pasa**: lo rechaza B |
+
+Mira solo los commits nuevos (`git rev-list <nuevo> --not --all`). Ensayado: no estorba a `fetch`,
+`reset`, `amend`, `rebase` ni a la fusión de un commit ajeno ya traído. Un commit de prueba tardó 0,15 s.
+
+El programa se copia a los datos de ManAgents, en una ruta que no cambia al actualizar: si faltara, git
+no podría mover ninguna rama en ese proyecto. Desactivar lo quita entero.
+
+No se usa `--all` porque incluye la posición actual: un commit hecho sin rama se colaría al ponérsela.
+
+## D en cada tipo de proyecto
+
+Los ganchos de git son iguales en todos. Lo que cambia es cómo se exigen las pruebas en verde:
+
+| Proyecto | Cómo se exige | Firmeza |
+|---|---|---|
+| Público en GitHub | Protección de rama con las pruebas obligatorias, también para administradores | La decide el servidor |
+| Privado con un plan que admita protección | Lo mismo | La decide el servidor |
+| Privado sin ella | `gh pr merge` solo pasa si las pruebas del commit exacto están en verde, y la subida directa a la rama principal se rechaza | Local: no cubre un clic en la web |
+| Sin CI o sin GitHub | La orden de pruebas del proyecto, antes de subir | Local |
+
+ManAgents detecta el caso con `gh` y lo enseña. La protección la activa la persona. Con ella se deja de
+subir directamente a la rama principal y se pasa por PR (por comprobar en el repo real).
+
+## Lo que no garantiza
+
+- El agente usa la misma cuenta del sistema y de GitHub que la persona. B vigila los caminos conocidos
+  para apagar los controles, no todos los posibles. Cerrarlo del todo pide otro usuario del sistema y un
+  token sin permisos de administración, que queda fuera de este diseño.
+- Un patrón ve la forma que busca, no la intención: el mismo error escrito de otro modo pasa.
+- Una sesión abierta a mano dentro de un worktree puede no llevar A y B; D sí está.
+
+## Orden de trabajo
+
+1. Hecho: ensayo con Claude Code real, lector de reglas, A, B, los ganchos de git, la orden de la terminal, el
+   agente autónomo y el paso de `/bitacora`.
+2. Protección de `main` en ManAgents.
+3. Botón en el panel.
+4. Puerta local de fusión, para los repos privados sin protección de rama.
+5. Los demás proyectos, uno a uno.
+
+Cada regla y cada control se ven fallar quitando solo lo que prueban.

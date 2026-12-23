@@ -44,7 +44,11 @@ arranque futuro.
    (`~/Boveda/Agente/Skills/<herramienta>/SKILL.md`: `java-maven`, `postgresql`, `git-github`…) o
    `~/Boveda/Agente/Lecciones/Proceso.md` si no depende de ninguna. Solo si acepta, añádela allí.
    Si la herramienta es nueva, crea su skill copiando el formato de otra, enlázala desde
-   `~/.claude/skills/` y añade su fila a `Agente/Lecciones.md`. Las que solo valen para este proyecto van a la memoria de Claude Code, no a la bóveda.
+   `~/.claude/skills/` y añade su fila a `Agente/Lecciones.md`.
+   Si un programa puede comprobarla mirando una orden o una línea de código, sin juzgar la intención,
+   pregunta si «bloquea» o es «solo lectura». Si bloquea, añade también su regla al `reglas.json` de esa
+   skill, con un caso real que deba saltar y otro parecido que no, y busca antes con `grep` en los
+   proyectos usos legítimos que rechazaría. Las que solo valen para este proyecto van a la memoria de Claude Code, no a la bóveda.
 
 7. **Historial de la bóveda.** Confirma lo escrito en el repo de la bóveda, nunca en el del
    proyecto:

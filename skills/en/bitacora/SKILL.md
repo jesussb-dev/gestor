@@ -47,7 +47,10 @@ ManAgents looks for them by name. Write everything else in the language the note
    (`~/Boveda/Agente/Skills/<tool>/SKILL.md`) or `~/Boveda/Agente/Lecciones/Proceso.md` if it does
    not depend on any. Add it there only if they accept. If the tool is new, create its skill by
    copying the format of another one, link it from `~/.claude/skills/` and add its row to
-   `Agente/Lecciones.md`. Lessons that are only valid for this project go to Claude Code's memory,
+   `Agente/Lecciones.md`. If a program can check it by looking at a command or a line of code,
+   without judging the intention, ask whether it “blocks” or is “read only”. If it blocks, also add its
+   rule to that skill's `reglas.json`, with a real case that must be caught and a similar one that must
+   not, and first `grep` the projects for legitimate uses it would reject. Lessons that are only valid for this project go to Claude Code's memory,
    not to the vault.
 
 7. **History of the vault.** Commit what you wrote in the vault's repo, never in the project's:

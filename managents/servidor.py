@@ -30,7 +30,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from managents import agentes, alta, baja, boveda, config, demo, idioma, informe, lanzador, servicios, sesiones, terminales, vivo
+from managents import agentes, alta, baja, boveda, config, demo, idioma, informe, lanzador, reglas, servicios, sesiones, terminales, vivo
 from managents.cuota import a_json as cuota_a_json
 from managents.herramientas import FalloDeHerramienta, codex_cuota, detectar
 from managents.herramientas.claude_code import ClaudeCode
@@ -1342,6 +1342,14 @@ def crear_servidor(panel, token, puerto=0):
 
 def main(argumentos=None):
     idioma.poner(idioma.del_sistema())
+    argumentos = sys.argv[1:] if argumentos is None else argumentos
+    if argumentos[:1] == ["reglas"]:
+        try:
+            configuracion = config.cargar()
+        except config.ConfiguracionInvalida as error:
+            sys.exit(f"managents: {error}")
+        idioma.poner(idioma.recordado(configuracion.datos) or idioma.actual())
+        sys.exit(reglas.main(argumentos[1:], configuracion))
     analizador = argparse.ArgumentParser(prog="managents", description=t("Panel local para gestionar proyectos."))
     analizador.add_argument("--puerto", "--port", type=int, default=0, help=t("puerto en 127.0.0.1 (por defecto, uno libre)"))
     analizador.add_argument("--no-abrir", "--no-open", action="store_true", help=t("no abrir el navegador"))
@@ -1365,6 +1373,7 @@ def main(argumentos=None):
     except config.ConfiguracionInvalida as error:
         sys.exit(f"managents: {error}")
     idioma.poner(idioma.recordado(configuracion.datos) or idioma.actual())
+    reglas.refrescar(configuracion)
     detectadas, avisos = detectar.detectar(configuracion)
     for aviso in avisos:
         print(f"managents: {aviso}", file=sys.stderr)
