@@ -65,6 +65,37 @@ class LasOrdenes(unittest.TestCase):
             with self.subTest(linea):
                 self.assertFalse([t for t in textos(linea) if t.startswith("gh pr merge")])
 
+    def test_una_comilla_invertida_escapada_es_texto(self):
+        for linea in (
+            r'gh pr create --title "Explica \`gh pr merge 3\` y mas"',
+            r'echo "a \\\`gh pr merge 3\\\` b"',
+            "bash <<'FIN'\necho \\`gh pr merge 3\\`\nFIN",
+            "cat <<FIN\n\\`gh pr merge 3\\`\nFIN",
+            "git commit -F - <<'FIN'\nExplica `gh pr merge 3`\nFIN",
+        ):
+            with self.subTest(linea):
+                self.assertFalse([t for t in textos(linea) if t.startswith("gh pr merge")])
+
+    def test_la_escapada_que_si_se_ejecuta_se_ve(self):
+        """Comprobado con bash: en todas estas, lo de dentro llega a ejecutarse."""
+        for linea in (
+            r'echo "a \\`gh pr merge 3` b"',  # la barra es la escapada, no la comilla
+            r'echo "\` `gh pr merge 3` \`"',
+            r"echo '\`'`gh pr merge 3`",
+            r"echo '\'`gh pr merge 3`",
+            r"echo `echo \`gh pr merge 3\``",
+            r'bash -c "echo \`gh pr merge 3\`"',
+            r'bash -c "bash -c \"echo \\\`gh pr merge 3\\\`\""',
+            r'eval "echo \`gh pr merge 3\`"',
+            "bash <<FIN\necho \\`gh pr merge 3\\`\nFIN",
+            "bash <<FIN\necho \\\\`gh pr merge 3`\nFIN",  # la ejecuta el de fuera, al preparar el documento
+            "cat <<FIN\n`gh pr merge 3`\nFIN",
+            "git commit -F - <<FIN\n$(gh pr merge 3)\nFIN",
+            r'echo "`\gh pr merge 3 \\`"',  # no se puede partir: acaba en una barra suelta
+        ):
+            with self.subTest(linea):
+                self.assertIn("gh pr merge 3", textos(linea))
+
     def test_en_que_ficheros_escribe(self):
         for linea, ruta in (
             ("cat > A.java <<'FIN'\nclass A {}\nFIN", "A.java"),
