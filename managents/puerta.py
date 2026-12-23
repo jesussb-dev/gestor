@@ -82,7 +82,7 @@ def _lanzar(orden, ruta):
 def probar(puerta, ruta, solo=None, decir=print, lanzar=_lanzar):
     """Ejecuta, una detrás de otra, las órdenes que faltan sobre el commit puesto y apunta las que acaban con 0.
 
-    Se para en la primera que falla. Devuelve si ya no falta ninguna."""
+    Se para en la primera que falla. Devuelve si ha pasado lo pedido: todas o, con `solo`, esa."""
     ruta = Path(guardian._git(["rev-parse", "--show-toplevel"], ruta).strip())
     if not puerta.ordenes:
         decir(t("Este proyecto no tiene órdenes de prueba. Las dice la persona: managents reglas pruebas --help"))
@@ -109,4 +109,4 @@ def probar(puerta, ruta, solo=None, decir=print, lanzar=_lanzar):
         decir(t("{commit}: faltan {quedan} de {total} órdenes de prueba.", commit=commit[:8], quedan=quedan, total=len(puerta.ordenes)))
     else:
         decir(t("{commit}: todas las órdenes de prueba han acabado con código 0. Ya se puede fusionar.", commit=commit[:8]))
-    return not quedan
+    return True  # lo que falla sale antes; con `solo` pueden faltar otras, y ya se ha dicho cuántas

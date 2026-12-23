@@ -298,10 +298,17 @@ class ElPaseLocal(ConGitHub):
         self.assertTrue(self.probar())
         self.assertEqual((self.raiz / "veces").read_text(), "x\n", "la que ya pasó no se repite")
 
-    def test_por_tandas_no_vale_hasta_la_ultima(self):
-        self.assertFalse(self.probar("true", ":", solo=2))
-        self.assertEqual(self.puerta.faltan(self.commit), ["true"])
+    def test_por_tandas_cuenta_la_suya_y_el_pase_sigue_incompleto(self):
+        self.assertTrue(self.probar("true", ":", solo=2))
+        self.assertEqual(self.puerta.faltan(self.commit), ["true"], "la puerta sigue pidiendo la otra")
+        self.assertTrue(self.probar(solo=2), "la suya ya consta, aunque no se repita")
         self.assertTrue(self.probar(solo=1))
+        self.assertEqual(self.puerta.faltan(self.commit), [])
+
+    def test_por_tandas_si_la_suya_falla_no_vale_aunque_la_otra_pasara(self):
+        self.assertTrue(self.probar("true", "false", solo=1))
+        self.assertFalse(self.probar(solo=2))
+        self.assertEqual(self.puerta.faltan(self.commit), ["false"])
 
     def test_con_cambios_sin_confirmar_ni_se_lanza(self):
         (self.repo / "nuevo.txt").touch()
@@ -341,20 +348,21 @@ class LaOrden(ConGitHub):
         self.correr("pruebas", "Demo", "--orden", "true")
         self.assertEqual(self.controles.puerta(REPO).ci, [])
 
-    def test_por_tandas_sale_con_1_mientras_falte_alguna(self):
+    def test_por_tandas_sale_con_0_si_pasa_la_suya(self):
         self.confirmar_algo("uno")
         self.correr("activar", "Demo")
-        self.correr("pruebas", "Demo", "--orden", "true", "--orden", ":")
+        self.correr("pruebas", "Demo", "--orden", "true", "--orden", "false")
         self.desde(self.repo)
         codigo, dicho = self.correr("probar", "--solo", "1")
-        self.assertEqual(codigo, 1)
-        self.assertIn("faltan 1 de 2", dicho, "la suya pasó: el 1 es por la otra")
-        self.assertEqual(self.correr("probar", "--solo", "2")[0], 0)
+        self.assertEqual(codigo, 0)
+        self.assertIn("faltan 1 de 2", dicho, "el 0 no esconde que falta la otra")
+        self.assertEqual(self.correr("probar", "--solo", "2")[0], 1)
+        self.assertEqual(self.correr("probar")[0], 1, "sin --solo cuentan todas")
 
     def test_la_ayuda_de_probar_dice_con_que_codigo_sale(self):
         with contextlib.redirect_stdout(io.StringIO()) as salida, self.assertRaises(SystemExit):
             reglas.main(["probar", "--help"], self.conf)
-        self.assertIn("sale con 1 aunque esa haya pasado", " ".join(salida.getvalue().split()))
+        self.assertIn("Con --solo N, si esa ha pasado, aunque falten otras", " ".join(salida.getvalue().split()))
 
     def test_el_estado_ve_que_la_han_apagado(self):
         self.activar().guardar(ci=["CI"])
