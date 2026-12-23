@@ -164,6 +164,60 @@ class LasOrdenes(unittest.TestCase):
     def test_lo_que_hay_en_un_comentario_no_es_una_orden(self):
         self.assertEqual(textos("echo a # b; gh pr merge 3 > x.sql"), ["echo a"])
 
+    def test_lo_que_no_abre_un_documento_no_esconde_las_lineas_de_despues(self):
+        """Comprobado con bash: en todas estas se ejecuta."""
+        for linea in (
+            "# usa cat <<FIN\ngh pr merge 3\nFIN",
+            "echo a # usa cat <<FIN\ngh pr merge 3\nFIN",
+            "echo $(echo a # <<FIN\n)\ngh pr merge 3\nFIN",
+            "echo 'usa <<FIN'\ngh pr merge 3\nFIN",
+            'echo "usa <<FIN"\ngh pr merge 3\nFIN',
+            "cat \\<<FIN\ngh pr merge 3\nFIN",
+            "echo ${x:-<<FIN}\ngh pr merge 3\nFIN",
+            "echo $((1<<FIN))\ngh pr merge 3\nFIN",
+            "((x=1<<FIN))\ngh pr merge 3\nFIN",
+            "cat <<<FIN\ngh pr merge 3\nFIN",
+            "cat <<FIN\n<<B\nFIN\ngh pr merge 3\nB",  # nombrado dentro de otro documento
+            "# <<FIN\ngh pr merge 3\nFIN\necho it's",  # bash ejecuta lo anterior antes de quejarse de la comilla
+        ):
+            with self.subTest(linea):
+                self.assertIn("gh pr merge 3", textos(linea))
+
+    def test_un_documento_acaba_donde_acaba_para_bash(self):
+        """Comprobado con bash: en estas se ejecuta."""
+        for linea in (
+            "cat <<A <<B\na\nA\nit's\nB\ngh pr merge 3",
+            "cat <<-FIN\nit's\n\tFIN\ngh pr merge 3",
+            "cat <<'FIN'\nx \\\nFIN\ngh pr merge 3\nFIN",
+            "cat <<FIN # don't\nit's\nFIN\ngh pr merge 3",
+            "cat <<FIN\n)\"'\nFIN\ngh pr merge 3",
+            "x=`cat <<FIN\nit's\nFIN\n`\ngh pr merge 3",
+            "x=$(bash <<'FIN'\n# )\ngh pr merge 3\nFIN\n)",
+            'echo "$(cat <<FIN\nit\'s\nFIN)"\ngh pr merge 3',
+        ):
+            with self.subTest(linea):
+                self.assertIn("gh pr merge 3", textos(linea))
+        # Y en estas, no.
+        for linea in (
+            "cat <<A <<B\na\nA\ngh pr merge 3\nB",
+            "cat <<\\FIN\ngh pr merge 3\nFIN",
+            "cat <<'F N'\ngh pr merge 3\nF N",
+            "cat <<FIN\nx\n  FIN\ngh pr merge 3\nFIN",
+            "cat <<FIN\nx \\\nFIN\ngh pr merge 3\nFIN",
+            'cat <<FIN "a\nb"\ngh pr merge 3\nFIN',
+            "x=`cat <<FIN\ngh pr merge 3\nit's\nFIN\n`",
+            "cat <<-FIN\ngh pr merge 3\n\tFIN",
+            "x=$(cat <<FIN\ngh pr merge 3\nFIN)",
+            "cat <<FIN\nFIN)\ngh pr merge 3\nFIN",  # fuera de `$(…)`, `FIN)` no lo cierra
+            "echo it's\ncat <<FIN\ngh pr merge 3\nFIN",  # tampoco tras una comilla sin cerrar
+        ):
+            with self.subTest(linea):
+                self.assertFalse([t for t in textos(linea) if t.startswith("gh pr merge")])
+
+    def test_lo_que_no_se_sabe_seguir_no_se_come_la_orden_de_despues(self):
+        """Bash rechaza esta línea entera; aquí, ante la duda, se mira."""
+        self.assertIn("gh pr merge 3", textos("echo $(echo a # <<B\nB\ngh pr merge 3"))
+
     def test_ve_la_sustitucion_con_parentesis_dentro(self):
         for linea in (
             'echo "$(gh pr merge 3 $(echo x))"',

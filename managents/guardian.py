@@ -89,7 +89,10 @@ class ReglaRota(Exception):
 _SEPARADORES = set(";&|()\n")
 _PREVIAS = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "}", "time", "command", "exec", "builtin", "nohup", "sudo", "env"}
 _ASIGNACION = re.compile(r"[A-Za-z_]\w*\+?=")
+# Un documento, sin mirar en qué comillas está: como `_SUSTITUCION`, solo para lo que `_recorre` no sabe seguir.
 _DOCUMENTO = re.compile(r"(?<!<)<<(?!<)-?[ \t]*(['\"]?)([A-Za-z_][\w.-]*)\1([^\n]*)\n(.*?)(?<=\n)[ \t]*\2[ \t]*(?=\n|\)|$)", re.S)
+# Donde sí se abre un documento: su marca, que con cualquier comilla o barra hace texto todo lo de dentro.
+_MARCA = re.compile(r"""<<(-?)[ \t]*((?:\\[^\n]|'[^']*'|"(?:[^"\\]|\\.)*"|[^\s;&|()<>'"\\`])+)""", re.S)
 _SHELLS = {"sh", "bash", "zsh", "dash"}
 # `$(…)` o `…`, sin mirar en qué comillas están: solo para lo que `_recorre` no sabe seguir. Una comilla invertida
 # escapada es texto: se consume junto a su barra, para no abrir nada con ella.
@@ -142,17 +145,14 @@ def ordenes(linea, hondura=0):
     if hondura > 4:
         return []
     halladas = []
-
-    def sin_documento(hallado):
-        antes = linea[: hallado.start()].rsplit("\n", 1)[-1]
+    lectura = _leer(linea)
+    for antes, con_comillas, cuerpo in lectura.documentos:
         if set(re.findall(r"[\w.-]+", antes)) & _SHELLS:
-            halladas.extend(ordenes(hallado[4] if hallado[1] else _sin_una_barra(hallado[4]), hondura + 1))
-        if not hallado[1]:  # sin comillas en la marca, el shell sustituye dentro del documento, lo lea quien lo lea
-            halladas.extend(_sustituidas(hallado[4], hondura, documento=True))
-        return hallado[3] + "\n"
+            halladas.extend(ordenes(cuerpo if con_comillas else _sin_una_barra(cuerpo), hondura + 1))
+        if not con_comillas:  # sin comillas en la marca, el shell sustituye dentro del documento, lo lea quien lo lea
+            halladas.extend(_sustituidas(_leer(cuerpo, documento=True), hondura))
 
-    entera = _DOCUMENTO.sub(sin_documento, linea)
-    limpia = _sin_lo_que_sobra(entera)
+    limpia = lectura.limpio
     limpia = re.sub(r"(?<=\s)\d(?=[<>])", "", limpia)  # el `2` de `2>` no es un argumento
     try:
         trozos = _trozos(limpia)
@@ -167,22 +167,37 @@ def ordenes(linea, hondura=0):
             actual = []
         else:
             actual.append(trozo)
-    return halladas + _sustituidas(entera, hondura)
+    return halladas + _sustituidas(lectura, hondura)
 
 
-def _recorre(texto, i, fin, halladas, literal, sobra):
-    """Desde `i` hasta pasar `fin`, apunta en `halladas` lo que el shell sustituye, y en `sobra`, de dónde a dónde van
-    los comentarios y las barras que unen dos líneas. `ValueError` si algo no se cierra.
+class _Lectura:
+    """Lo que `_recorre` va encontrando en un texto."""
 
-    `literal`: dentro de comillas dobles o de un documento, donde una comilla simple y un `#` son texto."""
+    def __init__(self, sobra=None):
+        self.en_sustitucion = sobra is not None  # si es lo de dentro de un `$(…)`
+        self.halladas = []  # lo que el shell sustituye
+        self.documentos = []  # (lo que hay delante en su línea, si la marca lleva comillas, el cuerpo)
+        self.pendientes = []  # los que ya se han abierto y empiezan en la línea siguiente
+        self.sobra = [] if sobra is None else sobra  # de dónde a dónde va lo que no son órdenes de este texto
+        self.hasta = 0  # hasta dónde se ha seguido sin perderse
+
+
+def _recorre(texto, i, fin, lectura, literal=False, aritmetica=False):
+    """Desde `i` hasta pasar `fin`, apunta en `lectura` lo que el shell sustituye, los documentos, y lo que sobra: los
+    documentos, los comentarios y las barras que unen dos líneas. `ValueError` si algo no se cierra.
+
+    `literal`: dentro de comillas dobles o de un documento, donde una comilla simple y un `#` son texto.
+    `aritmetica`: dentro de `((…))`, donde `<<` no abre un documento."""
     empieza = True  # si aquí empieza una palabra: solo entonces un `#` abre un comentario
     while i < len(texto):
+        if not literal and fin != "}":
+            lectura.hasta = i
         if texto[i] == fin:
             return i + 1
         empezaba, empieza = empieza, False
         if texto[i] == "\\":
             if texto.startswith("\n", i + 1):  # une las dos líneas, como si no estuviera
-                sobra.append((i, i + 2))
+                lectura.sobra.append((i, i + 2))
                 empieza = empezaba
             i += 2
         elif texto[i] == "`":
@@ -190,59 +205,98 @@ def _recorre(texto, i, fin, halladas, literal, sobra):
             if not hallado:
                 raise ValueError("comilla invertida sin cerrar")
             dentro = _sin_una_barra(hallado[1])
-            halladas.append(dentro.replace('\\"', '"') if literal else dentro)
+            lectura.halladas.append(dentro.replace('\\"', '"') if literal else dentro)
+            lectura.sobra += [(i + 1 + desde, i + 1 + hasta) for desde, hasta in _leer(hallado[1]).sobra]
             i = hallado.end()
-        elif texto.startswith("$(", i):
-            cierre = _recorre(texto, i + 2, ")", [], False, sobra)  # lo de dentro lo mira `ordenes`, con lo que anide
-            halladas.append(texto[i + 2 : cierre - 1])
+        elif texto.startswith("$(", i):  # lo de dentro lo mira `ordenes`, con lo que anide: aquí, solo lo que sobra
+            cierre = _recorre(texto, i + 2, ")", _Lectura(lectura.sobra), aritmetica=texto.startswith("(", i + 2))
+            lectura.halladas.append(texto[i + 2 : cierre - 1])
             i = cierre
         elif texto.startswith("${", i):
-            i = _recorre(texto, i + 2, "}", halladas, literal, sobra)
+            i = _recorre(texto, i + 2, "}", lectura, literal)
         elif literal:
             i += 1
         elif texto[i] == '"':
-            i = _recorre(texto, i + 1, '"', halladas, True, sobra)
-        elif texto[i] == "(" and fin == ")":
-            i = _recorre(texto, i + 1, ")", halladas, False, sobra)
+            i = _recorre(texto, i + 1, '"', lectura, True)
+        elif texto[i] == "(" and (fin == ")" or empezaba and texto.startswith("((", i)):
+            i = _recorre(texto, i + 1, ")", lectura, aritmetica=aritmetica or empezaba and texto.startswith("((", i))
             empieza = True
         elif hallado := _COMILLAS_SIMPLES.match(texto, i):
             i = hallado.end()
         elif texto[i] == "#" and empezaba and fin != "}":
             desde, i = i, (texto.find("\n", i) + 1 or len(texto) + 1) - 1  # hasta el salto de línea, sin él
-            sobra.append((desde, i))
+            lectura.sobra.append((desde, i))
         elif texto[i] == "'":
             raise ValueError("comilla simple sin cerrar")
+        elif texto.startswith("<<<", i):
+            i += 3
+        elif fin != "}" and not aritmetica and (hallado := _MARCA.match(texto, i)):
+            antes = texto[:i].rsplit("\n", 1)[-1]
+            con_comillas = bool(re.search(r"[\\'\"]", hallado[2]))
+            marca = re.sub(r"\\(.)|['\"]", r"\1", hallado[2])
+            lectura.pendientes.append((antes, con_comillas, marca, bool(hallado[1])))
+            lectura.sobra.append(hallado.span())
+            i = hallado.end()
+        elif texto[i] == "\n" and fin != "}" and lectura.pendientes:
+            i, empieza = _pasa_documentos(texto, i + 1, lectura), True
         else:
             empieza = texto[i] in " \t\r\n;&|()"
             i += 1
     if fin:
         raise ValueError(f"falta {fin}")
+    lectura.hasta = i
     return i
 
 
-def _sin_lo_que_sobra(texto):
-    """Sin comentarios, que `shlex` emparejaría sus comillas, y con las líneas partidas ya unidas."""
-    sobra, entero = [], True
+def _pasa_documentos(texto, i, lectura):
+    """Desde `i`, donde empieza una línea, hasta después de los documentos pendientes. Uno sin cerrar no se salta: ante la
+    duda, sus líneas se miran como órdenes."""
+    for antes, con_comillas, marca, con_tabuladores in lectura.pendientes:
+        renglon, unida = i, False
+        while renglon < len(texto):
+            fin = (texto.find("\n", renglon) + 1 or len(texto) + 1) - 1
+            linea = texto[renglon:fin].lstrip("\t") if con_tabuladores else texto[renglon:fin]
+            if not unida and (linea == marca or lectura.en_sustitucion and linea.startswith(marca) and ")" in linea[len(marca) :]):
+                despues = min(fin + 1, len(texto)) if linea == marca else fin - len(linea) + len(marca)  # `$(… FIN)`
+                lectura.documentos.append((antes, con_comillas, texto[i:renglon]))
+                lectura.sobra.append((i, despues))
+                i = despues
+                break
+            unida = not con_comillas and (len(linea) - len(linea.rstrip("\\"))) % 2 == 1  # una barra al final la une
+            renglon = fin + 1
+    lectura.pendientes = []
+    return i
+
+
+def _leer(texto, documento=False):
+    """La `_Lectura` de un texto entero, con `limpio`: sin documentos ni comentarios, que `shlex` emparejaría sus
+    comillas, y con las líneas partidas ya unidas."""
+    lectura, entero = _Lectura(), True
     try:
-        _recorre(texto, 0, None, [], False, sobra)
-    except (ValueError, RecursionError):  # lo de antes de perderse vale; las líneas que falten se unen a ciegas
+        _recorre(texto, 0, None, lectura, documento)
+    except (ValueError, RecursionError):  # lo de antes de perderse vale; de ahí en adelante, a ciegas
         entero = False
-    for desde, hasta in reversed(sobra):
-        texto = texto[:desde] + texto[hasta:]
-    return texto if entero else texto.replace("\\\n", " ")
+        lectura.sobra = [(desde, hasta) for desde, hasta in lectura.sobra if desde < lectura.hasta]
+        for hallado in [] if documento else _DOCUMENTO.finditer(texto, lectura.hasta):
+            antes = texto[: hallado.start()].rsplit("\n", 1)[-1]
+            lectura.documentos.append((antes, bool(hallado[1]), hallado[4]))
+            lectura.sobra += [(hallado.start(), hallado.start(3)), (hallado.start(4), hallado.end())]
+    limpio = texto
+    for desde, hasta in reversed(lectura.sobra):
+        limpio = limpio[:desde] + limpio[hasta:]
+    if not entero:  # ante la duda se mira todo, como si ninguna comilla lo hiciera texto
+        lectura.halladas += [h[1] or _sin_una_barra(h[2] or "") for h in _SUSTITUCION.finditer(limpio)]
+        limpio = limpio.replace("\\\n", " ")
+    lectura.limpio = limpio
+    return lectura
 
 
-def _sustituidas(texto, hondura, documento=False):
-    dentro = []
-    try:
-        _recorre(texto, 0, None, dentro, documento, [])
-    except (ValueError, RecursionError):  # ante la duda se mira todo, como si ninguna comilla lo hiciera texto
-        dentro += [hallado[1] or _sin_una_barra(hallado[2] or "") for hallado in _SUSTITUCION.finditer(texto)]
+def _sustituidas(lectura, hondura):
     halladas = []
-    for linea in dentro:
+    for linea in lectura.halladas:
         halladas += ordenes(linea, hondura + 1)
         if linea.startswith("("):  # `$((…))`: en la aritmética, las comillas simples no hacen texto lo de dentro
-            halladas += _sustituidas(linea, hondura + 1, documento=True)
+            halladas += _sustituidas(_leer(linea, documento=True), hondura + 1)
     return halladas
 
 
