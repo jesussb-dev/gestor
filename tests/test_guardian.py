@@ -254,6 +254,102 @@ class LasOrdenes(unittest.TestCase):
             with self.subTest(linea):
                 self.assertFalse([t for t in textos(linea) if t.startswith("gh pr merge")])
 
+    def test_un_texto_que_llega_a_un_shell(self):
+        """Comprobado con bash: en todas estas se ejecuta."""
+        for linea in (
+            "echo 'gh pr merge 3' | bash",
+            "echo gh pr merge 3 |\nbash",
+            "echo -n 'gh pr merge 3' | bash",
+            r"echo -e 'true\ngh pr merge 3' | bash",
+            r"printf '%s\n' true 'gh pr merge 3' | bash",
+            r"printf '%s %s\n' gh 'pr merge 3' | tee x | sh",
+            "{ echo true; echo 'gh pr merge 3'; } | bash",
+            "echo 'gh pr merge 3' | (cd /; bash)",
+            "echo 'gh pr merge 3' > >(bash)",
+            "{ echo 'gh pr merge 3'; } > >(bash)",
+            "cat <(echo 'gh pr merge 3') > >(bash)",
+            "cat > >(bash) <(echo 'gh pr merge 3')",
+            "echo 'gh pr merge 3' | source /dev/stdin",
+            "echo 'gh pr merge 3' | xargs -I{} bash -c '{}'",
+            "bash <<< 'gh pr merge 3'",
+            "cat <<< 'gh pr merge 3' | bash",
+            "(bash) <<< 'gh pr merge 3'",
+            "bash <(echo 'gh pr merge 3')",
+            "source <(echo 'gh pr merge 3')",
+        ):
+            with self.subTest(linea):
+                self.assertIn("gh pr merge 3", textos(linea))
+
+    def test_lo_que_escribe_una_sustitucion_que_se_da_a_un_shell(self):
+        """Comprobado con bash: en todas estas se ejecuta."""
+        escribe = "cat <<'FIN'\ngh pr merge 3\nFIN\n"
+        for linea in (
+            f'bash -c "$({escribe})"',
+            f'bash -c "cd /; $({escribe})"',
+            f'bash -c "`{escribe}`"',
+            f'eval "$({escribe})"',
+            f"eval $({escribe})",
+            f"eval `{escribe}`",
+            f'echo "$({escribe})" | bash',
+            f'bash <<< "$({escribe})"',
+            f". <({escribe})",
+            "bash -c \"$(echo 'gh pr merge 3')\"",
+        ):
+            with self.subTest(linea):
+                self.assertIn("gh pr merge 3", textos(linea))
+
+    def test_un_documento_que_lee_un_shell_que_no_esta_en_su_linea(self):
+        """Comprobado con bash: en todas estas se ejecuta."""
+        for linea in (
+            "bash \\\n -s \\\n <<'FIN'\ngh pr merge 3\nFIN",
+            "{\nbash\n} <<FIN\ngh pr merge 3\nFIN",
+            "(\nbash\n)<<FIN\ngh pr merge 3\nFIN",
+            "while true; do\nbash; break\ndone 0<<FIN\ngh pr merge 3\nFIN",
+            "source /dev/stdin <<FIN\ngh pr merge 3\nFIN",
+            "cat <<FIN | . /dev/fd/0\ngh pr merge 3\nFIN",
+        ):
+            with self.subTest(linea):
+                self.assertIn("gh pr merge 3", textos(linea))
+
+    def test_la_marca_de_un_documento_no_es_un_argumento(self):
+        self.assertEqual(textos("gh pr merge 3 0<<FIN --admin\nx\nFIN"), ["gh pr merge 3 --admin"])
+
+    def test_un_texto_que_no_llega_a_un_shell_no_es_una_orden(self):
+        """Comprobado con bash: en ninguna de estas se ejecuta."""
+        escribe = "cat <<'FIN'\ngh pr merge 3\nFIN\n"
+        for linea in (
+            "echo 'gh pr merge 3' | grep bash",
+            "echo 'gh pr merge 3' > x; bash pruebas.sh",
+            "echo 'gh pr merge 3' && bash pruebas.sh",
+            "echo 'gh pr merge 3'; echo x | bash",
+            "echo x | bash; echo 'gh pr merge 3'",
+            "echo 'usa gh pr merge 3' | bash",
+            "cat <<< 'gh pr merge 3'",
+            "cat <(echo 'gh pr merge 3')",
+            f'git commit -m "$({escribe})"',
+            f'bash pruebas.sh; git commit -m "$({escribe})"',
+            f"bash -c true x \"$({escribe})\"",
+            ". ./entorno <<FIN\ngh pr merge 3\nFIN",
+        ):
+            with self.subTest(linea):
+                self.assertFalse([t for t in textos(linea) if t.startswith("gh pr merge")])
+
+    def test_ve_las_ordenes_de_una_sustitucion_de_proceso(self):
+        for linea in ("cat <(gh pr merge 3)", "true > >(gh pr merge 3)"):
+            with self.subTest(linea):
+                self.assertIn("gh pr merge 3", textos(linea))
+        self.assertIn("gh pr merge $ --admin", textos("gh pr merge $(echo 3) --admin"))  # sigue siendo una sola orden
+
+    def test_una_comilla_sin_cerrar_no_esconde_lo_que_hay_antes_entre_comillas(self):
+        """Comprobado con bash: ejecuta lo anterior antes de quejarse de la comilla."""
+        for linea in (
+            "bash -c 'gh pr merge 3'\necho it's",
+            "eval \"gh pr merge 3\"\necho \"a",
+            "bash -c 'gh pr merge 3'; x=\"$(case a in a) echo \"it's\";; esac)\"",  # se pierde, pero bash no
+        ):
+            with self.subTest(linea):
+                self.assertIn("gh pr merge 3", textos(linea))
+
     def test_lo_que_no_se_sabe_seguir_no_se_come_la_orden_de_despues(self):
         """Bash rechaza esta línea entera; aquí, ante la duda, se mira."""
         self.assertIn("gh pr merge 3", textos("echo $(echo a # <<B\nB\ngh pr merge 3"))
