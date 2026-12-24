@@ -96,6 +96,16 @@ class Fallo(Exception):
         self.mensaje = mensaje
 
 
+def _montar_opencode(detectada, configuracion):
+    return OpenCode(
+        modelo=detectada.modelo, ejecutable=detectada.ejecutable, datos=configuracion.opencode, agentes=configuracion.datos / "opencode-agentes"
+    )
+
+
+# Cómo se monta cada herramienta que `detectar.detectar` puede encontrar, por su nombre.
+ADAPTADORES = {"opencode": _montar_opencode}
+
+
 class Panel:
     """Lo que el panel sabe hacer, sin HTTP.
 
@@ -127,13 +137,7 @@ class Panel:
         self.herramienta = herramienta or ClaudeCode(claude=claude, encargado=encargado)
         # Las demás herramientas que hay en el equipo (`detectar.detectar`, al arrancar), solo para
         # abrir sesiones (`abrir_sesion`). Las que no se pueden usar se enseñan con su motivo.
-        self.otras = {
-            d.nombre: OpenCode(
-                modelo=d.modelo, ejecutable=d.ejecutable, datos=configuracion.opencode, agentes=configuracion.datos / "opencode-agentes"
-            )
-            for d in detectadas
-            if d.disponible
-        }
+        self.otras = {d.nombre: ADAPTADORES[d.nombre](d, configuracion) for d in detectadas if d.disponible}
         self.no_disponibles = {d.nombre: d.motivo for d in detectadas if not d.disponible}
         self.abiertas = abiertas or terminales.Terminales()
         self.vigia = vigia or vivo.Vigia(self._publicar_vivo)
