@@ -1781,7 +1781,7 @@ function pintarCuota() {
     } else {
       ventanas = h('span', { clase: 'text-tinta-2', title: (cuota && cuota.nota) || t('Sin dato de la cuota') }, t('sin datos'));
     }
-    return h('span', { clase: 'inline-flex items-center gap-3 whitespace-nowrap' },
+    return h('span', { clase: 'inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5 whitespace-nowrap' },
       h('span', { clase: 'text-tinta-3' }, nombreDeHerramienta(nombre)), ventanas);
   }));
   franjaCuota.hidden = vistas.length === 0;
