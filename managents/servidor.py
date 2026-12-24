@@ -251,6 +251,9 @@ class Panel:
     def _tareas(self, proyecto):
         return boveda.leer_tareas(boveda.leer(proyecto.notas / "Tareas.md")) if proyecto.notas else []
 
+    def _archivadas(self, proyecto):
+        return boveda.leer_hechas(boveda.leer(proyecto.notas / "Tareas-hechas.md")) if proyecto.notas else []
+
     def _tareas_para_la_pagina(self, proyecto):
         """Las tareas y, en las que esperan revisión, el informe de su agente: el conservado en la
         bóveda (`informe`, su fichero) o, si el último lanzamiento aún no se ha conservado, su borrador
@@ -312,6 +315,7 @@ class Panel:
             "sesiones": [{**asdict(sesion), "borrable": sesion.herramienta in self._borrables()} for sesion in las_sesiones],
             "aviso_sesiones": avisos,
             "tareas": self._tareas_para_la_pagina(proyecto),
+            "archivadas": len(self._archivadas(proyecto)),
             "informes": informe.lista(proyecto.notas),
             "ficha": "",
             "bitacora": [],
@@ -405,7 +409,10 @@ class Panel:
     def archivar(self, nombre):
         proyecto = self._con_ficha(nombre)
         movidas = boveda.archivar_hechas(proyecto.notas, self.hoy())
-        return {"movidas": movidas, "tareas": self._tareas_para_la_pagina(proyecto)}
+        return {"movidas": movidas, "archivadas": len(self._archivadas(proyecto)), "tareas": self._tareas_para_la_pagina(proyecto)}
+
+    def archivadas(self, nombre):
+        return {"archivadas": [asdict(hecha) for hecha in self._archivadas(self._con_ficha(nombre))]}
 
     def _abrir(self, proyecto, orden):
         """Fuera del panel: en la terminal de la configuración (Konsole)."""
@@ -1223,6 +1230,8 @@ class Manejador(BaseHTTPRequestHandler):
             consulta = {clave: valores[0] for clave, valores in parse_qs(partes.query).items()}
             if partes.path == "/api/proyecto":
                 return panel.proyecto(_campo(consulta, "nombre", str))
+            if partes.path == "/api/archivadas":
+                return panel.archivadas(_campo(consulta, "nombre", str))
             if partes.path == "/api/baja":
                 return panel.revisar_baja(_campo(consulta, "nombre", str))
             if partes.path == "/api/reglas":

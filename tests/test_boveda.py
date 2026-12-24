@@ -170,6 +170,29 @@ class ArchivarHechas(CarpetaTemporal):
         self.assertFalse((self.carpeta / "Tareas-hechas.md").exists())
 
 
+class LeerHechas(CarpetaTemporal):
+    def test_da_la_fecha_y_el_texto_en_el_orden_del_fichero(self):
+        self.assertEqual(
+            boveda.leer_hechas(
+                "# Tareas hechas — Demo\n\n<!-- Así:\n- 2026-01-01 · de ejemplo -->\n\n"
+                "- 2026-11-12 · Una · con punto → `a.py`\n- 2026-11-01 · Otra\n- Sin fecha, a mano\n"
+            ),
+            [
+                boveda.Hecha("2026-11-12", "Una · con punto → `a.py`"),
+                boveda.Hecha("2026-11-01", "Otra"),
+                boveda.Hecha("", "Sin fecha, a mano"),
+            ],
+        )
+
+    def test_lee_lo_que_escribe_archivar(self):
+        self.escribir("Tareas.md", "- [x] Una\n- [x] Dos #auto\n- [ ] Tres\n")
+        boveda.archivar_hechas(self.carpeta, "2026-11-12")
+        self.assertEqual(
+            boveda.leer_hechas(boveda.leer(self.carpeta / "Tareas-hechas.md")),
+            [boveda.Hecha("2026-11-12", "Una"), boveda.Hecha("2026-11-12", "Dos #auto")],
+        )
+
+
 class LeerBitacora(unittest.TestCase):
     def test_devuelve_las_entradas_en_el_orden_del_fichero(self):
         entradas = boveda.leer_bitacora(BITACORA)

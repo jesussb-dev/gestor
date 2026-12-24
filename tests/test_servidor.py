@@ -460,6 +460,21 @@ class Tareas(ConServidor):
         )
         self.assertEqual([t["texto"] for t in datos["tareas"]], ["Primera"])
 
+    def test_las_archivadas_se_cuentan_con_el_proyecto_y_se_leen_aparte(self):
+        (self.notas / "Tareas-hechas.md").write_text("# Tareas hechas — Demo\n\n- 2026-11-01 · Una antigua\n", encoding="utf-8")
+        self.assertEqual(self.pedir("GET", "/api/proyecto?nombre=Demo")[1]["archivadas"], 1)
+        self.assertEqual(self.pedir("POST", "/api/archivar", {"proyecto": "Demo"})[1]["archivadas"], 2)
+        estado, datos = self.pedir("GET", "/api/archivadas?nombre=Demo")
+        self.assertEqual(estado, 200)
+        self.assertEqual(
+            datos["archivadas"],
+            [{"fecha": "2026-11-12", "texto": "Segunda, ya hecha"}, {"fecha": "2026-11-01", "texto": "Una antigua"}],
+        )
+
+    def test_sin_tareas_hechas_no_hay_archivadas(self):
+        self.assertEqual(self.pedir("GET", "/api/proyecto?nombre=Demo")[1]["archivadas"], 0)
+        self.assertEqual(self.pedir("GET", "/api/archivadas?nombre=Demo"), (200, {"archivadas": []}))
+
     def test_un_cuerpo_que_no_es_json_da_400(self):
         estado, _ = self.pedir("POST", "/api/tarea", crudo=b"proyecto=Demo")
         self.assertEqual(estado, 400)
