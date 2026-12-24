@@ -169,5 +169,7 @@ Las del README en inglés, que usan también los demás idiomas menos el españo
 
 Se pueden grabar varias a la vez con otro puerto (`PUERTO_CHROME`), menos `servicios`: arranca una web de
 verdad en el 8765 y las demás la verían en marcha.
+Cada una deja unos 50 MB de perfil de Chrome en `$T/perfil`: bórralo al acabar, que si `/tmp` se llena la
+grabación falla con «Disk quota exceeded».
 El registro de esa web solo enseña lo de la demostración en curso: el diario de systemd guarda también lo de las
 grabaciones anteriores.
