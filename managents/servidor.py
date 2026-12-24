@@ -1141,6 +1141,7 @@ def _textos_de_la_pagina():
         "IDIOMAS": {codigo: uno.nombre for codigo, uno in idioma.IDIOMAS.items()},
         "TEXTOS": idioma.catalogo(ahora),
         "CAMPOS_DE_BITACORA": {campo: idioma.en_todos(campo) for campo in CAMPOS_DE_BITACORA},
+        "ENCARGOS": idioma.en_todos("Encargo:"),  # cómo empieza un encargo en un registro de cualquier idioma
     }
     return "".join(
         f"export const {nombre} = {json.dumps(valor, ensure_ascii=False)};\n" for nombre, valor in constantes.items()

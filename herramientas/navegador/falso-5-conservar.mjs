@@ -74,12 +74,12 @@ comprobar((await c.evaluar(`document.querySelector('${VENTANA} p').innerText`)).
 await c.captura(`${SALIDA}/c5-5-informe.png`);
 // Por su `data-foco`: detrás de la ventana está el «Registro» del agente, que abre el de ahora.
 await c.clic('[data-foco="nav-registro"]');
-await c.hasta(`document.querySelector('${VENTANA} pre')?.innerText.includes('Hecho: la cola tiene su prueba.')`, 10000, 'registro conservado');
+await c.hasta(`document.querySelector('${VENTANA} .registro')?.innerText.includes('Hecho: la cola tiene su prueba.')`, 10000, 'registro conservado');
 await c.dormir(800);
 comprobar((await c.evaluar(`document.getElementById('titulo-registro').textContent`)).startsWith('Registro · '), 'el título es el del registro conservado');
 comprobar((await c.evaluar(`document.querySelector('${VENTANA} p').innerText`)).includes('tal como estaba al conservarlo'), 'el pie dice que es el de cuando se conservó');
 comprobar(await c.evaluar(`!!document.querySelector('[data-foco="nav-informe"]')`), 'desde el registro se vuelve al informe');
-paso(`registro: ${(await c.evaluar(`document.querySelector('${VENTANA} pre').innerText`)).replace(/\n/g, ' ¦ ')}`);
+paso(`registro: ${(await c.evaluar(`document.querySelector('${VENTANA} .registro').innerText`)).replace(/\n/g, ' ¦ ')}`);
 await c.captura(`${SALIDA}/c5-6-registro.png`);
 await c.clic('[data-foco="nav-guardados"]');
 await c.hasta(`document.querySelector('${VENTANA}')?.innerText.includes('Conservado el')`, 10000, 'vuelta a la lista');

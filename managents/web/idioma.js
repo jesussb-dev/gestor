@@ -2,9 +2,9 @@
 // `managents/textos/`) antes de pintar nada; como en Python, la clave es el propio texto en español.
 // Cambiarlo recarga la página: las terminales viven en el servidor y siguen donde estaban.
 
-import { IDIOMA, IDIOMAS, REGION, TEXTOS, CAMPOS_DE_BITACORA } from './textos.js';
+import { IDIOMA, IDIOMAS, REGION, TEXTOS, CAMPOS_DE_BITACORA, ENCARGOS } from './textos.js';
 
-export { IDIOMA, IDIOMAS, REGION, CAMPOS_DE_BITACORA };
+export { IDIOMA, IDIOMAS, REGION, CAMPOS_DE_BITACORA, ENCARGOS };
 
 // El texto en el idioma elegido, con sus `{huecos}` rellenos.
 export function t(texto, huecos) {

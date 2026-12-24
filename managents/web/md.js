@@ -143,3 +143,59 @@ export function markdown(texto, { sinTitulo = false } = {}) {
   cerrarParrafo();
   return raiz;
 }
+
+const TITULO_MINIMO = 12; // «Informe: …» no deja un título que diga algo
+
+// Las tareas son frases largas: su título llega hasta donde empieza el detalle (dos puntos, punto y coma,
+// punto o un paréntesis que cierra la frase), sin cortar dentro de código, comillas u otro paréntesis.
+// Devuelve [título, detalle].
+export function separarTitulo(texto) {
+  let codigo = false;
+  let negrita = false;
+  let hondo = 0;
+  let parentesis = 0; // dónde se abrió el último que podría empezar el detalle
+  for (let i = 0; i < texto.length; i += 1) {
+    const c = texto[i];
+    if (c === '`') codigo = !codigo;
+    if (codigo || c === '`') continue;
+    if (c === '*' && texto[i + 1] === '*') {
+      negrita = !negrita;
+      i += 1;
+      continue;
+    }
+    const suelto = !hondo && !negrita && i >= TITULO_MINIMO;
+    if ('(«['.includes(c)) {
+      if (!hondo) parentesis = c === '(' && suelto && texto[i - 1] === ' ' ? i : 0;
+      hondo += 1;
+    } else if (')»]'.includes(c)) {
+      hondo = Math.max(0, hondo - 1);
+      if (!hondo && parentesis && /^$|^[,;:.]( |$)/.test(texto.slice(i + 1, i + 3))) return [texto.slice(0, parentesis - 1), texto.slice(parentesis)];
+    }
+    if (suelto && (/^[:;] \S/.test(texto.slice(i, i + 3)) || /^\. \p{Lu}/u.test(texto.slice(i, i + 4)))) {
+      return [texto.slice(0, i), texto.slice(i + 2)];
+    }
+  }
+  return [texto, ''];
+}
+
+// El registro de un agente (`agentes._lineas`), en entradas: lo que se le encargó, lo que dijo, las
+// herramientas que usó y sus errores. Lo que dice puede ocupar varias líneas: solo la primera lleva hora.
+export function entradasDeRegistro(texto, encargos) {
+  const lineas = texto.replace(/\n+$/, '').split('\n');
+  const conHoras = lineas.some((linea) => /^\[\d\d:\d\d:\d\d\] /.test(linea));
+  const entradas = [];
+  for (const linea of lineas) {
+    const [, hora = '', resto] = linea.match(/^(?:\[(\d\d:\d\d:\d\d)\] )?(.*)$/);
+    if (conHoras && !hora && entradas.length) {
+      entradas[entradas.length - 1].texto += `\n${linea}`;
+      continue;
+    }
+    const encargo = encargos.find((marca) => resto.startsWith(`${marca} `));
+    const herramienta = resto.match(/^▸ ([^:]+): ?(.*)$/);
+    if (encargo) entradas.push({ clase: 'encargo', hora, nombre: encargo.replace(/:$/, ''), texto: resto.slice(encargo.length + 1) });
+    else if (herramienta) entradas.push({ clase: 'herramienta', hora, nombre: herramienta[1], texto: herramienta[2] });
+    else if (resto.startsWith('✗ ')) entradas.push({ clase: 'error', hora, texto: resto.slice(2) });
+    else entradas.push({ clase: 'texto', hora, texto: resto });
+  }
+  return entradas;
+}
