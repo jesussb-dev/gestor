@@ -102,7 +102,9 @@ const cerrarVentana = async () => {
 };
 
 await parte('servicios', async () => {
-  await c.dormir(800);
+  // Entera a la vista: abajo del todo, sus botones quedan cortados al crecer.
+  await c.evaluar(`document.querySelector('[data-foco="arrancar-web"]').closest('li').scrollIntoView({ block: 'center', behavior: 'smooth' })`);
+  await c.dormir(1200);
   await pulsar('[data-foco="arrancar-web"]');
   await c.hasta(`!!document.querySelector('[data-foco="parar-web"]') && document.body.innerText.includes('localhost:8765')`, 20000, 'servicio en marcha');
   await c.dormir(1200);
@@ -161,7 +163,7 @@ await parte('varias-sesiones', async () => {
   await pulsar('[data-grabar="tareas"]', 2200);
   await pulsar('#sesiones-abiertas > div:first-of-type button', 2000);
   await pulsar('aside [role="tab"]', 2500);
-}, { ancho: 1440 }); // que quepan las dos pestañas
+}, { ancho: 1272 }); // las pestañas en su fila, enteras las dos: de 1280 a unos 1750 se cortan
 
 await parte('agente', async () => {
   await c.dormir(1000);
