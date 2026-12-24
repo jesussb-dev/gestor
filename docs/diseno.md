@@ -255,10 +255,12 @@ dos partes:
   firmó como herramienta, que las reglas le piden no firmar. Es un aviso: no impide nada.
 - **Lo que afirma el agente**, cotejado. Cada afirmación llega con su prueba, una orden que ejecutó o un
   commit de su rama. ManAgents la busca y marca ✓ si la orden acabó con código 0 o el commit está en la
-  rama, ✗ si la orden falló y — si no hay prueba.
+  rama, ✗ si la orden acabó con otro código y — si no hay prueba.
 
 El informe dice «acabó con código 0» y no «salió bien», porque no es lo mismo: en una tubería, por
-ejemplo, solo cuenta el código de la última parte. Al final enumera lo que no puede ver, como el
+ejemplo, solo cuenta el código de la última parte. Un `grep` sin coincidencias o un `diff` con diferencias
+acaban con código 1 y Claude Code no los da por error: salen con ✗ y con lo que Claude Code apuntó, porque
+puede ser justo lo que el agente afirma (que algo no está) o lo contrario, y eso lo decide quien lee. Al final enumera lo que no puede ver, como el
 trabajo de los subagentes.
 
 Una sesión parada por el tope puede haber terminado antes su turno. El panel lo comprueba en la

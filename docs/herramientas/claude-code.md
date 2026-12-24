@@ -43,7 +43,7 @@ ruta del proyecto con todo lo que no es letra o cifra cambiado por `-`. Cada lí
 | Coste y duración | `cost-state`: `totalCostUSD` y `totalDuration` |
 | Fin de un turno | `system` con `turn_duration` |
 | Worktree y rama de un agente | `worktree-state.worktreeSession` |
-| Resultado de cada orden | `tool_result`: `is_error` y `toolUseResult` |
+| Resultado de cada orden | `tool_result`: `is_error` y `toolUseResult`. Un código 1 que no da por error (`grep`, `diff`, `test`, `find`) llega con `is_error: false` y su motivo en `returnCodeInterpretation` |
 
 Claude Code las borra a los 30 días (`cleanupPeriodDays`). El libro de coste conserva lo gastado. Las
 sesiones de un agente están en la carpeta de su worktree: cuentan en el libro del proyecto, pero no salen en

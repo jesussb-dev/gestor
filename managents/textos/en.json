@@ -76,6 +76,8 @@
   "Solo se cotejan las {maximo} primeras de {total}.": "Only the first {maximo} of {total} are checked.",
   "Sin prueba: esa orden no se ejecutó en la sesión.": "No proof: that command was not run in the session.",
   " Lleva una tubería: ese código es el de su última parte, no el de las de antes; mira la salida.": " It contains a pipeline: that code belongs to its last part, not to the earlier ones; look at the output.",
+  " Claude Code no lo da por error, lo apunta como «{motivo}»: mira si es justo lo que afirma.": " Claude Code does not treat it as an error and records it as “{motivo}”: check whether that is exactly what is claimed.",
+  "; Claude Code lo apunta como «{motivo}»": "; Claude Code records it as “{motivo}”",
   "La orden salió con el código {codigo}{veces}.": "The command exited with code {codigo}{veces}.",
   "La orden se lanzó en segundo plano y su resultado no consta{veces}.": "The command was started in the background and its result is not recorded{veces}.",
   "La orden no tiene resultado: seguía ejecutándose cuando acabó la transcripción{veces}.": "The command has no result: it was still running when the transcript ended{veces}.",
