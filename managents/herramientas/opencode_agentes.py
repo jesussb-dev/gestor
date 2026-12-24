@@ -43,6 +43,16 @@ NEGADAS = ("git push*", "git * push*", "git merge*", "git * merge*", "gh pr *")
 # Cachés de herramientas de desarrollo, dentro de HOME: sin ellas un agente no podría instalar
 # dependencias ni pasar las pruebas de un proyecto con npm o Maven.
 CACHES = (".npm", ".m2/repository", ".m2/wrapper")
+# Lo que ejecuta la unidad: a OpenCode y, si muere al abrir su base porque otro la tenía bloqueada, otra vez, hasta cinco.
+# La 1.19.6 pone `journal_mode` antes que `busy_timeout`, así que en ese momento no espera nada. Solo si no ha dejado
+# ningún suceso: con la sesión empezada, repetir sería hacer la tarea dos veces. `$$` es un `$` para systemd.
+CON_REINTENTO = """n=0
+while :; do
+  "$$@"; codigo=$$?
+  [ $$codigo -ne 0 ] && [ $$n -lt 5 ] && [ ! -s "$${MANAGENTS_FIN%/*}/sucesos.jsonl" ] &&
+    tail -n 1 "$${MANAGENTS_FIN%/*}/errores.txt" | grep -q "database is locked" || exit $$codigo
+  n=$$((n + 1)); sleep 1
+done"""
 _CLAVES_DE_RESUMEN = ("command", "filePath", "name", "pattern", "url", "description", "prompt")
 
 
@@ -145,6 +155,10 @@ def orden_de_lanzamiento(
         *variables,
         f"--setenv=OPENCODE_CONFIG_CONTENT={json.dumps(conf, ensure_ascii=False)}",
         "--",
+        "/bin/sh",
+        "-c",
+        CON_REINTENTO,
+        "sh",
         opencode,
         "run",
         "--auto",

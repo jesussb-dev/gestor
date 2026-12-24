@@ -9,6 +9,7 @@ import os
 import pwd
 import shlex
 import sqlite3
+import subprocess
 import tempfile
 import unittest
 from datetime import datetime
@@ -141,10 +142,43 @@ class Lanzar(Base):
         fin = orden.index("--")
         self.assertEqual(
             orden[fin + 1 : -1],
-            ["opencode", "run", "--auto", "--format", "json", "--title", "auto · Demo · Añadir prueba de la cola",
+            ["/bin/sh", "-c", oa.CON_REINTENTO, "sh", "opencode", "run", "--auto", "--format", "json", "--title", "auto · Demo · Añadir prueba de la cola",
              "--dir", str(self.worktree), "-m", MODELO],
         )
         self.assertEqual(orden[-1], agentes.encargo(self.proyecto, self.tarea))
+
+    def arrancar(self, *intentos):
+        """Ejecuta el guion de la unidad con un `opencode` que en cada intento hace lo que se le diga: (sucesos, error,
+        código). Devuelve el código y cuántas veces lo intentó."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            for numero, (sucesos, error, codigo) in enumerate(intentos):
+                (tmp / f"{numero}.sh").write_text(f"printf %s {shlex.quote(sucesos)}\nprintf %s {shlex.quote(error)} >&2\nexit {codigo}\n")
+            falso = tmp / "opencode"
+            falso.write_text(f'#!/bin/sh\n[ "$1 $2" = \'run di «hola $HOME»\' ] || exit 99\nn=$(cat {tmp}/n 2>/dev/null || echo 0)\necho $((n+1)) > {tmp}/n\n. {tmp}/$n.sh\n')
+            (tmp / "sleep").write_text("#!/bin/sh\n")  # sin esperas
+            falso.chmod(0o755)
+            (tmp / "sleep").chmod(0o755)
+            with open(tmp / "sucesos.jsonl", "w") as salida, open(tmp / "errores.txt", "w") as errores:
+                resultado = subprocess.run(
+                    ["/bin/sh", "-c", oa.CON_REINTENTO.replace("$$", "$"), "sh", str(falso), "run", "di «hola $HOME»"],
+                    stdout=salida, stderr=errores, timeout=20,
+                    env={"PATH": f"{tmp}:/usr/bin:/bin", "MANAGENTS_FIN": str(tmp / "fin")},
+                )
+            return resultado.returncode, int((tmp / "n").read_text())
+
+    BLOQUEADA = ("", "Error: Unexpected error\n\ndatabase is locked\n", 1)
+
+    def test_si_la_base_de_opencode_estaba_bloqueada_al_arrancar_lo_vuelve_a_intentar(self):
+        self.assertEqual(self.arrancar(self.BLOQUEADA, self.BLOQUEADA, ("{}\n", "", 0)), (0, 3))
+        self.assertEqual(self.arrancar(*[self.BLOQUEADA] * 9), (1, 6))  # y no sin fin
+
+    def test_solo_reintenta_ese_fallo_y_si_no_llego_a_empezar(self):
+        self.assertEqual(self.arrancar(("{}\n", "", 0)), (0, 1))
+        self.assertEqual(self.arrancar(("", "Error: Model not found\n", 1)), (1, 1))
+        self.assertEqual(self.arrancar(("{}\n", "database is locked\n", 1)), (1, 1))  # a medias: repetiría lo hecho
+        self.assertEqual(self.arrancar(self.BLOQUEADA, ("", "Error: Model not found\n", 7)), (7, 2))
+        self.assertEqual(self.arrancar(("", "database is locked\n", 0)), (0, 1))
 
     def test_al_pararse_systemd_apunta_como_acabo_en_su_carpeta(self):
         self.lanzar()
