@@ -3,13 +3,14 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from managents import agentes, boveda, config, reglas
+from managents import agentes, boveda, config, guardian, reglas
 
 REGLA = {
     "id": "vetado", "tipo": "contenido", "patron": "PROHIBIDO", "ficheros": ["*.txt"], "motivo": "No.",
@@ -211,6 +212,39 @@ class LaOrden(Base):
         codigo, dicho = self.correr("permitir", "otra")
         self.assertEqual(codigo, 1)
         self.assertIn("vetado", dicho)
+
+    def test_apagar_y_encender_una_en_un_proyecto(self):
+        codigo, dicho = self.correr("apagar", "vetado", "Demo")
+        self.assertEqual((codigo, dicho), (0, "Reglas puestas en Demo: 1 de 2. Apagadas: vetado\n"))
+        self.assertIn("1 de 2. Apagadas: vetado", self.correr("estado", "Demo")[1])
+        self.assertEqual(self.correr("apagar", "lectura:una", "Demo")[1], "Reglas puestas en Demo: 0 de 2. Apagadas: lectura:una, vetado\n")
+        self.correr("encender", "vetado", "Demo")
+        self.assertEqual(self.correr("encender", "lectura:una", "Demo")[1], "Reglas puestas en Demo: 2 de 2.\n")
+
+    def test_no_apaga_una_que_no_existe_ni_fuera_de_un_repo(self):
+        codigo, dicho = self.correr("apagar", "otra", "Demo")
+        self.assertEqual(codigo, 1)
+        self.assertIn("lectura:una, vetado", dicho)
+        shutil.rmtree(self.repo / ".git")
+        self.assertIn("no es un repo de git", self.correr("apagar", "vetado", "Demo")[1])
+        self.assertFalse((reglas.carpeta(self.conf) / "apagadas").exists())
+
+    def test_apagar_pone_al_dia_un_guardian_que_no_sabria_mirarlo(self):
+        reglas.instalar(self.conf)
+        guion = reglas.carpeta(self.conf) / "guardian.py"
+        guion.write_text("viejo")
+        self.correr("apagar", "vetado", "Demo")
+        self.assertEqual(guion.read_text(), reglas.GUION.read_text())
+
+    def test_con_una_regla_rota_el_estado_lo_dice(self):
+        self.reglas({**REGLA, "salta": ["nada"]})
+        codigo, dicho = self.correr("estado", "Demo")
+        self.assertEqual(codigo, 1)
+        self.assertIn("✗ Claude Code", dicho)
+        self.assertIn("tendría que saltar", dicho)
+
+    def test_cada_comprobacion_tiene_su_explicacion(self):
+        self.assertEqual(set(reglas._COMPROBACIONES), set(guardian.COMPROBACIONES))
 
     def test_permitir_deja_una_excepcion(self):
         self.assertEqual(self.correr("permitir", "vetado")[0], 0)

@@ -31,7 +31,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from managents import agentes, alta, baja, boveda, config, demo, idioma, informe, lanzador, reglas, servicios, sesiones, terminales, vivo
+from managents import agentes, alta, baja, boveda, config, demo, guardian, idioma, informe, lanzador, reglas, servicios, sesiones, terminales, vivo
 from managents.cuota import a_json as cuota_a_json
 from managents.herramientas import FalloDeHerramienta, codex_cuota, detectar
 from managents.herramientas.claude_code import ClaudeCode
@@ -653,19 +653,33 @@ class Panel:
         proyecto, controles = self._controles(nombre)
         try:
             revisado = reglas.revisar(controles)
+            try:
+                revisado |= {"reglas": reglas.lista(controles), "rota": ""}
+            except guardian.ReglaRota as error:  # los controles se ven igual: están puestos y lo rechazan todo
+                revisado |= {"reglas": [], "rota": str(error)}
         except (reglas.NoSePuede, OSError) as error:
             raise Fallo(409, str(error)) from error
         return {"proyecto": proyecto.nombre, **revisado, "desactivar": shlex.join(["managents", "reglas", "desactivar", proyecto.nombre])}
 
     def activar_reglas(self, nombre):
         """Solo activar: el agente tiene la misma cuenta que la persona y podría llamar aquí. Lo que afloja un control
-        (desactivar, permitir, decir qué pruebas valen) va solo por la terminal, donde el guardián se lo rechaza."""
-        proyecto, controles = self._controles(nombre)
+        (desactivar, apagar una regla, permitir, decir qué pruebas valen) va solo por la terminal, donde el guardián se lo rechaza."""
+        _, controles = self._controles(nombre)
         try:
-            puestas = controles.activar()
+            controles.activar()
+            hecho = reglas.al_activar(controles)
         except (reglas.NoSePuede, OSError) as error:
             raise Fallo(409, str(error)) from error
-        return {**self.revisar_reglas(nombre), "hecho": reglas.al_activar(proyecto, puestas)}
+        return {**self.revisar_reglas(nombre), "hecho": hecho}
+
+    def encender_regla(self, nombre, regla):
+        """Solo encender, por lo mismo: apagar una va por la terminal."""
+        _, controles = self._controles(nombre)
+        try:
+            controles.poner_regla(regla, True)
+        except (reglas.NoSePuede, guardian.ReglaRota, OSError) as error:
+            raise Fallo(409, str(error)) from error
+        return self.revisar_reglas(nombre)
 
     def definir_proyecto(self, nombre):
         """La sesión que pregunta y completa las notas. Va aparte del alta: si no se abre, el proyecto ya está."""
@@ -1285,6 +1299,8 @@ class Manejador(BaseHTTPRequestHandler):
             return panel.borrar_proyecto(proyecto, _campo(datos, "confirmacion", str))
         if partes.path == "/api/reglas":
             return panel.activar_reglas(proyecto)
+        if partes.path == "/api/regla":
+            return panel.encender_regla(proyecto, _campo(datos, "regla", str))
         if partes.path == "/api/definir":
             return panel.definir_proyecto(proyecto)
         if partes.path == "/api/ficha":

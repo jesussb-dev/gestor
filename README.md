@@ -163,10 +163,13 @@ is enabled. `tipo` is `orden` (a command) or `contenido` (added lines, in the fi
 managents reglas activar MyProject            # put the controls in place
 managents reglas estado MyProject             # which ones are really in place
 managents reglas permitir merge-with-commit   # one exception, for one time only
+managents reglas apagar merge-with-commit     # stop applying it in this folder's project; `encender` turns it back on
 managents reglas desactivar MyProject
 ```
 
-“Rules…”, at the bottom of the project card in the panel, shows that same state and can enable them too.
+“Rules…”, at the bottom of the project card in the panel, shows that same state and can enable them too. It
+also lists each rule with what it does, when it triggers and its examples, and turns on the ones that are off. Turning
+them off is done only from the terminal.
 
 **Merging only with passing tests.** If GitHub protects the main branch, the server requires the tests. If the repo
 is private and its plan does not allow protection, `activar` sets a local gate: nothing is pushed directly to the

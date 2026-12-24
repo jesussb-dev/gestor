@@ -2002,14 +2002,16 @@ function pintarNombreDeBaja(datos) {
 
 // ---------- Las reglas de un proyecto ----------
 
-// Qué controles están puestos de verdad, mirándolo al abrir. Desde aquí solo se activan: lo que los afloja
-// (desactivar, permitir, decir qué pruebas valen) va por la terminal de la persona (`Panel.activar_reglas`).
+// Qué controles están puestos de verdad, mirándolo al abrir, y qué reglas hacen cumplir. Desde aquí solo se aprieta:
+// activar los controles y encender una regla. Lo que afloja (desactivar, apagar una, permitir, decir qué pruebas valen)
+// va por la terminal de la persona (`Panel.activar_reglas`).
 const tituloReglas = h('h2', { id: 'titulo-reglas', clase: 'border-b border-niebla/15 px-5 py-3.5 font-titulo text-2xl leading-tight wrap-anywhere' });
-const cuerpoReglas = h('div', { clase: 'max-h-[70vh] overflow-y-auto px-5 py-4 text-sm' });
+const cuerpoReglas = h('div', { clase: 'min-h-0 flex-1 overflow-y-auto px-5 py-4 text-sm' });
+const pieReglas = h('div', { clase: 'border-t border-niebla/15 px-5 py-3 text-sm' }); // aparte, para tener «Cerrar» y los avisos siempre a la vista
 const ventanaReglas = h('dialog', {
-  clase: 'm-auto w-[min(34rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-niebla/20 bg-panel/95 p-0 text-tinta shadow-2xl backdrop:bg-abismo/75 backdrop:backdrop-blur-sm',
+  clase: 'm-auto max-h-none w-[min(64rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-niebla/20 bg-panel/95 p-0 text-tinta shadow-2xl backdrop:bg-abismo/75 backdrop:backdrop-blur-sm',
   'aria-labelledby': 'titulo-reglas',
-}, tituloReglas, cuerpoReglas);
+}, h('div', { clase: 'flex max-h-[calc(100dvh-3rem)] flex-col' }, tituloReglas, cuerpoReglas, pieReglas));
 document.body.append(ventanaReglas);
 
 async function abrirReglas(boton, nombre) {
@@ -2037,20 +2039,87 @@ function filaDeControl(control) {
 }
 
 function pintarReglas(datos, motivo) {
+  const abiertas = new Set([...cuerpoReglas.querySelectorAll('details[open]')].map((nodo) => nodo.dataset.regla));
+  const mismo = cuerpoReglas.dataset.proyecto === datos.proyecto && ventanaReglas.open;
+  const altura = mismo ? cuerpoReglas.scrollTop : 0;
+  cuerpoReglas.dataset.proyecto = datos.proyecto;
   tituloReglas.textContent = t('Reglas de «{proyecto}»', { proyecto: datos.proyecto });
   const activar = datos.falta && h('button', { clase: `${BOTON} disabled:cursor-wait disabled:opacity-50`, type: 'button', 'data-foco': 'activar-reglas' },
     icono(ESCUDO, 13), datos.activas ? t('Poner lo que falta') : t('Activar'));
   if (activar) activar.addEventListener('click', () => activarReglas(datos.proyecto, activar));
+  const puestas = datos.reglas.filter((regla) => regla.puesta).length;
   cuerpoReglas.replaceChildren(...[
     h('p', { clase: 'text-tinta-2' }, t('Hacen cumplir las reglas de tus skills: rechazan la orden, el fichero o el commit que las incumple.')),
-    h('ul', { clase: 'mt-4 grid gap-2.5' }, datos.controles.map(filaDeControl)),
-    datos.hecho && h('div', { clase: 'mt-4 rounded-lg border border-verde/50 bg-verde/8 px-3 py-2.5', role: 'status' }, datos.hecho.map((frase) => h('p', {}, frase))),
+    h('h3', { clase: 'mt-5 font-titulo text-lg' }, t('Controles')),
+    h('ul', { clase: 'mt-2 grid gap-x-6 gap-y-2.5 sm:grid-cols-2', 'data-lista': 'controles' }, datos.controles.map(filaDeControl)),
+    h('div', { clase: 'mt-6 flex flex-wrap items-baseline gap-x-3' },
+      h('h3', { clase: 'font-titulo text-lg' }, t('Reglas')),
+      !datos.rota && h('span', { clase: 'text-xs text-tinta-3', 'data-foco': 'cuantas-reglas' }, t('{puestas} de {total} encendidas', { puestas, total: datos.reglas.length }))),
+    !datos.rota && !datos.activas && h('p', { clase: 'mt-1 text-xs text-oro' }, t('No se aplican hasta que actives los controles.')),
+    datos.rota && h('p', { clase: 'mt-2 wrap-anywhere text-coral' }, t('Hay una regla mal escrita, y hasta que se arregle los controles lo rechazan todo: {error}', { error: datos.rota })),
+    h('ul', { clase: 'mt-2.5 grid gap-2', 'data-lista': 'reglas' }, datos.reglas.map((regla) => filaDeRegla(regla, datos.proyecto, mismo && abiertas.has(regla.id)))),
     h('p', { clase: 'mt-4 text-xs leading-relaxed text-tinta-3' },
-      enTrozos('Quitarlos, dar una excepción o decir qué pruebas valen se hace solo desde tu terminal, para que un agente no pueda pedirlo aquí: {orden}', { orden: h('code', { clase: 'text-tinta-2 select-all' }, datos.desactivar) })),
-    motivo && h('p', { clase: 'mt-3 wrap-anywhere text-coral', role: 'alert' }, motivo),
-    h('div', { clase: 'mt-5 flex justify-end gap-2' },
+      t('Además, siempre: el agente no puede saltarse los ganchos de git, ni activar, apagar o permitir reglas, y para cambiar los ficheros de estos controles hace falta tu permiso.')),
+    h('p', { clase: 'mt-2 text-xs leading-relaxed text-tinta-3' },
+      enTrozos('Quitar los controles, apagar una regla, dar una excepción o decir qué pruebas valen se hace solo desde tu terminal, para que un agente no pueda pedirlo aquí. Para quitar los controles: {orden}', { orden: h('code', { clase: 'text-tinta-2 select-all' }, datos.desactivar) })),
+  ].filter(Boolean));
+  pieReglas.replaceChildren(...[
+    datos.hecho && h('div', { clase: 'mb-3 rounded-lg border border-verde/50 bg-verde/8 px-3 py-2.5', role: 'status' }, datos.hecho.map((frase) => h('p', {}, frase))),
+    motivo && h('p', { clase: 'mb-3 wrap-anywhere text-coral', role: 'alert' }, motivo),
+    h('div', { clase: 'flex justify-end gap-2' },
       h('button', { clase: BOTON, type: 'button', 'data-foco': 'cerrar-reglas', on: { click: () => ventanaReglas.close() } }, t('Cerrar')), activar),
   ].filter(Boolean));
+  cuerpoReglas.scrollTop = altura;
+}
+
+function filaDeRegla(regla, proyecto, abierta) {
+  const clase = { lectura: t('Lectura'), orden: t('Orden'), contenido: t('Contenido') }[regla.tipo];
+  const dato = (nombre, ...valor) => h('div', { clase: 'grid gap-x-3 sm:grid-cols-[8.5rem_minmax(0,1fr)]' }, h('dt', { clase: 'text-tinta-3' }, nombre), h('dd', { clase: 'min-w-0 wrap-anywhere' }, ...valor));
+  const codigos = (lista) => lista.map((texto) => h('code', { clase: 'mb-1 block w-fit max-w-full rounded bg-abismo/60 px-1.5 py-0.5 text-xs whitespace-pre-wrap text-tinta-2' }, texto));
+  const detalle = h('details', { clase: 'group min-w-0 flex-1', 'data-regla': regla.id },
+    h('summary', { clase: 'grid cursor-pointer list-none grid-cols-[1rem_minmax(0,1fr)] gap-1.5 rounded [&::-webkit-details-marker]:hidden' },
+      h('span', { clase: 'mt-0.5 grid size-4 place-items-center self-start text-lg leading-none text-tinta-2 transition-transform group-open:rotate-90', 'aria-hidden': 'true' }, '›'),
+      h('span', { clase: 'min-w-0' },
+        h('span', { clase: 'flex flex-wrap items-center gap-x-2 gap-y-1' },
+          h('span', { clase: `font-semibold wrap-anywhere ${regla.puesta ? '' : 'text-tinta-3'}` }, regla.id), h('span', { clase: CHIP }, clase),
+          h('span', { clase: `text-xs font-semibold ${regla.puesta ? 'text-verde' : 'text-tinta-3'}` }, regla.puesta ? t('Encendida') : t('Apagada'))),
+        h('span', { clase: 'mt-0.5 block text-xs leading-snug wrap-anywhere text-tinta-2' }, regla.motivo))),
+    h('dl', { clase: 'mt-3 ml-[1.375rem] grid gap-2 border-t border-niebla/12 pt-3' }, ...[
+      dato(t('Cuándo salta'), regla.cuando),
+      dato(t('Quién lo mira'), regla.quien),
+      regla.ficheros.length > 0 && dato(t('Ficheros'), ...codigos([regla.ficheros.join('  ')])),
+      regla.patron && dato(t('Patrón'), ...codigos([regla.patron])),
+      regla.salta.length > 0 && dato(t('Ejemplos que casan'), ...codigos(regla.salta)),
+      regla.no_salta.length > 0 && dato(t('Ejemplos que no'), ...codigos(regla.no_salta)),
+      dato(t('Skill'), regla.skill),
+      regla.puesta && dato(t('Para apagarla'), t('Solo en este proyecto y desde tu terminal:'), ' ', h('code', { clase: 'text-xs text-tinta-2 select-all' }, regla.apagar)),
+    ].filter(Boolean)));
+  detalle.open = abierta;
+  const encender = !regla.puesta && h('button', { clase: `${BOTON} shrink-0 self-start disabled:cursor-wait disabled:opacity-50`, type: 'button', 'data-foco': 'encender-regla', 'aria-label': t('Encender {regla}', { regla: regla.id }) }, t('Encender'));
+  if (encender) encender.addEventListener('click', () => encenderRegla(proyecto, regla.id, encender));
+  return h('li', { clase: `${TARJETA} flex items-start gap-3` }, ...[detalle, encender].filter(Boolean));
+}
+
+async function encenderRegla(nombre, regla, boton) {
+  boton.disabled = true;
+  let datos, motivo;
+  try {
+    try {
+      datos = await api('/api/regla', { proyecto: nombre, regla });
+    } catch (error) {
+      if (error instanceof SinLlave) throw error;
+      motivo = error.message;
+      datos = await api(`/api/reglas?nombre=${encodeURIComponent(nombre)}`);
+    }
+  } catch (error) {
+    ventanaReglas.close();
+    fallo(error);
+    return;
+  }
+  if (!ventanaReglas.open || estado.elegido !== nombre) return; // se cerró mientras contestaba
+  pintarReglas(datos, motivo);
+  const suya = [...cuerpoReglas.querySelectorAll('details')].find((nodo) => nodo.dataset.regla === regla);
+  suya?.querySelector('summary').focus({ preventScroll: true }); // el botón pulsado ya no está
 }
 
 async function activarReglas(nombre, boton) {

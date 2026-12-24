@@ -724,9 +724,39 @@ class LasReglas(ConServidor):
     def test_activar_los_pone_de_verdad(self):
         estado, datos = self.activar()
         self.assertEqual((estado, self.puestos(datos), datos["falta"]), (200, [True, True, True, None], False))
-        self.assertIn("Demo: 1 reglas y 1 skills", datos["hecho"][0])
+        self.assertEqual(datos["hecho"][0], "Reglas puestas en Demo: 2 de 2.")
         self.assertIn("PreToolUse", json.loads(self.ajustes.read_text())["hooks"])
         self.assertEqual(self.puestos(self.mirar()), [True, True, True, None])
+
+    def test_dice_que_hace_cada_regla(self):
+        lectura, vetado = self.mirar()["reglas"]
+        self.assertEqual((lectura["id"], lectura["tipo"], lectura["ficheros"], lectura["puesta"]), ("lectura:una", "lectura", ["*.sql"], True))
+        self.assertEqual({clave: vetado[clave] for clave in ("id", "patron", "salta", "no_salta", "motivo", "ficheros")},
+                         {clave: REGLA[clave] for clave in ("id", "patron", "salta", "no_salta", "motivo", "ficheros")})
+        self.assertEqual(vetado["apagar"], "managents reglas apagar vetado Demo")
+        self.assertIn("git", vetado["quien"])
+
+    def test_se_enciende_una_apagada_y_desde_aqui_no_se_apaga(self):
+        controles = reglas.Controles(self.panel._buscar("Demo"), self.configuracion)
+        puestas = lambda datos: {regla["id"]: regla["puesta"] for regla in datos["reglas"]}
+        controles.poner_regla("vetado", False)
+        self.assertEqual(puestas(self.mirar()), {"lectura:una": True, "vetado": False})
+        estado, datos = self.pedir("POST", "/api/regla", {"proyecto": "Demo", "regla": "vetado"})
+        self.assertEqual((estado, puestas(datos)), (200, {"lectura:una": True, "vetado": True}))
+        for mas in ({"puesta": False}, {"accion": "apagar"}, {"apagar": True}):
+            with self.subTest(mas):
+                self.pedir("POST", "/api/regla", {"proyecto": "Demo", "regla": "vetado", **mas})
+                self.assertTrue(puestas(self.mirar())["vetado"])
+        self.assertEqual(self.pedir("POST", "/api/regla", {"proyecto": "Demo", "regla": "otra"})[0], 409)
+        self.assertEqual(self.pedir("POST", "/api/regla", {"proyecto": "Demo", "regla": "vetado"}, token="otra")[0], 403)
+
+    def test_con_una_regla_rota_se_ven_los_controles_y_el_motivo(self):
+        self.activar()
+        (reglas.skills(self.configuracion) / "una" / "reglas.json").write_text(json.dumps({"reglas": [{**REGLA, "salta": ["nada"]}]}))
+        datos = self.mirar()
+        self.assertEqual((self.puestos(datos), datos["reglas"]), ([True, True, True, None], []))
+        self.assertIn("tendría que saltar", datos["rota"])
+        self.assertEqual(self.pedir("POST", "/api/regla", {"proyecto": "Demo", "regla": "vetado"})[0], 409)
 
     def test_sin_puerta_local_falta_y_sin_decir_las_pruebas_ya_no(self):
         privado = puerta.Situacion(puerta.LOCAL, "yo/demo", "main")

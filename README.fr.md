@@ -165,10 +165,13 @@ sont en espagnol :
 managents reglas activar MonProjet             # met les contrôles en place
 managents reglas estado MonProjet              # ceux qui sont vraiment en place
 managents reglas permitir fusion-avec-commit   # une exception, pour une seule fois
+managents reglas apagar fusion-avec-commit     # ne plus l'appliquer dans le projet de ce dossier ; `encender` la rétablit
 managents reglas desactivar MonProjet
 ```
 
 « Rules… », en bas de la fiche du projet dans le panneau, montre ce même état et permet aussi de les activer.
+Elle liste aussi chaque règle avec ce qu'elle fait, quand elle se déclenche et ses exemples, et réactive celles qui sont
+désactivées. Les désactiver se fait uniquement depuis le terminal.
 
 **Fusionner seulement si les tests passent.** Si GitHub protège la branche principale, c'est le serveur qui exige les
 tests. Si le dépôt est privé et que son offre ne permet pas de la protéger, `activar` met en place une barrière locale :
