@@ -24,7 +24,7 @@ const ESTRECHAR = ['M20 10h-6V4', 'M14 10l6-6', 'M4 14h6v6', 'M10 14l-6 6'];
 const HECHO = ['M9 11l3 3 8-8', 'M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9'];
 
 const PESTANA = 'inline-flex shrink-0 items-center rounded-full border border-transparent text-tinta-2 transition-colors hover:bg-niebla/8 hover:text-tinta data-[activa=true]:border-oro/55 data-[activa=true]:bg-oro/12 data-[activa=true]:text-tinta data-[viva=false]:opacity-60';
-const ELEGIR = 'inline-flex max-w-48 sm:max-w-60 items-center gap-2 rounded-l-full py-1 pr-1 pl-3 font-semibold whitespace-nowrap';
+const ELEGIR = 'inline-flex max-w-40 sm:max-w-60 items-center gap-2 rounded-l-full py-1 pr-1 pl-3 font-semibold whitespace-nowrap';
 const CIERRE = 'mr-1 grid h-6 min-w-6 place-items-center rounded-full px-1 text-tinta-3 transition-colors hover:bg-niebla/15 hover:text-tinta';
 const CIERRE_SEGURO = 'mr-1 grid h-6 place-items-center rounded-full bg-coral/20 px-2 text-xs font-bold text-coral transition-colors hover:bg-coral/30';
 // «Cabina» y «+» se quedan a los lados cuando la barra se desplaza: por eso su fondo es opaco.
