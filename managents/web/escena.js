@@ -818,7 +818,7 @@ function pruebaDeEscena() {
   }
 }
 
-export function crearEscena({ lienzo, visor, capa, reducido = false }) {
+export function crearEscena({ lienzo, visor, capa, leyenda, reducido = false }) {
   const prueba = pruebaDeEscena();
   if (prueba === 'no') return null;
   let renderer;
@@ -1464,6 +1464,7 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
   let ancho = 0;
   let alto = 0;
   const caja = { x: 0, y: 0, ancho: 1, alto: 1 };
+  let subida = 0; // lo que sube el sistema para que la leyenda no lo tape, en píxeles
 
   function medir(w, al) {
     if (w === ancho && al === alto) return;
@@ -1526,6 +1527,40 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
     return true;
   }
 
+  // La leyenda va en la esquina de abajo a la izquierda. Si la órbita más ancha pasa por debajo, el
+  // sistema sube lo justo para librarla; si arriba no queda tanto sitio, además se aleja.
+  function librarLaLeyenda(focal, cerca) {
+    if (!leyenda.offsetWidth || !marcas.length) return { lejos: cerca, sube: 0 };
+    const medio = caja.alto / 2;
+    const derecha = leyenda.offsetLeft + leyenda.offsetWidth + 8;
+    const bajoElRotulo = Math.max(6, marcas[0].nodo.offsetHeight - 8) + 2; // el rótulo empieza 8 px sobre su planeta
+    const borde = R_MAX + 0.9; // la órbita y medio planeta
+    const alto = borde * Math.sin(elevacion);
+    const fondo = borde * Math.cos(elevacion);
+    // Lo que tiene que subir: se mira el cuarto de órbita de delante a la izquierda.
+    const falta = (lejos) => {
+      let sube = 0;
+      for (let i = 0; i <= 24; i += 1) {
+        const angulo = (i / 24) * (Math.PI / 2);
+        const escala = focal / (lejos - fondo * Math.cos(angulo));
+        if (caja.ancho / 2 - borde * Math.sin(angulo) * escala < derecha) {
+          sube = Math.max(sube, medio + alto * Math.cos(angulo) * escala + bajoElRotulo - leyenda.offsetTop);
+        }
+      }
+      return sube;
+    };
+    // Lo que puede subir: por la perspectiva, la órbita ocupa menos por detrás (arriba) que por delante.
+    const sobra = (lejos) => Math.max(0, medio - alto * focal / (lejos + fondo) - 24);
+    if (falta(cerca) <= sobra(cerca)) return { lejos: cerca, sube: falta(cerca) };
+    let corto = cerca;
+    let largo = 220;
+    for (let i = 0; i < 10; i += 1) {
+      const lejos = (corto + largo) / 2;
+      if (falta(lejos) > sobra(lejos)) corto = lejos; else largo = lejos;
+    }
+    return { lejos: largo, sube: falta(largo) };
+  }
+
   function encuadrar(dt) {
     const w = window.innerWidth;
     const al = window.innerHeight;
@@ -1537,15 +1572,16 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
     caja.y = r.top;
     caja.ancho = Math.max(1, r.width);
     caja.alto = Math.max(1, r.height);
-    camara.setViewOffset(w, al, w / 2 - (r.left + r.width / 2), al / 2 - (r.top + r.height / 2), w, al);
 
-    const borde = R_MAX + 2.2;
     const focal = al / (2 * Math.tan(THREE.MathUtils.degToRad(CAMPO) / 2));
+    const borde = R_MAX + 2.2;
     const necesaria = focal * Math.max(
       borde / (caja.ancho / 2),
       (borde * Math.sin(elevacion) + 2) / (caja.alto / 2));
-    const objetivo = Math.min(150, Math.max(18, necesaria));
-    distancia += (objetivo - distancia) * suavizado(dt, 5);
+    const { lejos, sube } = librarLaLeyenda(focal, Math.min(150, Math.max(18, necesaria)));
+    subida += (sube - subida) * suavizado(dt, 5);
+    camara.setViewOffset(w, al, w / 2 - (r.left + r.width / 2), al / 2 - (r.top + r.height / 2 - subida), w, al);
+    distancia += (lejos - distancia) * suavizado(dt, 5);
     entrada += (1 - entrada) * suavizado(dt, 1.5);
   }
 
@@ -1703,6 +1739,18 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
     nodo.style.transform = `translate(${Math.round(x - caja.x)}px, ${Math.round(y - caja.y)}px)`;
   }
 
+  // El ancho de un rótulo, que solo cambia con su texto y con la letra de la página (la leyenda crece con ella).
+  const anchos = new WeakMap();
+  function anchoDe(nodo) {
+    const clave = `${leyenda.offsetWidth} ${nodo.textContent}`;
+    const sabido = anchos.get(nodo);
+    if (sabido && sabido.clave === clave) return sabido.ancho;
+    nodo.hidden = false; // escondido mide cero
+    const medido = nodo.offsetWidth;
+    anchos.set(nodo, { clave, ancho: medido });
+    return medido;
+  }
+
   function lanzarFugaz() {
     const tangente = Math.tan(THREE.MathUtils.degToRad(CAMPO) / 2);
     const lejos = 330;
@@ -1815,7 +1863,7 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
     let ultimaVisible = null;
     for (const marca of marcas) {
       const p = aPantalla(derechaX * marca.radio, 0, derechaZ * marca.radio);
-      marca.x = p.x + 6;
+      marca.x = Math.min(p.x + 6, caja.x + caja.ancho - anchoDe(marca.nodo) - 2); // sin salirse del visor
       marca.y = p.y - 9;
       // Si dos rótulos se pisan (anillos muy juntos en esta vista), solo queda el más interior.
       const pisa = ultimaVisible && Math.abs(marca.x - ultimaVisible.x) < 48 && Math.abs(marca.y - ultimaVisible.y) < 17;
@@ -1894,7 +1942,11 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
         cuerpo.cifra.classList.toggle('abierta', abierta);
       }
       if (!cuerpo.muere) {
-        const cx = p.x + cuerpo.pantalla.radio * (abierta ? (cuerpo.anillos ? 3.9 : 2.5) : cuerpo.anillos ? 2.2 : 1) + 7;
+        const separacion = cuerpo.pantalla.radio * (abierta ? (cuerpo.anillos ? 3.9 : 2.5) : cuerpo.anillos ? 2.2 : 1) + 7;
+        const anchoDeCifra = anchoDe(cuerpo.cifra);
+        // A la derecha del planeta; a la izquierda, si por la derecha se sale del visor.
+        const cabe = p.x + separacion + anchoDeCifra <= caja.x + caja.ancho;
+        const cx = cabe ? p.x + separacion : p.x - separacion - anchoDeCifra;
         const cy = p.y - 8;
         const pisa = marcas.some((marca) => !marca.nodo.hidden && Math.abs(marca.x - cx) < 44 && Math.abs(marca.y - cy) < 15);
         cuerpo.cifra.hidden = !cuerpo.pantalla.visible || destacado || pisa;
