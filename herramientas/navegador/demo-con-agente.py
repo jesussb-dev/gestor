@@ -56,7 +56,7 @@ class Pagina(unittest.TestCase):
 
 
 def arrancar():
-    from managents import agentes, demo, servidor
+    from managents import agentes, demo, servicios, servidor
 
     preparar = demo.preparar
 
@@ -76,6 +76,9 @@ def arrancar():
 
     demo.preparar = con_agente
     agentes.orden_de_tope = lambda *_: ["true"]  # el agente simulado acaba solo: sin temporizador de systemd
+    # El diario de systemd guarda lo de las grabaciones anteriores con el mismo nombre de unidad: solo lo de esta.
+    consultar, desde = servicios.Operador._consultar, f"--since=@{int(time.time())}"
+    servicios.Operador._consultar = lambda self, orden, *mas: consultar(self, [*orden, desde] if orden[0] == "journalctl" else orden, *mas)
     servidor.main(["--demo", "--no-abrir"])
 
 

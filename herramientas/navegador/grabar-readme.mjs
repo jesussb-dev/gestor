@@ -47,7 +47,7 @@ await parte('sesion', async () => {
   }
   await c.tecla('Enter', 'Enter', 13, { text: '\r' });
   await c.dormir(11000);
-}, { movimiento: true });
+}, { movimiento: true, ancho: 1440 }); // más estrecha, el texto de la terminal se parte mal
 
 // ---------- Con un cursor pintado, para que se vea qué se pulsa ----------
 
@@ -135,7 +135,10 @@ await parte('notas', async () => {
   await c.tecla('Escape', 'Escape', 27);
   await c.dormir(900);
   await pulsar(`${LATERAL} input.casilla`, 1800);
-  await pulsar(`${LATERAL} button.archivar`, 2500);
+  await pulsar(`${LATERAL} button.archivar`, 2000);
+  await pulsar(`${LATERAL} [data-foco="archivadas"]`, 300);
+  await c.hasta(`!!document.querySelector('dialog[open] ul.filas li')`, 10000, 'tareas archivadas');
+  await c.dormir(3500);
 });
 
 const abierta = (cuantas) => c.hasta(`document.querySelectorAll('#sesiones-abiertas > div').length === ${cuantas} && [...document.querySelectorAll('.xterm')].some((x) => x.offsetParent)`, 15000, `${cuantas} sesiones`);
