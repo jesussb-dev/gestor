@@ -129,6 +129,9 @@ y la rama en el mismo sitio que los de Claude Code. Las reglas, el informe y el 
   systemd mata todo su grupo de procesos.
 - «Parar» envía SIGKILL directamente. Con `systemctl stop`, el final no se distinguiría del tope.
 - `ExecStopPost` apunta en un fichero cómo acabó, porque la unidad desaparece al terminar.
+- Si al arrancar otro proceso tiene bloqueada la base de OpenCode, este muere con «database is locked»: la 1.19.6
+  pone `journal_mode` antes que `busy_timeout` y no espera. La unidad lo vuelve a intentar, hasta cinco veces y
+  solo si la sesión no había empezado (`CON_REINTENTO`). Se vio una vez al lanzar dos agentes seguidos.
 - No existe el estado «esperando respuesta»: con `--auto` no pregunta nada.
 - «Adjuntar» abre su sesión solo cuando ha terminado.
 
