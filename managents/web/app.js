@@ -1729,7 +1729,7 @@ function ventanaDeCuota(clave, datos) {
     title: `${estilo.nombre}: ${t('{uso} % usado · reinicia {hora}', { uso: Math.round(datos.porcentaje), hora: aHora(datos.reinicia) })}`,
   },
   h('span', { clase: `font-semibold ${alta ? 'text-coral' : estilo.texto}` }, estilo.nombre),
-  h('span', { clase: 'relative block h-1.5 w-14 overflow-hidden rounded-full bg-niebla/15' }, lleno),
+  h('span', { clase: 'relative block h-1.5 w-14 overflow-hidden rounded-full bg-niebla/15 max-[28rem]:hidden' }, lleno),
   h('span', { clase: `font-semibold tabular-nums ${alta ? 'text-coral' : 'text-tinta'}` }, t('{uso} %', { uso: Math.round(datos.porcentaje) })),
   h('span', { clase: 'text-tinta-3 tabular-nums' }, aHora(datos.reinicia)));
 }
@@ -1781,8 +1781,8 @@ function pintarCuota() {
     } else {
       ventanas = h('span', { clase: 'text-tinta-2', title: (cuota && cuota.nota) || t('Sin dato de la cuota') }, t('sin datos'));
     }
-    return h('span', { clase: 'inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5 whitespace-nowrap' },
-      h('span', { clase: 'text-tinta-3' }, nombreDeHerramienta(nombre)), ventanas);
+    return h('span', { clase: 'inline-flex items-center gap-3 whitespace-nowrap' },
+      h('span', { clase: 'text-tinta-3 max-[32rem]:hidden' }, nombreDeHerramienta(nombre)), ventanas);
   }));
   franjaCuota.hidden = vistas.length === 0;
 }
