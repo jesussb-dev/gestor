@@ -1570,7 +1570,7 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
     frenteDeCamara.setFromMatrixColumn(camara.matrixWorld, 2).negate();
     const hondura = (punto) => (punto.x - camara.position.x) * frenteDeCamara.x + (punto.y - camara.position.y) * frenteDeCamara.y + (punto.z - camara.position.z) * frenteDeCamara.z;
     const honduraDelPlaneta = hondura(orbital.position);
-    const letra = Math.max(9.5, Math.min(12, ancho * 0.023)); // la de los rótulos: la misma cuenta que en la hoja de estilos
+    const letra = Math.max(12, Math.min(14, ancho * 0.032)); // la de los rótulos: la misma cuenta que en la hoja de estilos
     // A píxeles enteros, pero quitando antes el ruido de las cuentas: en un hueco de lado impar el
     // centro del planeta cae justo en medio píxel y, con la cámara meciéndose, salía unas veces
     // 196,49999… y otras 196,50000…1, y sus rótulos temblaban un píxel de un cuadro a otro.
@@ -1818,7 +1818,7 @@ export function crearEscena({ lienzo, visor, capa, reducido = false }) {
       marca.x = p.x + 6;
       marca.y = p.y - 9;
       // Si dos rótulos se pisan (anillos muy juntos en esta vista), solo queda el más interior.
-      const pisa = ultimaVisible && Math.abs(marca.x - ultimaVisible.x) < 42 && Math.abs(marca.y - ultimaVisible.y) < 14;
+      const pisa = ultimaVisible && Math.abs(marca.x - ultimaVisible.x) < 48 && Math.abs(marca.y - ultimaVisible.y) < 17;
       marca.nodo.hidden = Boolean(pisa);
       if (!pisa) {
         ultimaVisible = marca;

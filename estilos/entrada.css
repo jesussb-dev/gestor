@@ -45,6 +45,16 @@
   --font-titulo: var(--font-sans);
   --font-mono: "JetBrains Mono", "JetBrainsMono Nerd Font", "Noto Sans Mono", Hack, monospace;
 
+  /* Tamaños de letra: 16 px lo que se lee y 14 px, como poco, lo secundario (rótulos, fechas, cuentas).
+     De dónde salen → docs/diseno.md · «Tamaño de letra». */
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.4;
+  --text-sm: 1rem;
+  --text-sm--line-height: 1.45;
+
+  /* La separación va aparte de la letra: 3,75 px, para que al crecer una no crezca la otra. */
+  --spacing: 0.234375rem;
+
   --animate-entrar: entrar 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 
   @keyframes entrar {
@@ -60,7 +70,7 @@
 }
 
 @layer base {
-  html { font-size: 15px; color-scheme: dark; }
+  html { font-size: 100%; color-scheme: dark; } /* el que tenga puesto la persona en su navegador */
 
   body {
     text-wrap: pretty; /* que la última línea no se quede en una palabra suelta */
@@ -75,7 +85,7 @@
 
   code {
     font-family: var(--font-mono);
-    font-size: 0.86em;
+    font-size: max(0.86em, 0.875rem);
     color: var(--color-tinta-2);
     overflow-wrap: anywhere;
   }
@@ -87,7 +97,11 @@
 @layer components {
   /* ----- Sin WebGL: el visor sobra y la lista ocupa su sitio ----- */
   .sin-3d #cielo, .sin-3d .visor { display: none; }
-  .sin-3d .centro { grid-template-rows: auto; }
+  /* `!important`: las filas de `.centro` son utilidades, que ganan a esta capa. */
+  .sin-3d .centro {
+    grid-template-rows: auto !important;
+    @variant cabina { grid-template-rows: minmax(0, 1fr) !important; }
+  }
 
   /* ----- Rótulos que la escena coloca sobre el visor ----- */
   .visor.arrastrando { cursor: grabbing; }
@@ -97,7 +111,7 @@
 
   .marca-anillo {
     color: var(--color-tinta-3);
-    font-size: 0.78rem;
+    font-size: 0.875rem;
     font-variant-numeric: tabular-nums;
     text-shadow: 0 0 6px var(--color-noche), 0 0 2px var(--color-noche);
   }
@@ -106,7 +120,7 @@
 
   .cifra-cuerpo {
     color: var(--color-tinta-2);
-    font-size: 0.78rem;
+    font-size: 0.875rem;
     font-variant-numeric: tabular-nums;
     text-shadow: 0 0 6px var(--color-noche), 0 0 2px var(--color-noche);
   }
@@ -126,20 +140,20 @@
   .cifra-cuerpo.abierta { color: var(--color-verde); font-weight: 600; }
 
   .ficha-cuerpo.izquierda { translate: -100% 0; }
-  .ficha-cuerpo strong { overflow: hidden; text-overflow: ellipsis; font-size: 0.93rem; }
-  .ficha-cuerpo span { color: var(--color-verde); font-size: 0.82rem; }
+  .ficha-cuerpo strong { overflow: hidden; text-overflow: ellipsis; font-size: 1rem; }
+  .ficha-cuerpo span { color: var(--color-verde); font-size: 0.875rem; }
   .ficha-cuerpo.pesada span { color: var(--color-coral); }
   .ficha-cuerpo span.coste { color: var(--color-tinta-3); }
 
   /* ----- Órbita en vivo: rótulos que la escena coloca sobre el hueco de la columna -----
-     El fondo lo pinta la escena. La letra crece con el hueco, como en la maqueta (7,5 de 360 de
-     ancho), sin bajar de lo legible; escena.js hace la misma cuenta para saber cuánto ocupa
+     El fondo lo pinta la escena. La letra crece con el hueco, entre 12 y 14 px (aquí no caben los
+     14 de lo secundario si el hueco es estrecho); escena.js hace la misma cuenta para saber cuánto ocupa
      cada rótulo. El del planeta se coloca por su centro; el del umbral, por su final. */
   .orbita-viva { container-type: inline-size; }
   .orbita-viva.arrastrando { cursor: grabbing; }
 
   .orbita-viva .capa {
-    font-size: clamp(9.5px, 2.3cqw, 12px);
+    font-size: clamp(12px, 3.2cqw, 14px);
     font-weight: 500;
     font-variant-numeric: tabular-nums;
     line-height: 1.2;
@@ -199,7 +213,7 @@
   .casilla:checked::before { transform: scale(1); }
 
   /* ----- Markdown de la bóveda ----- */
-  .texto-md { color: var(--color-tinta-2); font-size: 0.95rem; }
+  .texto-md { color: var(--color-tinta-2); font-size: 1rem; }
   .texto-md > * + * { margin-top: 0.7rem; }
   .texto-md strong { color: var(--color-tinta); font-weight: 600; }
 
@@ -265,12 +279,12 @@
   }
 
   .registro > li { display: grid; grid-template-columns: 4.6rem minmax(0, 1fr); align-items: baseline; }
-  .registro .hora { color: var(--color-tinta-3); font-family: var(--font-mono); font-size: 0.75rem; }
+  .registro .hora { color: var(--color-tinta-3); font-family: var(--font-mono); font-size: 0.875rem; }
   .registro > .de-texto { margin-top: 1.1rem; padding-top: 1rem; border-top: 1px solid rgb(168 184 255 / 0.18); }
   .registro > .de-texto > .texto-md > p:first-child { color: var(--color-tinta); font-size: 1rem; font-weight: 500; }
-  .registro > .de-encargo { margin: 0.6rem -0.75rem 0; padding: 0.6rem 0.75rem; border-radius: 0.6rem; background: rgb(242 193 78 / 0.07); color: var(--color-tinta-2); font-size: 0.87rem; }
+  .registro > .de-encargo { margin: 0.6rem -0.75rem 0; padding: 0.6rem 0.75rem; border-radius: 0.6rem; background: rgb(242 193 78 / 0.07); color: var(--color-tinta-2); font-size: 1rem; }
   .registro > .de-encargo strong { display: block; color: var(--color-oro); font-size: 1rem; font-weight: 600; }
-  .registro > :is(.de-herramienta, .de-error) { margin-top: 0.45rem; font-family: var(--font-mono); font-size: 0.75rem; color: var(--color-tinta-3); }
+  .registro > :is(.de-herramienta, .de-error) { margin-top: 0.45rem; font-family: var(--font-mono); font-size: 0.875rem; color: var(--color-tinta-3); }
   .registro > .de-herramienta strong { margin-right: 0.3rem; color: var(--color-enlace); font-weight: 600; }
   .registro > .de-error { color: var(--color-coral); }
   .registro > li:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
