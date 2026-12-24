@@ -4,8 +4,8 @@
 // qué se ejecuta en ella lo sigue componiendo el servidor.
 // El aspecto son utilidades de Tailwind: el tema está en estilos/entrada.css (`npm run css`).
 
-import { h, svg, icono, enLinea, markdown, elementosDeLista } from './md.js';
-import { IDIOMA, IDIOMAS, REGION, CAMPOS_DE_BITACORA, t, enTrozos, plural, cifra as conMiles, enMiles, enDolares, aLaHora } from './idioma.js';
+import { h, svg, icono, enLinea, markdown, elementosDeLista, separarTitulo, entradasDeRegistro } from './md.js';
+import { IDIOMA, IDIOMAS, REGION, CAMPOS_DE_BITACORA, ENCARGOS, t, enTrozos, plural, cifra as conMiles, enMiles, enDolares, aLaHora } from './idioma.js';
 import { crearEscena, colorDeProyecto } from './escena.js';
 import { crearModoSesion } from './sesion.js';
 import { tamanoDelHueco } from './terminal.js';
@@ -823,15 +823,16 @@ async function accionar(servicio, accion) {
 }
 
 // El registro de un servicio o de una sesión en segundo plano, en la misma ventana.
-function abrirRegistro({ titulo, pie, url, informe = false, nav = null }) {
-  estado.registro = { url, informe, pie };
+function abrirRegistro({ titulo, pie, url, informe = false, agente = false, nav = null }) {
+  estado.registro = { url, informe, agente, pie };
   tituloRegistro.textContent = titulo;
   pieRegistro.textContent = pie;
   navRegistro.replaceChildren(...(nav || []));
   navRegistro.hidden = !nav;
   textoRegistro.textContent = t('Leyendo…');
-  textoRegistro.hidden = informe;
-  cuerpoInforme.hidden = !informe;
+  delete textoRegistro.dataset.texto;
+  textoRegistro.hidden = informe || agente; // en texto plano, solo el de un servicio
+  cuerpoInforme.hidden = !textoRegistro.hidden;
   cuerpoInforme.replaceChildren(h('p', { clase: 'text-sm text-tinta-3' }, t('Leyendo…')));
   delete cuerpoInforme.dataset.texto;
   if (!dialogo.open) dialogo.showModal();
@@ -853,8 +854,42 @@ function ponerInforme(datos) {
   if (cuerpoInforme.dataset.texto === datos.informe) return;
   const arriba = cuerpoInforme.scrollTop;
   cuerpoInforme.dataset.texto = datos.informe;
-  cuerpoInforme.replaceChildren(markdown(datos.informe, { sinTitulo: true }));
+  cuerpoInforme.replaceChildren(vestirInforme(markdown(datos.informe, { sinTitulo: true })));
   cuerpoInforme.scrollTop = arriba;
+}
+
+// Lo medido son elementos «**Rótulo:** valor»: el rótulo va en su columna, y lo anidado, bajo el valor.
+// Lo que afirma el agente, «**1.** ✓ texto»: cada una es el título de su prueba, con su marca en color.
+const TONO_DE_MARCA = { '✓': 'text-verde', '✗': 'text-coral', '—': 'text-tinta-3' };
+function vestirInforme(nodo) {
+  nodo.classList.add('informe');
+  for (const lista of nodo.querySelectorAll('ul')) {
+    let conRotulo = false;
+    for (const elemento of lista.children) {
+      if (!elemento.className) {
+        const primero = elemento.firstChild;
+        conRotulo = primero?.nodeName === 'STRONG' && primero.textContent.trim().endsWith(':');
+        const afirmada = primero?.nodeName === 'STRONG' && /^\d+\.$/.test(primero.textContent)
+          && primero.nextSibling?.nodeValue?.match(/^ ([✓✗—]) (.*)$/s);
+        elemento.classList.add(conRotulo ? 'con-rotulo' : afirmada ? 'afirmacion' : 'sin-rotulo');
+        if (afirmada) {
+          primero.nextSibling.replaceWith(' ', h('span', { clase: TONO_DE_MARCA[afirmada[1]] }, afirmada[1]), ` ${afirmada[2]}`);
+          lista.classList.add('de-afirmaciones');
+        }
+      } else if (conRotulo) elemento.classList.add('del-rotulo');
+    }
+  }
+  return nodo;
+}
+
+// Lo que dice el agente es el título de lo que hace después.
+function pintarRegistroDeAgente(texto) {
+  return h('ol', { clase: 'registro' }, entradasDeRegistro(texto, ENCARGOS).map((entrada) => h('li', { clase: `de-${entrada.clase}` },
+    h('span', { clase: 'hora' }, entrada.hora),
+    entrada.clase === 'texto'
+      ? markdown(entrada.texto)
+      : h('div', { clase: 'min-w-0 wrap-anywhere' },
+        entrada.nombre && h('strong', {}, entrada.nombre), entrada.clase === 'error' && h('strong', {}, '✗'), ' ', entrada.texto))));
 }
 
 async function leerRegistro(primera = false) {
@@ -866,12 +901,16 @@ async function leerRegistro(primera = false) {
     ponerInforme(datos);
     return;
   }
-  const texto = datos.registro.trim() ? datos.registro : t('Todavía no ha escrito nada.');
-  if (textoRegistro.textContent === texto) return;
+  const vacio = !datos.registro.trim();
+  const texto = vacio ? t('Todavía no ha escrito nada.') : datos.registro;
+  const caja = estado.registro.agente ? cuerpoInforme : textoRegistro;
+  if (caja.dataset.texto === texto) return;
   // Si se estaba leyendo el final, se sigue al final; si se había subido, no se mueve.
-  const alFinal = primera || textoRegistro.scrollTop + textoRegistro.clientHeight >= textoRegistro.scrollHeight - 30;
-  textoRegistro.textContent = texto;
-  if (alFinal) textoRegistro.scrollTop = textoRegistro.scrollHeight;
+  const alFinal = primera || caja.scrollTop + caja.clientHeight >= caja.scrollHeight - 30;
+  const arriba = caja.scrollTop;
+  caja.dataset.texto = texto;
+  caja.replaceChildren(vacio || !estado.registro.agente ? texto : pintarRegistroDeAgente(texto));
+  caja.scrollTop = alFinal ? caja.scrollHeight : arriba;
 }
 
 // ---------- Agentes: sesiones de Claude Code en segundo plano ----------
@@ -908,6 +947,7 @@ function filaDeAgente(agente) {
           titulo: agente.tarea || t('Sesión en segundo plano'),
           pie: t('Lo que se le encargó, lo que ha ido diciendo y las herramientas que ha usado. Se actualiza solo.'),
           url: `/api/agente?nombre=${encodeURIComponent(estado.elegido)}&id=${agente.id}`,
+          agente: true,
         }),
       },
     }, icono(DOCUMENTO, 13), t('Registro')),
@@ -1038,6 +1078,7 @@ function verGuardado(guardado, registro = false) {
     titulo: t('Registro · {tarea}', { tarea: guardado.tarea }),
     pie: t('Lo que se le encargó, lo que fue diciendo y las herramientas que usó, tal como estaba al conservarlo.'),
     url: `${url}&registro=1`,
+    agente: true,
     nav,
   });
 }
@@ -1218,6 +1259,22 @@ function botonDeAgente(tarea) {
 
 // ---------- Columna derecha: tareas, bitácora y ficha ----------
 
+// Lo que separa un grupo del siguiente: el ámbito de unas tareas o el día en que se archivaron.
+const tituloDeGrupo = (texto, cuantas, clase = '') => h('h3', { clase: `titulo-de-grupo ${clase}` },
+  texto, h('span', { clase: 'rounded-full bg-niebla/12 px-1.5 text-xs font-semibold tabular-nums text-tinta-2' }, cuantas));
+
+// Una tarea: su título, el detalle que lo acompaña y dónde está lo suyo en el repo.
+function partesDeTarea(texto, hecha, ...etiquetas) {
+  const corte = texto.indexOf(' → ');
+  const [titulo, detalle] = separarTitulo(corte < 0 ? texto : texto.slice(0, corte));
+  return [
+    h('span', { clase: `block leading-snug font-medium wrap-anywhere ${hecha ? 'text-tinta-3 line-through' : 'text-tinta'}` }, enLinea(titulo), etiquetas),
+    detalle && h('span', { clase: `mt-1 block text-sm leading-snug wrap-anywhere ${hecha ? 'text-tinta-3 line-through' : 'text-tinta-2'}` }, enLinea(detalle)),
+    corte >= 0 && h('span', { clase: 'mt-1.5 flex items-start gap-1.5 text-xs text-tinta-3' },
+      icono(CARPETA, 13, 'mt-0.5'), h('span', { clase: 'min-w-0 wrap-anywhere' }, enLinea(texto.slice(corte + 3)))),
+  ];
+}
+
 const numero = (n) => h('span', { clase: 'mt-0.5 grid size-5 place-items-center rounded-full bg-oro/15 text-[0.7rem] font-bold text-oro ring-1 ring-oro/40' }, n);
 
 function vistaTareas(d) {
@@ -1246,12 +1303,10 @@ function vistaTareas(d) {
     grupos.get(tarea.ambito).push(tarea);
   }
   for (const [ambito, tareas] of grupos) {
-    bloques.push(h('section', { clase: 'mt-5 first:mt-0' },
-      ambito && h('h3', { clase: 'mb-1 flex items-center gap-2 px-2 text-xs font-semibold text-tinta-3' },
-        ambito, h('span', { clase: 'rounded-full bg-niebla/12 px-1.5 text-[0.7rem] tabular-nums' }, tareas.length)),
-      h('ul', { clase: 'grid gap-0.5' }, tareas.map((tarea) => {
+    bloques.push(h('section', { clase: 'mt-7 first:mt-0' },
+      ambito && tituloDeGrupo(ambito, tareas.length, 'px-2'),
+      h('ul', { clase: 'filas' }, tareas.map((tarea) => {
         const texto = sinEtiquetas(tarea.texto);
-        const corte = texto.indexOf(' → ');
         const casilla = h('input', { clase: 'casilla', type: 'checkbox', checked: tarea.hecha, 'data-linea': tarea.linea });
         casilla.addEventListener('change', () => marcar(tarea, casilla));
         return h('li', { clase: 'tarea' },
@@ -1259,12 +1314,9 @@ function vistaTareas(d) {
             turno.has(tarea.linea) ? numero(turno.get(tarea.linea)) : h('span'),
             casilla,
             h('span', { clase: 'min-w-0' },
-              h('span', { clase: tarea.hecha ? 'block text-[0.95rem] leading-snug text-tinta-3 line-through' : 'block text-[0.95rem] leading-snug' },
-                enLinea(corte < 0 ? texto : texto.slice(0, corte)),
+              partesDeTarea(texto, tarea.hecha,
                 tarea.auto && h('span', { clase: 'ml-2 inline-block rounded-full border border-verde px-1.5 text-[0.7rem] whitespace-nowrap text-verde', title: t('La puede tomar el agente autónomo') }, 'auto'),
-                tarea.revisar && h('span', { clase: 'ml-2 inline-block rounded-full border border-oro px-1.5 text-[0.7rem] whitespace-nowrap text-oro', title: t('El agente la dejó hecha en su rama: falta revisarla') }, t('por revisar'))),
-              corte >= 0 && h('span', { clase: 'mt-1 flex items-start gap-1.5 text-xs text-tinta-3' },
-                icono(CARPETA, 13, 'mt-0.5'), h('span', { clase: 'min-w-0 wrap-anywhere' }, enLinea(texto.slice(corte + 3)))))),
+                tarea.revisar && h('span', { clase: 'ml-2 inline-block rounded-full border border-oro px-1.5 text-[0.7rem] whitespace-nowrap text-oro', title: t('El agente la dejó hecha en su rama: falta revisarla') }, t('por revisar'))))),
           tarea.auto && !tarea.hecha && h('div', { clase: 'pb-1.5 pl-[4.3rem]' }, botonDeAgente(tarea)),
           tarea.revisar && (tarea.informe || tarea.borrador) && h('div', { clase: 'pb-1.5 pl-[4.3rem]' },
             h('button', {
@@ -1321,20 +1373,11 @@ async function abrirArchivadas() {
     dias.get(hecha.fecha).push(hecha);
   }
   cuerpoInforme.replaceChildren(...(dias.size
-    ? [...dias].map(([fecha, suyas]) => h('section', { clase: 'mt-5 first:mt-0' },
-      h('h3', { clase: 'mb-1 text-xs font-semibold tabular-nums text-tinta-3' }, fecha || t('Sin fecha')),
-      h('ul', { clase: 'grid gap-0.5' }, suyas.map(filaDeArchivada))))
+    ? [...dias].map(([fecha, suyas]) => h('section', { clase: 'mt-8 first:mt-0' },
+      tituloDeGrupo(fecha || t('Sin fecha'), suyas.length),
+      h('ul', { clase: 'filas' }, suyas.map(({ texto }) => h('li', { clase: 'py-3' }, partesDeTarea(sinEtiquetas(texto)))))))
     : [h('p', { clase: VACIO }, t('Todavía no hay tareas archivadas.'))]));
   cuerpoInforme.scrollTop = 0;
-}
-
-function filaDeArchivada({ texto }) {
-  const limpio = sinEtiquetas(texto);
-  const corte = limpio.indexOf(' → ');
-  return h('li', { clase: 'py-1.5 text-[0.95rem] leading-snug wrap-anywhere' },
-    enLinea(corte < 0 ? limpio : limpio.slice(0, corte)),
-    corte >= 0 && h('span', { clase: 'mt-1 flex items-start gap-1.5 text-xs text-tinta-3' },
-      icono(CARPETA, 13, 'mt-0.5'), h('span', { clase: 'min-w-0 wrap-anywhere' }, enLinea(limpio.slice(corte + 3)))));
 }
 
 // Las entradas de la bitácora son listas «Campo: texto»; cada campo conocido lleva su icono.
