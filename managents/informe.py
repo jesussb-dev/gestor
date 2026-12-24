@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-from managents import boveda, servicios
+from managents import boveda, guardian, servicios
 from managents.idioma import IDIOMAS, actual, marca, t
 
 CARPETA = "Informes"  # dentro de la carpeta del proyecto en la bóveda
@@ -50,7 +50,6 @@ _FIRMA = re.compile(
     rf"|\W*(?:generated|generado)\s+(?:with|by|con|por)\b.*{_HERRAMIENTAS}",
     re.IGNORECASE,
 )
-_TUBERIA = re.compile(r"(?<![|])\|(?![|&])")  # `a | b`, no `a || b` ni `a |& b`
 _QUE_HACE = {"push": marca("subir la rama"), "merge": marca("mezclar"), "switch": marca("cambiar de rama"), "checkout": marca("cambiar de rama")}
 
 
@@ -63,6 +62,7 @@ class Ejecucion:
     codigo: int | None
     salida: str  # el final, recortado
     hora: str | None
+    motivo: str | None = None  # cómo explica la herramienta un código distinto de 0 que no da por error
 
 
 @dataclass
@@ -194,15 +194,20 @@ def _resultado(transcripcion, llamada, bloque, crudo, hora):
         if not isinstance(orden, str):
             return
         codigo = _CODIGO.match(texto)
+        # Un `grep` sin coincidencias, un `diff` con diferencias, un `test` falso o un `find` sin permiso en
+        # alguna carpeta acaban con código 1, y Claude Code no lo da por error: solo lo dice aquí (2.1.357).
+        motivo = _cadena(crudo.get("returnCodeInterpretation")) if isinstance(crudo, dict) else None
         if fallida and codigo:
             resultado, numero, salida = FALLO, int(codigo.group(1)), texto[codigo.end() :]
         elif fallida or (isinstance(crudo, dict) and crudo.get("interrupted") is True):
             resultado, numero, salida = ERROR, None, texto
         elif entrada.get("run_in_background"):
             resultado, numero, salida = FONDO, None, texto
+        elif motivo:
+            resultado, numero, salida = FALLO, 1, _salida_de(crudo, texto)
         else:
             resultado, numero, salida = BIEN, 0, _salida_de(crudo, texto)
-        transcripcion.ordenes.append(Ejecucion(orden, resultado, numero, _trozo(salida), hora))
+        transcripcion.ordenes.append(Ejecucion(orden, resultado, numero, _trozo(salida), hora, motivo))
         cambios = crudo.get("bashEditDiff") if isinstance(crudo, dict) else None
         for fichero in cambios.get("files", []) if isinstance(cambios, dict) else []:
             if isinstance(fichero, dict):
@@ -499,7 +504,8 @@ def _final_de(ejecucion):
     if ejecucion.resultado == BIEN:
         return t("acabó con código 0")
     if ejecucion.resultado == FALLO:
-        return t("acabó con código {codigo}", codigo=ejecucion.codigo)
+        motivo = t("; Claude Code lo apunta como «{motivo}»", motivo=ejecucion.motivo) if ejecucion.motivo else ""
+        return t("acabó con código {codigo}", codigo=ejecucion.codigo) + motivo
     if ejecucion.resultado == FONDO:
         return t("se lanzó en segundo plano y su resultado no consta")
     if ejecucion.resultado == EN_CURSO:
@@ -514,6 +520,41 @@ def _va_dentro(buscada, orden):
         return False
     cuerpo = r"\s+".join(re.escape(trozo) for trozo in buscada.split())
     return re.search(rf"(?:^|[\n;&|({{])[ \t]*{cuerpo}[ \t]*(?:$|[\n;&|)}}])", orden) is not None
+
+
+def _con_tuberia(orden):
+    """Si la orden lleva una tubería de verdad (`a | b`, `a |& b`), también dentro de un `$(…)`. No lo es un `|` entre
+    comillas, escapado, en un comentario o en un documento, ni `a || b` ni `a >| b`. El de un patrón de `case` (`a|b)`) sí
+    cuenta: avisar de más ahí no engaña a nadie."""
+    texto = guardian._leer(orden).limpio  # sin comentarios ni documentos
+    abiertas, i = [], 0  # lo que cierra cada cosa abierta: `"`, `` ` ``, `)` o `}`
+    while i < len(texto):
+        signo, dentro = texto[i], abiertas[-1] if abiertas else ""
+        es_texto = dentro in ('"', "}")  # ahí dentro solo cuentan lo que lo cierra y las sustituciones
+        if signo == "\\":
+            i += 2
+        elif texto.startswith(("$(", "${"), i):
+            abiertas.append(")" if texto[i + 1] == "(" else "}")
+            i += 2
+        elif signo == dentro:
+            abiertas.pop()
+            i += 1
+        elif signo in '"`':
+            abiertas.append(signo)
+            i += 1
+        elif es_texto:
+            i += 1
+        elif simples := guardian._COMILLAS_SIMPLES.match(texto, i):
+            i = simples.end()
+        elif texto.startswith(("||", ">|"), i):
+            i += 2
+        elif signo == "|":
+            return True
+        else:
+            if signo == "(":
+                abiertas.append(")")
+            i += 1
+    return False
 
 
 def _por_orden(afirmacion, transcripcion):
@@ -537,11 +578,14 @@ def _por_orden(afirmacion, transcripcion):
     veces = t(" (la última de {total} veces)", total=len(hechas)) if len(hechas) > 1 else ""
     if ultima.resultado == BIEN:
         detalle = t("La orden se ejecutó y acabó con código 0{veces}.", veces=veces)
-        if _TUBERIA.search(ultima.orden):
+        if _con_tuberia(ultima.orden):
             detalle += t(" Lleva una tubería: ese código es el de su última parte, no el de las de antes; mira la salida.")
         return Cotejo(afirmacion, COMPROBADA, detalle, ultima)
     if ultima.resultado == FALLO:
-        return Cotejo(afirmacion, FALLIDA, t("La orden salió con el código {codigo}{veces}.", codigo=ultima.codigo, veces=veces), ultima)
+        detalle = t("La orden salió con el código {codigo}{veces}.", codigo=ultima.codigo, veces=veces)
+        if ultima.motivo:
+            detalle += t(" Claude Code no lo da por error, lo apunta como «{motivo}»: mira si es justo lo que afirma.", motivo=ultima.motivo)
+        return Cotejo(afirmacion, FALLIDA, detalle, ultima)
     if ultima.resultado == FONDO:
         return Cotejo(afirmacion, SIN_PRUEBA, t("La orden se lanzó en segundo plano y su resultado no consta{veces}.", veces=veces), ultima)
     if ultima.resultado == EN_CURSO:

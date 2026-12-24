@@ -70,6 +70,30 @@ class LaTranscripcion(unittest.TestCase):
         )
         self.assertEqual([e.resultado for e in t.ordenes], [informe.ERROR, informe.FONDO])
 
+    def test_un_codigo_1_que_claude_code_no_da_por_error_no_sale_como_0(self):
+        # Lo que apunta la 2.1.357 de verdad: sin `is_error`, y el motivo aparte.
+        casos = {
+            "git grep nada": ("No matches found", ""),
+            "diff a b": ("Files differ", "1c1\n< a\n---\n> b"),
+            "test 1 = 2": ("Condition is false", ""),
+            "find /root": ("Some directories were inaccessible", "/root"),
+        }
+        entradas = []
+        for texto, (motivo, salida) in casos.items():
+            crudo = {"stdout": salida, "stderr": "", "interrupted": False, "returnCodeInterpretation": motivo}
+            entradas += orden(texto, texto, salida=salida or "(Bash completed with no output)", crudo=crudo)
+        t = informe.de_claude_code(entradas)
+        self.assertEqual(
+            [(e.orden, e.resultado, e.codigo, e.motivo, e.salida) for e in t.ordenes],
+            [(texto, informe.FALLO, 1, motivo, salida) for texto, (motivo, salida) in casos.items()],
+        )
+
+    def test_sin_motivo_escrito_el_codigo_es_0(self):
+        crudo = {"stdout": "x", "stderr": "", "interrupted": False}
+        for motivo in ("", None):
+            t = informe.de_claude_code(orden("a", "grep x f", crudo={**crudo, "returnCodeInterpretation": motivo}))
+            self.assertEqual([(e.resultado, e.codigo) for e in t.ordenes], [(informe.BIEN, 0)])
+
     def test_una_orden_pedida_y_sin_resultado_sigue_en_curso(self):
         # Lo que deja una sesión parada mientras ejecutaba una orden.
         t = informe.de_claude_code([*orden("a", "cat lento.py"), llamada("b", "Bash", {"command": "python3 lento.py"})])
@@ -255,6 +279,45 @@ class Cotejar(unittest.TestCase):
         (cotejo,) = [informe.cotejar(informe.Afirmacion("Falla", orden="python3 -m unittest 2>&1 | tail -3"), t, self.rama)]
         self.assertIn("Lleva una tubería", cotejo.detalle)
         self.assertNotIn("tubería", informe.cotejar(informe.Afirmacion("Hecho", orden="make || true"), t, self.rama).detalle)
+
+    def test_solo_avisa_de_una_tuberia_de_verdad(self):
+        documento = "python3 - <<'E'\nprint('a' | 'b')\nE"
+        casos = {
+            "a | b": True, "a|b": True, "a |& b": True, "(a | b)": True, "grep 'x|y' f | tail": True, "a |\n b": True,
+            'echo "$(date)" | tail': True, 'echo "$(basename "it\'s")" | tail': True, 'x="$(a "b c" | d)"': True, "x=`a | b`": True,
+            'x="`a | b`"': True, 'x="$( (a) | b)"': True,
+            "echo \"it's\" | tail -1 # '": True, "echo $'it\\'s' | tail": True, 'echo "${x:-it\'s}" | tail': True, documento.replace("<<'E'", "<<'E' | tail"): True,
+            'git grep -niE "x|y"': False, "grep -E 'x|y' f": False, 'cut -d "|" -f1 f': False, "cut -d \\| -f1 f": False,
+            'grep "\\"|x" f': False, "a || b": False,
+            'echo "$(date "+%H|%M")"': False, 'echo "${x//|/ }"': False, "echo $'a\\'|b'": False, 'echo "a `date` | b"': False,
+            "(a) || (b)": False, "echo ${x//|/ }": False, "a >| f": False, "a # b | c": False, documento: False,
+        }
+        for texto, avisa in casos.items():
+            with self.subTest(texto):
+                t = informe.de_claude_code(orden("a", texto))
+                cotejo = informe.cotejar(informe.Afirmacion("Algo", orden=texto), t, self.rama)
+                self.assertEqual(cotejo.marca, informe.COMPROBADA)
+                self.assertEqual("Lleva una tubería" in cotejo.detalle, avisa)
+
+    def test_una_busqueda_sin_coincidencias_no_sale_como_comprobada_y_dice_por_que(self):
+        crudo = {"stdout": "", "stderr": "", "interrupted": False, "returnCodeInterpretation": "No matches found"}
+        t = informe.de_claude_code(orden("a", "git grep nada", crudo=crudo))
+        cotejo = informe.cotejar(informe.Afirmacion("Está", orden="git grep nada"), t, self.rama)
+        self.assertEqual(
+            (cotejo.marca, cotejo.detalle),
+            (
+                informe.FALLIDA,
+                "La orden salió con el código 1. Claude Code no lo da por error, lo apunta como «No matches found»: "
+                "mira si es justo lo que afirma.",
+            ),
+        )
+
+    def test_dentro_de_otra_mas_larga_tambien_dice_como_lo_apunto_claude_code(self):
+        crudo = {"stdout": "", "stderr": "", "interrupted": False, "returnCodeInterpretation": "No matches found"}
+        t = informe.de_claude_code(orden("a", "cd x && git grep nada", crudo=crudo))
+        cotejo = informe.cotejar(informe.Afirmacion("Está", orden="git grep nada"), t, self.rama)
+        self.assertEqual(cotejo.marca, informe.SIN_PRUEBA)
+        self.assertIn("que acabó con código 1; Claude Code lo apunta como «No matches found»; ese resultado", cotejo.detalle)
 
     def test_una_orden_que_fallo_la_desmiente(self):
         self.assertEqual(self.marca(orden="npm test"), (informe.FALLIDA, "La orden salió con el código 2."))
