@@ -1226,7 +1226,12 @@ function vistaTareas(d) {
   const turno = new Map(abiertas.slice(0, 5).map((tarea, i) => [tarea.linea, i + 1]));
   const visibles = d.tareas.filter((tarea) => coincide(`${tarea.texto} ${tarea.ambito}`));
 
-  if (!d.tareas.length) return h('p', { clase: VACIO }, t('No hay tareas. Se apuntan en Tareas.md, una línea por tarea.'));
+  if (!d.tareas.length) {
+    const vacio = h('p', { clase: VACIO }, t('No hay tareas. Se apuntan en Tareas.md, una línea por tarea.'));
+    if (!d.archivadas) return vacio;
+    vacio.classList.add('px-2');
+    return [vacio, pieDeTareas(d, 0)];
+  }
   if (!visibles.length) return h('p', { clase: VACIO }, t('Ninguna tarea contiene «{busqueda}».', { busqueda: buscar.value.trim() }));
 
   const bloques = [];
@@ -1274,11 +1279,62 @@ function vistaTareas(d) {
       }))));
   }
 
-  if (hechas > 0) {
-    bloques.push(h('button', { clase: `${BOTON} archivar mt-5 ml-2`, type: 'button', on: { click: archivarHechas } },
-      icono(HECHO, 14), hechas === 1 ? t('Archivar la tarea hecha') : t('Archivar las {hechas} tareas hechas', { hechas })));
-  }
+  if (hechas > 0 || d.archivadas > 0) bloques.push(pieDeTareas(d, hechas));
   return bloques;
+}
+
+// Archivar las hechas y volver a ver las ya archivadas, que si no desaparecerían del panel.
+function pieDeTareas(d, hechas) {
+  return h('div', { clase: 'mt-5 flex flex-wrap items-center gap-2 px-2' },
+    hechas > 0 && h('button', { clase: `${BOTON} archivar`, type: 'button', on: { click: archivarHechas } },
+      icono(HECHO, 14), hechas === 1 ? t('Archivar la tarea hecha') : t('Archivar las {hechas} tareas hechas', { hechas })),
+    d.archivadas > 0 && h('button', {
+      clase: BOTON, type: 'button', 'data-foco': 'archivadas', title: t('Las tareas hechas que ya se archivaron, con su fecha'),
+      on: { click: () => abrirArchivadas().catch(fallo) },
+    }, icono(DOCUMENTO, 14), t('Archivadas'),
+    h('span', { clase: 'rounded-full bg-niebla/12 px-1.5 text-[0.7rem] tabular-nums' }, d.archivadas)));
+}
+
+async function abrirArchivadas() {
+  const { nombre } = estado.detalle;
+  const leyendo = h('p', { clase: 'text-sm text-tinta-3' }, t('Leyendo…'));
+  estado.registro = null;
+  tituloRegistro.textContent = t('Tareas archivadas');
+  pieRegistro.textContent = t('Las de {proyecto}, en Tareas-hechas.md de su carpeta de la bóveda. Llegan con «Archivar» o con /bitacora.', { proyecto: nombre });
+  navRegistro.hidden = true;
+  textoRegistro.hidden = true;
+  cuerpoInforme.hidden = false;
+  delete cuerpoInforme.dataset.texto;
+  cuerpoInforme.replaceChildren(leyendo);
+  if (!dialogo.open) dialogo.showModal();
+  let archivadas;
+  try {
+    ({ archivadas } = await api(`/api/archivadas?nombre=${encodeURIComponent(nombre)}`));
+  } catch (error) {
+    if (leyendo.isConnected) dialogo.close();
+    throw error;
+  }
+  if (!leyendo.isConnected) return; // la ventana ya enseña otra cosa
+  const dias = new Map();
+  for (const hecha of archivadas) {
+    if (!dias.has(hecha.fecha)) dias.set(hecha.fecha, []);
+    dias.get(hecha.fecha).push(hecha);
+  }
+  cuerpoInforme.replaceChildren(...(dias.size
+    ? [...dias].map(([fecha, suyas]) => h('section', { clase: 'mt-5 first:mt-0' },
+      h('h3', { clase: 'mb-1 text-xs font-semibold tabular-nums text-tinta-3' }, fecha || t('Sin fecha')),
+      h('ul', { clase: 'grid gap-0.5' }, suyas.map(filaDeArchivada))))
+    : [h('p', { clase: VACIO }, t('Todavía no hay tareas archivadas.'))]));
+  cuerpoInforme.scrollTop = 0;
+}
+
+function filaDeArchivada({ texto }) {
+  const limpio = sinEtiquetas(texto);
+  const corte = limpio.indexOf(' → ');
+  return h('li', { clase: 'py-1.5 text-[0.95rem] leading-snug wrap-anywhere' },
+    enLinea(corte < 0 ? limpio : limpio.slice(0, corte)),
+    corte >= 0 && h('span', { clase: 'mt-1 flex items-start gap-1.5 text-xs text-tinta-3' },
+      icono(CARPETA, 13, 'mt-0.5'), h('span', { clase: 'min-w-0 wrap-anywhere' }, enLinea(limpio.slice(corte + 3)))));
 }
 
 // Las entradas de la bitácora son listas «Campo: texto»; cada campo conocido lleva su icono.
@@ -1978,7 +2034,10 @@ async function activarReglas(nombre, boton) {
 async function archivarHechas() {
   try {
     const datos = await api('/api/archivar', { proyecto: estado.elegido });
+    estado.detalle.archivadas = datos.archivadas;
     await repintarTareas(datos.tareas);
+    // El botón pulsado ya no está: el foco pasa al que enseña dónde han ido.
+    (estado.modo === 'sesion' ? tareasDeSesion : lateral).querySelector('[data-foco="archivadas"]')?.focus();
     avisar(datos.movidas === 1 ? t('Tarea archivada en Tareas-hechas.md.') : t('{movidas} tareas archivadas en Tareas-hechas.md.', { movidas: datos.movidas }));
   } catch (error) {
     fallo(error);

@@ -136,7 +136,8 @@ bóveda y, como último recurso, explorar el repo. `Mapa.md` existe para no repe
 
 - El panel marca casillas en `Tareas.md` y, con «Archivar», pasa las hechas a `Tareas-hechas.md`. Una
   tarea se identifica por su línea y su texto: si el fichero ha cambiado y no se encuentra una sola
-  vez, no se escribe nada.
+  vez, no se escribe nada. Las archivadas se vuelven a ver, por fechas, en «Archivadas», al pie de las
+  tareas.
 - La skill `/bitacora` cierra la sesión: añade la entrada, pone al día las tareas y el mapa y hace el
   commit de la bóveda. El panel no hace commits.
 - El agente autónomo cambia la marca de su tarea. Su entrada en la bitácora la escribe ManAgents.
@@ -376,6 +377,7 @@ Todas las rutas de `/api/` exigen la llave. Las de la terminal están en el docu
 |---|---|
 | `GET /api/proyectos`, `GET /api/proyecto?nombre=` | La lista y el detalle de un proyecto |
 | `POST /api/tarea`, `POST /api/archivar` | Marcar una tarea; archivar las hechas |
+| `GET /api/archivadas?nombre=` | Las tareas ya archivadas, con su fecha |
 | `POST /api/sesion`, `POST /api/ficha` | Abrir o reanudar una sesión; crear la ficha |
 | `POST /api/borrar` | Borrar una conversación |
 | `GET /api/baja?nombre=`, `POST /api/baja` | Qué se borraría de un proyecto y qué lo impide; borrarlo, con `confirmacion` |

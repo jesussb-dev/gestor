@@ -15,6 +15,7 @@ TAREAS_EN_RESUMEN = 5
 _CASILLA = re.compile(r"^(\s*[-*] \[)([ xX])(\] )(.*)$")
 _AUTO = re.compile(r"(^|\s)#auto\b")
 _REVISAR = re.compile(r"(^|\s)#revisar\b")
+_HECHA = re.compile(r"- (?:(\d{4}-\d{2}-\d{2}) · )?(.+)")  # como las escribe `archivar_hechas`
 _ITEM = re.compile(r"^\s*[-*]\s+")
 _SEGUIR_POR = re.compile(rf"^\s*[-*]\s+(?:{'|'.join(map(re.escape, en_todos('Seguir por')))}):\s*(.*)$", re.IGNORECASE)
 
@@ -31,6 +32,12 @@ class Tarea:
     hecha: bool
     auto: bool  # la puede tomar el agente autónomo
     revisar: bool = False  # el agente la dejó hecha en su rama, pendiente de que alguien la revise
+
+
+@dataclass
+class Hecha:
+    fecha: str  # vacía si se apuntó a mano sin ella
+    texto: str
 
 
 @dataclass
@@ -170,6 +177,12 @@ def archivar_hechas(carpeta, fecha):
     _escribir(ruta_hechas, "".join(lineas_archivo))
     _escribir(ruta_tareas, "".join(lineas))
     return len(hechas)
+
+
+def leer_hechas(texto):
+    """Las tareas de `Tareas-hechas.md`, en el orden del fichero: la más reciente, primero."""
+    encontradas = (_HECHA.match(linea) for _, linea in _fuera_de_comentarios(texto.splitlines()))
+    return [Hecha(hecha.group(1) or "", hecha.group(2).strip()) for hecha in encontradas if hecha]
 
 
 def leer_bitacora(texto, limite=None):
