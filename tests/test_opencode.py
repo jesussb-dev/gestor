@@ -10,6 +10,7 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 from managents import config, servicios, servidor, sesiones, vivo
 from managents.herramientas import Capacidades, FalloDeHerramienta, opencode_base
@@ -456,6 +457,26 @@ class ElPanelLasMontaDeLoDetectado(ConServidor):
         solo_configurada = servidor.Panel(config.Configuracion(herramientas={"opencode": {"modelo": MODELO}}))
         self.addCleanup(solo_configurada.vigia.parar)
         self.assertEqual(solo_configurada.otras, {})
+
+    def test_cada_herramienta_se_monta_con_su_adaptador(self):
+        configuracion = config.Configuracion(datos=Path("/datos/managents"))
+        codex, suya = Detectada("codex", "/o/codex", "gpt-x"), SimpleNamespace(nombre="codex")
+        montadas = []
+
+        def montar_codex(detectada, configuracion):
+            montadas.append((detectada, configuracion))
+            return suya
+
+        with mock.patch.dict(servidor.ADAPTADORES, {"codex": montar_codex}):
+            panel = servidor.Panel(configuracion, detectadas=[Detectada("opencode", "/o/oc", MODELO), codex])
+        self.addCleanup(panel.vigia.parar)
+        self.assertIsInstance(panel.otras["opencode"], OpenCode)
+        self.assertIs(panel.otras["codex"], suya)
+        self.assertEqual(montadas, [(codex, configuracion)])
+
+    def test_una_sin_adaptador_no_se_monta_como_si_fuera_otra(self):
+        with self.assertRaisesRegex(KeyError, "inventada"):
+            servidor.Panel(config.Configuracion(), detectadas=[Detectada("inventada", "/o/inventada", MODELO)])
 
     def test_una_que_no_se_puede_usar_no_se_monta_ni_se_precalienta(self):
         panel = servidor.Panel(config.Configuracion(), detectadas=[Detectada("opencode", "/o/oc", None, SIN_MODELO)])

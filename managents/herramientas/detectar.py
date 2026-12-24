@@ -1,8 +1,8 @@
 """Qué herramientas de agentes hay en este equipo, además de Claude Code, que siempre está.
 
 Se mira una vez, al arrancar ManAgents. Hoy solo OpenCode: Codex entrará cuando tenga adaptador
-para abrir sesiones. Lo comprobado con OpenCode 1.19.6 está en `docs/herramientas/opencode.md` ·
-«Detección».
+para abrir sesiones, que se apunta en `servidor.ADAPTADORES`. Lo comprobado con OpenCode 1.19.6
+está en `docs/herramientas/opencode.md` · «Detección».
 """
 
 import json
