@@ -4,6 +4,7 @@
 //   tamaño              = coste de la sesión (las de más de 100 $ llevan anillos)
 //   color               = tonos de mar si es ligera, de brasa si pasa del umbral
 //   halo verde          = la sesión está abierta en el panel
+//   fijación dorada     = la sesión elegida, en la escena o en la lista
 // En el modo sesión la cámara vuela hasta el planeta de la sesión que se está viendo y lo demás
 // se apaga: queda la órbita en vivo, dibujada como en la maqueta (fondo liso, formas planas).
 //   aro                 = contexto del último turno, con la marca del umbral
@@ -223,6 +224,43 @@ const FRAGMENTO_CORONA = `
     brillo *= smoothstep(${(LADO_CORONA / 2).toFixed(2)}, ${(LADO_CORONA * 0.4).toFixed(2)}, r);
     vec3 color = mix(mix(uColor, vec3(1.0, 0.86, 0.34), 0.5), uColor, smoothstep(0.0, 0.5, d));
     gl_FragColor = vec4(color * brillo, 1.0);
+  }
+`;
+
+// La fijación del planeta elegido, dibujada en píxeles para que se lea igual de bien a cualquier distancia:
+// un aro con su resplandor, cuatro arcos gruesos con una punta que señala al planeta, un cerco de rayas que
+// gira al revés y una onda que sale del aro. Por detrás, un velo oscuro la separa del cielo.
+const LADO_FIJACION = 2.6; // medio lado del cartel, en radios del aro
+const FRAGMENTO_FIJACION = `
+  uniform float uAro;
+  uniform float uGiro;
+  uniform float uOnda;
+  uniform float uFuerza;
+  uniform float uDestello;
+  uniform vec3 uColor;
+  varying vec2 vPlano;
+  float banda(float d, float medio) { return 1.0 - smoothstep(medio - 0.6, medio + 0.6, abs(d)); }
+  void main() {
+    vec2 p = vPlano * uAro;
+    float r = length(p);
+    float a = atan(p.y, p.x);
+    // Distancia al centro del arco más cercano, en radianes: hay cuatro.
+    float cuarto = ${(Math.PI / 2).toFixed(6)};
+    float enArco = abs(mod(a - uGiro + cuarto * 0.5, cuarto) - cuarto * 0.5);
+    float aro = banda(r - uAro, 1.0);
+    float arcos = banda(r - uAro - 6.0, 2.4) * (1.0 - smoothstep(0.40, 0.44, enArco));
+    float alto = r - (uAro - 9.0);
+    float puntas = step(0.0, alto) * step(alto, 9.0) * (1.0 - smoothstep(-0.7, 0.7, enArco * r - alto * 0.55));
+    float raya = ${(Math.PI / 24).toFixed(6)};
+    float rayas = banda(r - uAro - 13.0, 0.8) * step(mod(a + uGiro * 0.6, raya * 2.0), raya) * 0.7;
+    float onda = banda(r - uAro * (1.0 + uOnda * 1.3), 1.2) * (1.0 - uOnda) * step(0.001, uOnda);
+    float brillo = 0.26 * exp(-abs(r - uAro - 3.0) / 6.0);
+    float trazo = max(max(max(aro, arcos), max(puntas, rayas)), onda * 0.8);
+    float velo = 0.5 * exp(-pow((r - uAro - 3.0) / 13.0, 2.0));
+    float luz = max(trazo, brillo);
+    vec3 color = mix(uColor, vec3(1.0, 0.95, 0.8), uDestello * 0.5) * (1.35 + 0.35 * uDestello) * luz;
+    float alfa = max(luz, velo) * uFuerza;
+    gl_FragColor = vec4(color * uFuerza, alfa);
   }
 `;
 
@@ -592,25 +630,6 @@ function textura(pintar, ancho, alto = ancho) {
   return resultado;
 }
 
-function texturaAro() {
-  return textura((g, n) => {
-    g.strokeStyle = '#fff';
-    g.lineWidth = n * 0.03;
-    g.beginPath();
-    g.arc(n / 2, n / 2, n * 0.42, 0, TAU);
-    g.stroke();
-    // Cuatro muescas, como una mira.
-    g.lineWidth = n * 0.045;
-    for (let i = 0; i < 4; i += 1) {
-      const angulo = (i * Math.PI) / 2;
-      g.beginPath();
-      g.moveTo(n / 2 + Math.cos(angulo) * n * 0.36, n / 2 + Math.sin(angulo) * n * 0.36);
-      g.lineTo(n / 2 + Math.cos(angulo) * n * 0.48, n / 2 + Math.sin(angulo) * n * 0.48);
-      g.stroke();
-    }
-  }, 256);
-}
-
 // Halo de una sesión abierta: un aro difuso, sin muescas.
 function texturaHalo() {
   return textura((g, n) => {
@@ -896,10 +915,16 @@ export function crearEscena({ lienzo, visor, capa, leyenda, reducido = false }) 
   const geometriaCuerpo = new THREE.SphereGeometry(1, 48, 32);
   geometriaCuerpo.compartida = true;
   const geometriaEstela = geometriaCinta();
-  const marcador = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: texturaAro(), color: ORO, transparent: true, depthWrite: false, depthTest: false,
+  const marcador = new THREE.Mesh(new THREE.PlaneGeometry(2 * LADO_FIJACION, 2 * LADO_FIJACION), new THREE.ShaderMaterial({
+    uniforms: {
+      uAro: { value: 1 }, uGiro: { value: 0 }, uOnda: { value: 0 }, uFuerza: { value: 0 }, uDestello: { value: 0 },
+      uColor: { value: new THREE.Color(ORO) },
+    },
+    vertexShader: 'varying vec2 vPlano; void main() { vPlano = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: FRAGMENTO_FIJACION,
+    transparent: true, premultipliedAlpha: true, depthWrite: false, depthTest: false,
   }));
-  marcador.material.color.multiplyScalar(1.6);
+  marcador.renderOrder = 5; // por delante del astro y de los demás planetas
   marcador.visible = false;
   sistema.add(marcador);
 
@@ -911,6 +936,10 @@ export function crearEscena({ lienzo, visor, capa, leyenda, reducido = false }) 
   let maximo = 300000;
   let sobre = null;
   let elegida = null;
+  let fijada = null; // el planeta que lleva la fijación: tras soltarlo, hasta que se apaga
+  let desdeLaFijacion = 0; // segundos
+  let fuerzaDeFijacion = 0;
+  let aroDeFijacion = 0; // su radio en píxeles; cero, si no se ve
   let resaltada = null;
   let visibles = null;
   let azimut = 0.6;
@@ -1135,7 +1164,13 @@ export function crearEscena({ lienzo, visor, capa, leyenda, reducido = false }) 
     }
   };
   api.resaltar = (id) => { resaltada = id; };
-  api.seleccionar = (id) => { elegida = id; };
+  api.seleccionar = (id) => {
+    if (id && id !== elegida) {
+      fijada = id;
+      desdeLaFijacion = 0;
+    }
+    elegida = id;
+  };
   api.filtrar = (ids) => { visibles = ids; };
   api.marcarAbiertas = (ids) => { abiertas = new Set(ids); };
 
@@ -1528,7 +1563,8 @@ export function crearEscena({ lienzo, visor, capa, leyenda, reducido = false }) 
   }
 
   // La leyenda va en la esquina de abajo a la izquierda. Si la órbita más ancha pasa por debajo, el
-  // sistema sube lo justo para librarla; si arriba no queda tanto sitio, además se aleja.
+  // sistema sube lo justo para librarla; si arriba no queda tanto sitio, además se aleja. La fijación del
+  // planeta elegido abulta más que él: se mira aparte, donde esté en ese momento.
   function librarLaLeyenda(focal, cerca) {
     if (!leyenda.offsetWidth || !marcas.length) return { lejos: cerca, sube: 0 };
     const medio = caja.alto / 2;
@@ -1537,6 +1573,7 @@ export function crearEscena({ lienzo, visor, capa, leyenda, reducido = false }) 
     const borde = R_MAX + 0.9; // la órbita y medio planeta
     const alto = borde * Math.sin(elevacion);
     const fondo = borde * Math.cos(elevacion);
+    const elegido = aroDeFijacion && elegida ? cuerpos.find((cuerpo) => cuerpo.id === elegida && !cuerpo.muere) : null;
     // Lo que tiene que subir: se mira el cuarto de órbita de delante a la izquierda.
     const falta = (lejos) => {
       let sube = 0;
@@ -1547,10 +1584,20 @@ export function crearEscena({ lienzo, visor, capa, leyenda, reducido = false }) 
           sube = Math.max(sube, medio + alto * Math.cos(angulo) * escala + bajoElRotulo - leyenda.offsetTop);
         }
       }
+      if (elegido) {
+        const frente = elegido.radio * Math.sin(elegido.angulo + azimut);
+        const escala = focal / (lejos - frente * Math.cos(elevacion));
+        const abulta = aroDeFijacion + 16; // hasta el cerco de rayas
+        if (caja.ancho / 2 + elegido.radio * Math.cos(elegido.angulo + azimut) * escala - abulta < derecha) {
+          sube = Math.max(sube, medio + frente * Math.sin(elevacion) * escala + abulta - leyenda.offsetTop);
+        }
+      }
       return sube;
     };
     // Lo que puede subir: por la perspectiva, la órbita ocupa menos por detrás (arriba) que por delante.
-    const sobra = (lejos) => Math.max(0, medio - alto * focal / (lejos + fondo) - 24);
+    // El margen crece con la letra: arriba está «Arrastra para girar».
+    const margen = 1.2 * marcas[0].nodo.offsetHeight;
+    const sobra = (lejos) => Math.max(0, medio - alto * focal / (lejos + fondo) - margen);
     if (falta(cerca) <= sobra(cerca)) return { lejos: cerca, sube: falta(cerca) };
     let corto = cerca;
     let largo = 220;
@@ -1877,6 +1924,9 @@ export function crearEscena({ lienzo, visor, capa, leyenda, reducido = false }) 
     // Planetas
     const focoId = sobre || resaltada;
     marcador.visible = false;
+    aroDeFijacion = 0;
+    desdeLaFijacion += dt;
+    fuerzaDeFijacion += ((elegida ? 1 : 0) - fuerzaDeFijacion) * suavizado(dt, 12);
     for (const cuerpo of cuerpos) {
       if (cuerpo.espera > 0) cuerpo.espera -= dt;
       // El planeta de la sesión que se ve en la órbita ya está allí, en grande: aquí se esconde.
@@ -1903,7 +1953,7 @@ export function crearEscena({ lienzo, visor, capa, leyenda, reducido = false }) 
       cuerpo.atmosfera.material.uniforms.uFuerza.value = (0.85 + 0.9 * cuerpo.realce) * (1 - 0.85 * cuerpo.atenuado);
       if (cuerpo.anillos) cuerpo.anillos.material.uniforms.uAtenuado.value = cuerpo.atenuado;
       cuerpo.orbita.scale.setScalar(cuerpo.radio);
-      cuerpo.orbita.material.opacity = (0.12 + 0.4 * cuerpo.realce) * cuerpo.escala * (1 - 0.7 * cuerpo.atenuado);
+      cuerpo.orbita.material.opacity = (0.12 + (cuerpo.id === elegida ? 0.75 : 0.4) * cuerpo.realce) * cuerpo.escala * (1 - 0.7 * cuerpo.atenuado);
       // Estela: tan ancha como el planeta al nacer y de largo parecido en todas las órbitas.
       const arco = Math.min(1.7, 7 / cuerpo.radio);
       const estela = cuerpo.estela.material.uniforms;
@@ -1952,11 +2002,25 @@ export function crearEscena({ lienzo, visor, capa, leyenda, reducido = false }) 
         cuerpo.cifra.hidden = !cuerpo.pantalla.visible || destacado || pisa;
         if (!cuerpo.cifra.hidden) colocar(cuerpo.cifra, cx, cy);
       }
-      if (cuerpo.id === elegida && !cuerpo.muere) {
+      if (cuerpo.id === fijada && !cuerpo.muere && fuerzaDeFijacion > 0.02 && cuerpo.escala > 0.3) {
+        // Llega de fuera, se pasa un poco y se cierra sobre el planeta; después late y suelta una onda de vez en cuando.
+        const paso = reducido ? 1 : Math.min(1, desdeLaFijacion / 0.5) - 1;
+        const cierre = reducido ? 1 : 1 + 2.7 * paso ** 3 + 1.7 * paso ** 2;
+        const pixeles = alto / (2 * Math.tan(THREE.MathUtils.degToRad(camara.fov) / 2))
+          / -v.set(x, 0, z).applyMatrix4(camara.matrixWorldInverse).z; // los de una unidad, a la distancia del planeta
+        const aro = Math.max(24, tamano * pixeles * (cuerpo.anillos ? 2.6 : 1.5) + 12) + (reducido ? 0 : 1.2 * Math.sin(tiempo * 3));
+        const abierto = aro * (1 + 1.8 * (1 - cierre));
+        const u = marcador.material.uniforms;
+        u.uAro.value = abierto;
+        u.uGiro.value = Math.PI / 4 + (reducido ? 0 : tiempo * 0.5 + 2 * (1 - cierre));
+        u.uOnda.value = reducido || desdeLaFijacion < 0.4 ? 0 : Math.min(1, ((desdeLaFijacion - 0.4) % 2.6) / 1.3) % 1;
+        u.uFuerza.value = fuerzaDeFijacion;
+        u.uDestello.value = reducido ? 0 : Math.exp(-(((desdeLaFijacion - 0.42) / 0.2) ** 2));
         marcador.visible = true;
         marcador.position.set(x, 0, z);
-        marcador.scale.setScalar(tamano * (cuerpo.anillos ? 6.4 : 3.6) + 0.5 + 0.08 * Math.sin(tiempo * 3));
-        marcador.material.rotation = tiempo * 0.4;
+        marcador.quaternion.copy(camara.quaternion);
+        marcador.scale.setScalar(abierto / pixeles);
+        aroDeFijacion = aro;
       }
     }
     const muertos = cuerpos.filter((cuerpo) => cuerpo.muere && cuerpo.escala < 0.02);
@@ -1977,10 +2041,25 @@ export function crearEscena({ lienzo, visor, capa, leyenda, reducido = false }) 
         : t('{tokens} de contexto', { tokens: enMiles(sesion.contexto) });
       fichaCoste.textContent = sesion.coste == null ? '' : enDolares(sesion.coste);
       ficha.classList.toggle('pesada', pesada);
-      const aLaIzquierda = conFicha.pantalla.x - caja.x > caja.ancho * 0.62;
-      ficha.classList.toggle('izquierda', aLaIzquierda);
-      const separacion = conFicha.pantalla.radio * (conFicha.anillos ? 2.3 : 1) + 14;
-      colocar(ficha, conFicha.pantalla.x + (aLaIzquierda ? -separacion : separacion), conFicha.pantalla.y);
+      const separacion = conFicha.id === fijada && aroDeFijacion
+        ? aroDeFijacion + 22
+        : conFicha.pantalla.radio * (conFicha.anillos ? 2.3 : 1) + 14;
+      // A la derecha del planeta, a la izquierda, debajo o encima: el primer sitio donde quepa entera sin pisar
+      // la leyenda; si no lo hay, el primero donde quepa. Nunca fuera del visor.
+      const { offsetWidth: anchoDeFicha, offsetHeight: altoDeFicha } = ficha;
+      const px = conFicha.pantalla.x - caja.x;
+      const py = conFicha.pantalla.y - caja.y;
+      const sitios = [
+        [px + separacion, py - 26], [px - separacion - anchoDeFicha, py - 26],
+        [px - anchoDeFicha / 2, py + separacion], [px - anchoDeFicha / 2, py - separacion - altoDeFicha],
+      ].map(([fx, fy], i) => (i < 2 // al lado se puede correr en vertical, y arriba o abajo, en horizontal
+        ? [fx, Math.max(4, Math.min(fy, caja.alto - altoDeFicha - 4))]
+        : [Math.max(4, Math.min(fx, caja.ancho - anchoDeFicha - 4)), fy]));
+      const caben = sitios.filter(([fx, fy]) => fx >= 4 && fy >= 4 && fx + anchoDeFicha <= caja.ancho - 4 && fy + altoDeFicha <= caja.alto - 4);
+      const pisaLaLeyenda = ([fx, fy]) => fx < leyenda.offsetLeft + leyenda.offsetWidth && fy + altoDeFicha > leyenda.offsetTop;
+      const [fx, fy] = caben.find((sitio) => !pisaLaLeyenda(sitio)) || caben[0]
+        || [Math.max(4, Math.min(sitios[0][0], caja.ancho - anchoDeFicha - 4)), sitios[0][1]];
+      colocar(ficha, caja.x + fx, caja.y + fy);
     }
 
     if (orbita) animarOrbita(dt, tiempo);

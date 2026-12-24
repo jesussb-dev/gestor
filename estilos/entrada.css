@@ -129,7 +129,6 @@
     z-index: 2;
     display: grid;
     max-width: 21rem;
-    margin-top: -1.6rem;
     padding: 0.45rem 0.8rem 0.5rem;
     border: 1px solid rgb(168 184 255 / 0.32);
     border-radius: 0.75rem;
@@ -139,7 +138,6 @@
 
   .cifra-cuerpo.abierta { color: var(--color-verde); font-weight: 600; }
 
-  .ficha-cuerpo.izquierda { translate: -100% 0; }
   .ficha-cuerpo strong { overflow: hidden; text-overflow: ellipsis; font-size: 1rem; }
   .ficha-cuerpo span { color: var(--color-verde); font-size: 0.875rem; }
   .ficha-cuerpo.pesada span { color: var(--color-coral); }
