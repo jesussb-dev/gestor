@@ -75,9 +75,10 @@ function tabla(filas) {
   const conCabecera = filas.length > 1 && /^[\s|:-]+$/.test(filas[1]);
   const cuerpo = (conCabecera ? filas.slice(2) : filas).map((fila) =>
     h('tr', {}, celdas(fila).map((celda) => h('td', {}, enLinea(celda)))));
-  return h('table', {},
+  // En una columna estrecha se desplaza la tabla, no la página.
+  return h('div', { clase: 'overflow-x-auto' }, h('table', {},
     conCabecera && h('thead', {}, h('tr', {}, celdas(filas[0]).map((celda) => h('th', { scope: 'col' }, enLinea(celda))))),
-    h('tbody', {}, cuerpo));
+    h('tbody', {}, cuerpo)));
 }
 
 export function markdown(texto, { sinTitulo = false } = {}) {

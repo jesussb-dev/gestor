@@ -304,7 +304,8 @@ function indicadores(d) {
       abiertas.length > 0 ? [reparto, claves] : h('p', { clase: 'mt-1.5 text-xs text-tinta-2' }, d.tiene_ficha ? t('Nada pendiente') : t('Sin ficha'))),
     d.sesiones.length > 0 && h('div', { clase: `${TARJETA} col-span-2` },
       etiqueta(t('Coste de estas sesiones')),
-      h('div', { clase: 'mt-1 flex items-end justify-between gap-3' }, cifra(enDolares(coste)), barrasDeCoste(d.sesiones))),
+      h('div', { clase: 'mt-1 flex items-end justify-between gap-3' },
+        h('div', { clase: 'whitespace-nowrap' }, cifra(enDolares(coste))), barrasDeCoste(d.sesiones))),
     acumulado(estado.costes[d.nombre], etiqueta, cifra));
 }
 
@@ -315,9 +316,9 @@ function acumulado(libro, etiqueta, cifra) {
     .map(([mes, datos]) => h('span', { clase: 'whitespace-nowrap' }, `${mes} ${enDolares(datos.coste)}`));
   return h('div', { clase: `${TARJETA} col-span-2`, title: t('Del libro de coste de ManAgents: no se pierde al borrar sesiones') },
     etiqueta(t('Coste acumulado')),
-    h('div', { clase: 'mt-1 flex items-end justify-between gap-3' },
+    h('div', { clase: 'mt-1 flex flex-wrap items-end justify-between gap-3' },
       h('div', { clase: 'whitespace-nowrap' }, cifra(enDolares(libro.coste))),
-      h('p', { clase: 'flex flex-col text-right text-xs text-tinta-2' }, meses,
+      h('p', { clase: 'ml-auto flex flex-col text-right text-xs text-tinta-2' }, meses,
         libro.sin_precio && h('span', {}, t('y tokens sin precio')))));
 }
 
@@ -612,7 +613,7 @@ function pintarSesiones() {
   else if (!filtradas.length) contenido = h('p', { clase: `${VACIO} p-3` }, t('Ninguna sesión contiene «{busqueda}».', { busqueda: buscar.value.trim() }));
   else contenido = h('ul', { clase: 'grid gap-0.5' }, filtradas.map(fila));
 
-  const orden = h('div', { clase: 'ml-auto inline-flex rounded-lg border border-niebla/15 bg-niebla/5 p-0.5 text-xs', role: 'group', 'aria-label': t('Orden de la lista') },
+  const orden = h('div', { clase: 'ml-auto inline-flex flex-wrap rounded-lg border border-niebla/15 bg-niebla/5 p-0.5 text-xs', role: 'group', 'aria-label': t('Orden de la lista') },
     ORDENES.map(([id, nombre]) => h('button', {
       clase: 'rounded-md px-2.5 py-1 font-medium text-tinta-3 transition-colors hover:text-tinta aria-pressed:bg-niebla/18 aria-pressed:text-tinta',
       type: 'button', 'aria-pressed': estado.orden === id ? 'true' : 'false',
@@ -1782,7 +1783,7 @@ function pintarCuota() {
     } else {
       ventanas = h('span', { clase: 'text-tinta-2', title: (cuota && cuota.nota) || t('Sin dato de la cuota') }, t('sin datos'));
     }
-    return h('span', { clase: 'inline-flex items-center gap-3 whitespace-nowrap' },
+    return h('span', { clase: 'inline-flex flex-wrap items-center gap-x-3 gap-y-1.5 whitespace-nowrap' },
       h('span', { clase: 'text-tinta-3 max-[32rem]:hidden min-[80rem]:max-[90rem]:sr-only' }, nombreDeHerramienta(nombre)), ventanas);
   }));
   franjaCuota.hidden = vistas.length === 0;
