@@ -117,7 +117,7 @@ const cabina = h('div', {
   lateral);
 
 const reducido = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const escena = crearEscena({ lienzo: document.getElementById('cielo'), visor, capa, reducido });
+const escena = crearEscena({ lienzo: document.getElementById('cielo'), visor, capa, leyenda, reducido });
 if (!escena) document.body.classList.add('sin-3d');
 
 // ---------- Llave y API ----------

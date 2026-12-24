@@ -144,6 +144,18 @@ PYTHONUNBUFFERED=1 LC_ALL=en_US.UTF-8 LANGUAGE= bin/managents --demo --no-abrir 
 node herramientas/navegador/idiomas.mjs $T            # capturas en $T
 ```
 
+## La leyenda de la escena
+
+Igual, con la demostración. Da una vuelta a la cámara a diez tamaños de ventana y de letra, en tres vistas, y falla si
+la leyenda tapa un rótulo o un planeta o si el borde corta un rótulo. Con un Chrome que use la gráfica (las opciones
+de «Rehacer las animaciones del README»): por software tarda más de diez minutos. Con ella pasa del minuto y medio;
+los tamaños se pueden repartir entre varios Chrome, cada uno con su `PUERTO_CHROME` y su `--user-data-dir`:
+
+```bash
+node herramientas/navegador/leyenda.mjs $T                          # todos; capturas en $T
+node herramientas/navegador/leyenda.mjs $T 1366x768x16,400x850x24   # solo estos: ancho x alto x letra
+```
+
 ## Rehacer las animaciones del README
 
 Sobre la demostración, así que no sale nada de nadie. `demo-con-agente.py` es `managents --demo` con un agente
