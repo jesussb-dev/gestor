@@ -163,10 +163,12 @@ lleva un caso que debe saltar y otro que no: si no los cumple, no se activa nada
 managents reglas activar MiProyecto           # pone los controles
 managents reglas estado MiProyecto            # los que están puestos de verdad
 managents reglas permitir fusion-con-commit   # una excepción, para una sola vez
+managents reglas apagar fusion-con-commit     # deja de aplicarla en el proyecto de esta carpeta; `encender` la devuelve
 managents reglas desactivar MiProyecto
 ```
 
-«Reglas…», al final de la ficha del proyecto en el panel, enseña ese mismo estado y también los activa.
+«Reglas…», al final de la ficha del proyecto en el panel, enseña ese mismo estado y también los activa. Lista
+además cada regla con lo que hace, cuándo salta y sus ejemplos, y enciende las apagadas. Apagarlas va solo por la terminal.
 
 **Fusionar solo con las pruebas en verde.** Si GitHub protege la rama principal, las pruebas las exige el servidor. Si
 el repo es privado y su plan no admite protegerla, `activar` pone una puerta local: no se sube directamente a la rama

@@ -633,6 +633,7 @@ class Regla:
         if (self.tipo == "contenido") != bool(self.ficheros):
             raise ReglaRota(f"{self.id}: «ficheros» va en las de contenido, y solo en ellas")
         salta, no_salta = (_textos(datos.get(c, []), f"{self.id}: {c}") for c in ("salta", "no_salta"))
+        self.salta, self.no_salta = salta, no_salta
         if not salta or not no_salta:
             raise ReglaRota(f"{self.id}: necesita un caso en «salta» y otro en «no_salta»")
         for caso in salta:
@@ -660,6 +661,19 @@ class Reglas:
         self.lecturas = lecturas  # skill → patrones de fichero
         self.de_orden = [r for r in reglas if r.tipo == "orden"]
         self.de_contenido = [r for r in reglas if r.tipo == "contenido"]
+
+    def ids(self):
+        """Todas las que se pueden apagar. Los dos puntos evitan que una lectura se llame como una regla."""
+        return [*(DE_LECTURA + skill for skill in self.lecturas), *(r.id for r in (*self.de_orden, *self.de_contenido))]
+
+    def sin(self, apagadas):
+        return Reglas(
+            {skill: patrones for skill, patrones in self.lecturas.items() if DE_LECTURA + skill not in apagadas},
+            [r for r in (*self.de_orden, *self.de_contenido) if r.id not in apagadas],
+        )
+
+
+DE_LECTURA = "lectura:"
 
 
 def cargar(skills):
@@ -740,6 +754,45 @@ class Memoria:
         except FileNotFoundError:
             return False
         return True
+
+
+class Apagadas:
+    """Las reglas que la persona ha apagado en un proyecto. Las demás, también las que lleguen, se aplican.
+
+    El proyecto es su repo, el mismo en todos sus worktrees. Si no se sabe cuál es, no hay ninguna apagada."""
+
+    def __init__(self, propia, carpeta):
+        self.base, self.fichero = Path(propia) / "apagadas", None
+        repo = _repo_comun(carpeta) if carpeta else None
+        if repo:
+            self.fichero = self.base / f"{hashlib.sha256(repo.encode()).hexdigest()[:32]}.json"
+        self.repo = repo
+
+    @classmethod
+    def ids_en(cls, propia, carpeta):
+        """Lo que pregunta el guardián en cada acción: sin nada apagado en ningún sitio, no llama a git."""
+        return cls(propia, carpeta).leer() if (Path(propia) / "apagadas").is_dir() else set()
+
+    def leer(self):
+        if self.fichero is None:
+            return set()
+        try:
+            return set(_textos(json.loads(self.fichero.read_text(encoding="utf-8"))["reglas"], str(self.fichero)))
+        except FileNotFoundError:
+            return set()
+
+    def guardar(self, ids):
+        self.base.mkdir(parents=True, exist_ok=True)
+        temporal = self.fichero.with_name(f".{self.fichero.name}.tmp")
+        temporal.write_text(json.dumps({"repo": self.repo, "reglas": sorted(ids)}, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(temporal, self.fichero)
+
+
+def _repo_comun(carpeta):
+    if not os.path.isdir(carpeta):
+        return None
+    dicho = _ejecutar(["git", "rev-parse", "--git-common-dir"], carpeta)
+    return os.path.realpath(os.path.join(carpeta, dicho.stdout.strip())) if dicho.returncode == 0 else None
 
 
 # ---------------------------------------------------------------- la puerta local de fusión
@@ -1189,6 +1242,11 @@ def _responder(decision, motivo, salida):
     )
 
 
+def _de_proyecto(ajustes, propia, carpeta):
+    """Las reglas que se aplican en el repo de esa carpeta."""
+    return cargar(ajustes["skills"]).sin(Apagadas.ids_en(propia, carpeta))
+
+
 def _claude(aviso, ajustes, propia, modo, salida):
     memoria = Memoria(propia)
     suceso, sesion = aviso.get("hook_event_name"), aviso.get("session_id")
@@ -1201,7 +1259,9 @@ def _claude(aviso, ajustes, propia, modo, salida):
         if aviso.get("command_name"):
             memoria.apuntar(sesion, "", aviso["command_name"])
         return
-    reglas = Reglas({}, []) if suceso == "PostToolUse" else cargar(ajustes["skills"])
+    # El proyecto es donde se abrió la sesión, no la carpeta de ahora: con un `cd` a otro que tenga la regla apagada se
+    # apagaría también en este.
+    reglas = Reglas({}, []) if suceso == "PostToolUse" else _de_proyecto(ajustes, propia, os.environ.get("CLAUDE_PROJECT_DIR"))
     guardian = Guardian(reglas, memoria, ajustes["skills"], propia, modo, ajustes.get("idioma"))
     if suceso == "PostToolUse":
         guardian.despues(aviso)
@@ -1224,7 +1284,7 @@ def main(argumentos, entrada=None, salida=None, propia=None):
         ajustes = json.loads((propia / "ajustes.json").read_text(encoding="utf-8"))
         textos = MENSAJES.get(ajustes.get("idioma"), textos)
         if de_git:
-            reglas = cargar(ajustes["skills"]) if modo == "git" else Reglas({}, [])
+            reglas = _de_proyecto(ajustes, propia, os.getcwd()) if modo == "git" else Reglas({}, [])
             guardian = Guardian(reglas, Memoria(propia), ajustes["skills"], propia, modo, ajustes.get("idioma"))
             faltas = (guardian.transaccion if modo == "git" else guardian.subida)(entrada.read().splitlines(), os.getcwd())
             if faltas:

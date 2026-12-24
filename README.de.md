@@ -170,10 +170,13 @@ unter `ficheros` genannten Dateien).
 managents reglas activar MeinProjekt         # setzt die Kontrollen
 managents reglas estado MeinProjekt          # welche wirklich aktiv sind
 managents reglas permitir merge-mit-commit   # eine Ausnahme, nur für ein Mal
+managents reglas apagar merge-mit-commit     # im Projekt dieses Ordners nicht mehr anwenden; `encender` schaltet sie wieder ein
 managents reglas desactivar MeinProjekt
 ```
 
 „Rules…“ unten auf der Projektkarte im Panel zeigt denselben Zustand und kann sie ebenfalls aktivieren.
+Dort steht auch jede Regel mit dem, was sie tut, wann sie greift und ihren Beispielen, und ausgeschaltete lassen sich
+wieder einschalten. Ausschalten geht nur im Terminal.
 
 **Mergen nur mit bestandenen Tests.** Schützt GitHub den Hauptbranch, verlangt der Server die Tests. Ist das Repo
 privat und erlaubt der Tarif keinen Schutz, richtet `activar` eine lokale Schranke ein: Direkt auf den Hauptbranch

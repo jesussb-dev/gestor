@@ -600,6 +600,81 @@ class LasComprobaciones(ConSkills):
                 self.assertEqual(guardian.rama_ya_fusionada(self.orden("git push"), "/x"), esperado)
 
 
+class LasApagadas(ConSkills):
+    """Una regla apagada en un proyecto deja de aplicarse en él, y solo en él."""
+
+    FUSIONAR = "gh pr merge 3 --squash"
+
+    def setUp(self):
+        super().setUp()
+        limpio = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "CLAUDE_"))}
+        entorno = mock.patch.dict(os.environ, {**limpio, "HOME": str(self.raiz), "GIT_CONFIG_NOSYSTEM": "1"}, clear=True)
+        entorno.start()
+        self.addCleanup(entorno.stop)
+        self.otro = self.raiz / "otro"
+        for repo in (self.repo, self.otro):
+            subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+        self.sesion_en(self.repo)
+
+    def sesion_en(self, carpeta):
+        os.environ["CLAUDE_PROJECT_DIR"] = str(carpeta)
+
+    def apagar(self, repo, *ids):
+        guardian.Apagadas(self.propia, repo).guardar(ids)
+
+    def test_solo_deja_pasar_la_suya_y_solo_en_su_proyecto(self):
+        self.assertEqual(self.bash(self.FUSIONAR)[0], "deny")
+        self.apagar(self.repo, FUSION["id"])
+        self.assertEqual(self.bash(self.FUSIONAR)[0], None)
+        self.assertEqual(self.escribir("V1.sql")[0], "deny")
+        self.sesion_en(self.otro)
+        self.assertEqual(self.bash(self.FUSIONAR)[0], "deny")
+
+    def test_una_lectura_y_las_de_contenido_tambien(self):
+        self.apagar(self.repo, "lectura:postgresql")
+        self.assertIn("vetado", self.escribir("V1.sql", EnGit.MALA)[1])
+        self.apagar(self.repo, "lectura:postgresql", "vetado")
+        self.assertEqual(self.escribir("V1.sql", EnGit.MALA)[0], None)
+
+    def test_irse_a_otra_carpeta_no_cambia_de_proyecto(self):
+        self.apagar(self.otro, FUSION["id"])
+        self.assertEqual(self.bash(self.FUSIONAR, cwd=str(self.otro))[0], "deny")
+        self.assertEqual(self.bash(f"cd {self.otro} && {self.FUSIONAR}")[0], "deny")
+
+    def test_vale_desde_una_subcarpeta_y_un_worktree(self):
+        self.apagar(self.repo, FUSION["id"])
+        (self.repo / "dentro").mkdir()
+        git = ["git", "-C", str(self.repo), "-c", "user.name=p", "-c", "user.email=p@example.invalid"]
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "i"], check=True)
+        subprocess.run([*git, "worktree", "add", "-q", str(self.raiz / "wt")], check=True, capture_output=True)
+        for carpeta in (self.repo / "dentro", self.raiz / "wt"):
+            with self.subTest(carpeta):
+                self.sesion_en(carpeta)
+                self.assertEqual(self.bash(self.FUSIONAR)[0], None)
+
+    def test_si_no_se_sabe_el_proyecto_se_aplican_todas(self):
+        self.apagar(self.repo, FUSION["id"])
+        self.sesion_en(self.raiz)
+        self.assertEqual(self.bash(self.FUSIONAR)[0], "deny")
+        del os.environ["CLAUDE_PROJECT_DIR"]
+        self.assertEqual(self.bash(self.FUSIONAR)[0], "deny")
+
+    def test_con_la_lista_rota_se_rechaza_todo(self):
+        self.apagar(self.repo, FUSION["id"])
+        guardian.Apagadas(self.propia, self.repo).fichero.write_text("{")
+        self.assertIn("ha fallado", self.bash("ls")[1])
+
+    def test_el_agente_no_la_cambia(self):
+        self.apagar(self.repo, "vetado")
+        fichero = guardian.Apagadas(self.propia, self.repo).fichero
+        for modo, decision in (("claude", "ask"), ("agente", "deny")):
+            with self.subTest(modo):
+                self.assertEqual(self.escribir(fichero, "{}", modo=modo)[0], decision)
+                self.assertEqual(self.bash(f"rm {fichero}", modo=modo)[0], decision)
+        for orden in ("managents reglas apagar vetado", "managents reglas encender vetado Demo"):
+            self.assertIn("la persona desde su terminal", self.bash(orden)[1])
+
+
 class EnGit(ConSkills):
     """Con git de verdad y el guion suelto, como se instala."""
 
@@ -635,6 +710,18 @@ class EnGit(ConSkills):
         self.assertIn("«vetado»", dicho.stderr)
         self.assertIn("V1.sql", dicho.stderr)
         self.assertEqual(self.git("rev-parse", "HEAD").stdout, antes)
+
+    def test_una_apagada_aqui_pasa_tambien_en_un_worktree_y_al_encenderla_vuelve(self):
+        self.git("worktree", "add", "-q", str(self.raiz / "wt"))
+        with mock.patch.dict(os.environ, self.entorno, clear=True):
+            suyas = guardian.Apagadas(self.propia, self.repo)
+        suyas.guardar({"vetado"})
+        self.confirmar("V1.sql", self.MALA)
+        (self.raiz / "wt" / "V2.sql").write_text(self.MALA)
+        self.git("add", "V2.sql", carpeta=self.raiz / "wt")
+        self.git("commit", "-qm", "x", carpeta=self.raiz / "wt")
+        suyas.guardar(set())
+        self.confirmar("V3.sql", self.MALA, bien=False)
 
     def test_el_mismo_texto_en_otro_fichero_o_uno_bueno_pasan(self):
         self.confirmar("notas.md", self.MALA)

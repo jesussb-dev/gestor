@@ -4,8 +4,9 @@ Lo que decide es `guardian.py`. Aquí se copia a los datos de ManAgents, a una r
 actualizar, y se engancha en dos sitios del proyecto: sus ajustes locales de Claude Code y la
 configuración local de su git. Ninguno de los dos se sube al repo.
 
-`managents reglas activar|desactivar|estado [proyecto]`, `managents reglas permitir <regla>` y, donde GitHub no
-puede proteger la rama principal, `managents reglas pruebas` y `managents reglas probar` (ver `puerta.py`).
+`managents reglas activar|desactivar|estado [proyecto]`, `managents reglas apagar|encender <regla> [proyecto]`,
+`managents reglas permitir <regla>` y, donde GitHub no puede proteger la rama principal, `managents reglas pruebas` y
+`managents reglas probar` (ver `puerta.py`).
 """
 
 import argparse
@@ -18,7 +19,7 @@ import sys
 from pathlib import Path
 
 from managents import boveda, config, guardian, idioma, puerta, servicios
-from managents.idioma import t
+from managents.idioma import marca, t
 
 GUION = Path(guardian.__file__)
 VERSION_MINIMA = (2, 1, 295)  # de Claude Code: la primera con `onFailure`
@@ -156,6 +157,24 @@ class Controles:
         entero = guion.exists() and guion.read_bytes() == GUION.read_bytes() and (donde / "ajustes.json").exists()
         return {"guardian": entero, "claude": self.en_claude(), "git": self.en_git()}
 
+    # -------------------------------------------------- las reglas, una a una
+
+    def reglas(self):
+        """(todas, ids de las apagadas aquí)."""
+        todas = guardian.cargar(skills(self.configuracion))
+        return todas, guardian.Apagadas(carpeta(self.configuracion), self.ruta).leer() & set(todas.ids())
+
+    def poner_regla(self, regla, puesta):
+        """Enciende o apaga una en este proyecto, estén o no puestos los controles."""
+        todas, apagadas = self.reglas()
+        if regla not in todas.ids():
+            raise NoSePuede(_no_hay(regla, todas.ids()))
+        suyas = guardian.Apagadas(carpeta(self.configuracion), self.ruta)
+        if suyas.fichero is None:
+            raise NoSePuede(t("Este proyecto no es un repo de git."))
+        refrescar(self.configuracion)  # un guardián de una versión anterior no sabría que hay reglas apagadas
+        suyas.guardar(apagadas - {regla} if puesta else apagadas | {regla})
+
     # -------------------------------------------------- la puerta local de fusión
 
     def situacion(self):
@@ -197,7 +216,7 @@ class Controles:
 
     def activar(self):
         try:
-            reglas = guardian.cargar(skills(self.configuracion))
+            guardian.cargar(skills(self.configuracion))
         except guardian.ReglaRota as error:
             raise NoSePuede(t("Hay una regla mal escrita y no se activa nada. {error}", error=error)) from error
         self._git("rev-parse", "--git-dir")
@@ -218,7 +237,6 @@ class Controles:
         except BaseException:
             self.desactivar()
             raise
-        return reglas
 
     def _enganchar_claude(self, ajustes):
         limpios = _sin_los_nuestros(ajustes, self.configuracion)
@@ -288,6 +306,10 @@ def main(argumentos, configuracion=None, claude=None):
         ("activar", t("ponerlos en un proyecto")), ("desactivar", t("quitarlos")), ("estado", t("ver cuáles están puestos de verdad")),
     ):
         acciones.add_parser(accion, help=ayuda).add_argument("proyecto", nargs="?", help=t("por defecto, el de esta carpeta"))
+    for accion, ayuda in (("apagar", t("dejar de aplicar una regla en un proyecto")), ("encender", t("volver a aplicarla"))):
+        una = acciones.add_parser(accion, help=ayuda)
+        una.add_argument("regla")
+        una.add_argument("proyecto", nargs="?", help=t("por defecto, el de esta carpeta"))
     acciones.add_parser("permitir", help=t("dar una excepción a una regla, para una sola vez")).add_argument("regla")
     pruebas = acciones.add_parser("pruebas", help=t("decir qué pruebas valen para fusionar, donde GitHub no protege la rama"))
     pruebas.add_argument("proyecto", nargs="?", help=t("por defecto, el de esta carpeta"))
@@ -309,8 +331,12 @@ def main(argumentos, configuracion=None, claude=None):
         if opciones.accion == "pruebas":
             return _pruebas(controles, opciones.ci, opciones.orden)
         if opciones.accion == "activar":
-            reglas = controles.activar()
-            print("\n".join(al_activar(proyecto, reglas)))
+            controles.activar()
+            print("\n".join(al_activar(controles)))
+        elif opciones.accion in ("apagar", "encender"):
+            controles.poner_regla(opciones.regla, opciones.accion == "encender")
+            print(_cuantas(controles))
+            return 0
         elif opciones.accion == "desactivar":
             controles.desactivar()
         puestos = _de_aqui(controles) if opciones.accion == "desactivar" else revisar(controles)["controles"]
@@ -320,16 +346,28 @@ def main(argumentos, configuracion=None, claude=None):
     for control in puestos:
         detalle = f": {control['detalle']}" if control["detalle"] else ""
         print(f"  {_MARCAS[control['puesto']]} {control['nombre']}{detalle}")
+    if opciones.accion == "estado":
+        try:
+            print(f"  {_cuantas(controles)}")
+        except guardian.ReglaRota as error:
+            print(f"managents: {error}", file=sys.stderr)
+            return 1
     return 1 if opciones.accion == "estado" and any(control["puesto"] is False for control in puestos) else 0
 
 
 _MARCAS = {True: "✓", False: "✗", None: "–"}  # None: no hay nada que exigir
 
 
-def al_activar(proyecto, reglas):
-    cuantas = len(reglas.de_orden) + len(reglas.de_contenido)
+def _cuantas(controles):
+    todas, apagadas = controles.reglas()
+    total = len(todas.ids())
+    dicho = t("Reglas puestas en {proyecto}: {puestas} de {total}.", proyecto=controles.nombre, puestas=total - len(apagadas), total=total)
+    return f"{dicho} {t('Apagadas: {cuales}', cuales=', '.join(sorted(apagadas)))}" if apagadas else dicho
+
+
+def al_activar(controles):
     return [
-        t("{proyecto}: {cuantas} reglas y {lecturas} skills de lectura obligatoria.", proyecto=proyecto.nombre, cuantas=cuantas, lecturas=len(reglas.lecturas)),
+        _cuantas(controles),
         t("Las sesiones que ya estén abiertas no lo notan hasta que se abran de nuevo."),
     ]
 
@@ -352,6 +390,53 @@ def revisar(controles):
         "activas": any(control["puesto"] for control in aqui[1:]),
         "falta": not all(control["puesto"] for control in aqui) or (ahora.caso == puerta.LOCAL and not controles.con_puerta(ahora.repo)),
     }
+
+
+def lista(controles):
+    """Cada regla de las skills, con lo que hace y si está puesta en este proyecto."""
+    todas, apagadas = controles.reglas()
+    hechas = [_de_lectura(skill, patrones) for skill, patrones in todas.lecturas.items()]
+    hechas += [_de_regla(regla) for regla in (*todas.de_orden, *todas.de_contenido)]
+    return [
+        {**una, "puesta": una["id"] not in apagadas, "apagar": shlex.join(["managents", "reglas", "apagar", una["id"], controles.nombre])}
+        for una in hechas
+    ]
+
+
+def _de_lectura(skill, patrones):
+    return {
+        "id": guardian.DE_LECTURA + skill, "skill": skill, "tipo": "lectura", "ficheros": patrones,
+        "motivo": t("Hay que cargar la skill «{skill}» antes de tocar sus ficheros.", skill=skill),
+        "cuando": t("Al ir a cambiar uno de esos ficheros sin haber cargado la skill en esa conversación. Una vez cargada no vuelve a saltar, salvo que la conversación se compacte. Cada subagente tiene que cargarla."),
+        "quien": t("Claude Code, antes de escribir."),
+        "patron": "", "salta": [], "no_salta": [],
+    }
+
+
+def _de_regla(regla):
+    if regla.tipo == "orden":
+        cuando, quien = t("Al ir a ejecutar una orden de terminal que casa con el patrón."), t("Claude Code, antes de ejecutarla.")
+    else:
+        cuando = t("Al añadir a uno de esos ficheros una línea que casa con el patrón. Lo que ya estaba escrito no salta.")
+        quien = t("Claude Code, antes de escribir, y git, al crear el commit.")
+    if regla.comprobacion:
+        cuando = f"{cuando} {t(_COMPROBACIONES[regla.comprobacion])}"
+    return {
+        "id": regla.id, "skill": regla.skill, "tipo": regla.tipo, "ficheros": regla.ficheros, "motivo": regla.motivo,
+        "cuando": cuando, "quien": quien, "patron": regla.patron.pattern, "salta": regla.salta, "no_salta": regla.no_salta,
+    }
+
+
+# Lo que mira cada comprobación de `guardian.COMPROBACIONES`, además del patrón.
+_COMPROBACIONES = {
+    "worktree_con_ignorados": marca("Además, el worktree tiene que guardar ficheros que git ignora y que no se vuelven a generar solos."),
+    "npx_sin_dependencia": marca("Además, la herramienta no puede estar instalada en el proyecto ni en su package.json."),
+    "rama_ya_fusionada": marca("Además, la PR de la rama tiene que estar ya fusionada, o GitHub no contestar."),
+}
+
+
+def _no_hay(regla, conocidas):
+    return t("No hay ninguna regla «{regla}». Hay: {conocidas}", regla=regla, conocidas=", ".join(sorted(conocidas)))
 
 
 def _fusion(controles, ahora):
@@ -414,9 +499,9 @@ def _probar(solo, configuracion):
 
 def _permitir(regla, configuracion):
     reglas = guardian.cargar(skills(configuracion))
-    conocidas = sorted([*(r.id for r in (*reglas.de_orden, *reglas.de_contenido)), *guardian.DE_LA_PUERTA])
+    conocidas = [*(r.id for r in (*reglas.de_orden, *reglas.de_contenido)), *guardian.DE_LA_PUERTA]
     if regla not in conocidas:
-        raise NoSePuede(t("No hay ninguna regla «{regla}». Hay: {conocidas}", regla=regla, conocidas=", ".join(conocidas)))
+        raise NoSePuede(_no_hay(regla, conocidas))
     guardian.Memoria(carpeta(configuracion)).permitir(regla)
     print(t("Permitida una vez: «{regla}».", regla=regla))
     return 0

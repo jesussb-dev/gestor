@@ -102,7 +102,8 @@ y la completa. Es una segunda petición: si la sesión no se abre, el proyecto y
 ### Las reglas de un proyecto
 
 «Reglas…», al final de la columna izquierda, enseña qué controles están puestos de verdad, mirándolo en ese momento, y
-los activa. Quitarlos, dar una excepción o decir qué pruebas valen va solo por la terminal
+los activa. Lista también cada regla, con lo que hace, y enciende las apagadas. Quitar los controles, apagar una regla,
+dar una excepción o decir qué pruebas valen va solo por la terminal
 ([por qué](diseno-reglas.md#el-panel)).
 
 ### Borrar un proyecto
@@ -381,7 +382,8 @@ Todas las rutas de `/api/` exigen la llave. Las de la terminal están en el docu
 | `POST /api/sesion`, `POST /api/ficha` | Abrir o reanudar una sesión; crear la ficha |
 | `POST /api/borrar` | Borrar una conversación |
 | `GET /api/baja?nombre=`, `POST /api/baja` | Qué se borraría de un proyecto y qué lo impide; borrarlo, con `confirmacion` |
-| `GET /api/reglas?nombre=`, `POST /api/reglas` | Qué controles de las reglas están puestos; activarlos |
+| `GET /api/reglas?nombre=`, `POST /api/reglas` | Qué controles y qué reglas están puestos; activar los controles |
+| `POST /api/regla` | Encender una regla apagada en ese proyecto |
 | `GET /api/servicios?nombre=`, `POST /api/servicio` | Estado de los servicios; arrancar o parar |
 | `GET /api/registro?nombre=&servicio=` | Registro de un servicio |
 | `GET /api/agentes?nombre=`, `GET /api/agente?nombre=&id=` | Agentes de un proyecto; registro de uno |

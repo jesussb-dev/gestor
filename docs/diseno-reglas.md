@@ -1,7 +1,7 @@
 # Diseño · Reglas que el agente no se puede saltar
 
 Estado (2026-12-23): hechos los controles A, B y los ganchos de git de D, con su orden
-`managents reglas activar|desactivar|estado|permitir`, la puerta local de fusión, con `pruebas` y `probar`, y la
+`managents reglas activar|desactivar|estado|apagar|encender|permitir`, la puerta local de fusión, con `pruebas` y `probar`, y la
 ventana del panel. La rama `main` de este repo está protegida. «Ensayado» quiere decir probado ese día en un
 repo desechable, con git 2.56.0 y sesiones reales de Claude Code 2.1.357.
 
@@ -61,6 +61,19 @@ Se eligió A + B + D, activadas por proyecto.
 - Una regla sin `salta` y `no_salta`, o que no los cumpla, impide activar, con su motivo a la vista.
 
 `/bitacora` pregunta, al aceptar una lección, si es «bloquea» o «solo lectura».
+
+### Una a una
+
+Al activar un proyecto se aplican todas, también las que lleguen después. La persona puede apagar una en un proyecto,
+desde su terminal: `managents reglas apagar <regla> [proyecto]`; `encender` la devuelve. Las lecturas se nombran
+`lectura:<skill>`. Lo nota también una sesión ya abierta, porque el guardián lo mira en cada acción.
+
+- **Dónde se guarda.** En `apagadas/` de la carpeta del guardián, un fichero por repo: es parte de los controles, así
+  que al agente se le pregunta o se le rechaza, y la orden se la rechaza B.
+- **De qué proyecto es.** El repo donde se abrió la sesión (`CLAUDE_PROJECT_DIR`), no la carpeta de ahora: con un `cd` a
+  otro que la tenga apagada se apagaría también en este. En git, el repo que lanza el gancho. Un worktree cuenta como su
+  repo. Si no se sabe cuál es, se aplican todas, y si el fichero está roto se rechaza la acción.
+- **Lo que no se apaga:** lo que B rechaza siempre (`--no-verify`, los ganchos y los propios controles) y la puerta de fusión.
 
 ## A y B: ganchos de Claude Code
 
@@ -153,9 +166,10 @@ pruebas, igual que una CI cuyo flujo está en el repo.
 ## El panel
 
 «Reglas…» enseña lo mismo que `managents reglas estado` (`reglas.revisar` es de los dos) y deja activar o reponer lo
-que falte. No deja nada más: el agente tiene la misma cuenta que la persona y podría conseguir la llave del panel y
-llamar a su API, que B no mira. Activar solo aprieta; desactivar, permitir y decir qué pruebas valen siguen en la
-terminal, donde B se los rechaza al agente. La ventana da la orden de desactivar para copiarla.
+que falte. Lista además cada regla con cuándo salta, quién la mira, su patrón y sus ejemplos (`reglas.lista`), y deja
+encender las apagadas. No deja nada más: el agente tiene la misma cuenta que la persona y podría conseguir la llave del panel y
+llamar a su API, que B no mira. Activar y encender solo aprietan; desactivar, apagar, permitir y decir qué pruebas valen siguen en la
+terminal, donde B se los rechaza al agente. La ventana da las órdenes de desactivar y de apagar para copiarlas.
 
 ## Lo que no garantiza
 

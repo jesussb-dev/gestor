@@ -163,10 +163,13 @@ ativado. `tipo` é `orden` (um comando) ou `contenido` (linhas adicionadas, nos 
 managents reglas activar MeuProjeto          # coloca os controles
 managents reglas estado MeuProjeto           # os que estão ativos de verdade
 managents reglas permitir merge-com-commit   # uma exceção, para uma única vez
+managents reglas apagar merge-com-commit     # deixa de aplicá-la no projeto desta pasta; `encender` volta a ligá-la
 managents reglas desactivar MeuProjeto
 ```
 
-“Rules…”, no fim do cartão do projeto no painel, mostra esse mesmo estado e também os ativa.
+“Rules…”, no fim do cartão do projeto no painel, mostra esse mesmo estado e também os ativa. Lista
+ainda cada regra com o que faz, quando dispara e os seus exemplos, e liga as que estão desligadas. Desligá-las só se faz
+no terminal.
 
 **Fazer merge só com os testes aprovados.** Se o GitHub protege a branch principal, quem exige os testes é o servidor.
 Se o repositório é privado e o plano não permite protegê-la, `activar` coloca uma barreira local: nada é enviado
