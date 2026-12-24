@@ -333,6 +333,24 @@ guarda en el repo: el panel no compila nada al arrancar. La tipografía es Outfi
 legibilidad a tamaños pequeños y por encajar con la escena; se agranda un 8 % porque sus minúsculas son
 bajas.
 
+**Tamaño de letra.** 16 px lo que se lee (`text-sm` o sin clase) y 14 px, como poco, lo secundario: rótulos,
+fechas, cuentas y botones (`text-xs`). Los únicos por debajo son los rótulos de la órbita, 12 px en un hueco
+estrecho. `tests/test_letra.py` falla si algo baja de ahí. Ninguna norma fija un mínimo (las WCAG piden que
+el texto se pueda ampliar al 200 %), así que sale de lo que recomiendan otras fuentes:
+
+| Fuente | Qué dice |
+|---|---|
+| [USWDS](https://designsystem.digital.gov/components/typography/) (gobierno de EE. UU.) | 16 px efectivos para casi todo; menos, solo con moderación (tablas, pies, controles) |
+| [GOV.UK](https://design-system.service.gov.uk/styles/type-scale/) | 19 px el texto y 16 px el pequeño, el menor de su escala |
+| [Section 508](https://www.section508.gov/develop/fonts-typography/) | 15 o 16 px en la web; un texto seguido de menos de 9 pt (12 px) es una barrera |
+| [Material Design 3](https://github.com/material-components/material-web/blob/main/tokens/versions/v0_192/_md-sys-typescale.scss) | Texto de 16, 14 y 12; etiquetas de 14, 12 y 11 |
+| [Apple](https://developer.apple.com/design/human-interface-guidelines/typography) | iOS, 17 pt y 11 de mínimo; macOS, 13 y 10 |
+| [Lighthouse](https://developer.chrome.com/docs/lighthouse/seo/font-size) | Menos de 12 px es demasiado pequeño en un móvil (auditoría retirada en la versión 13) |
+| [Legge y Bigelow, 2011](https://doi.org/10.1167/11.5.8) | Se lee a la velocidad máxima desde 0,2° de altura de la «x» |
+
+La raíz es `100%`, no píxeles: así cuenta el tamaño que la persona tenga puesto en su navegador. La separación
+(`--spacing`) va aparte de la letra.
+
 ## Idiomas
 
 ManAgents está en español y en inglés. Hay un solo idioma para todo: la página, los errores, la terminal,

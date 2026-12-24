@@ -8,9 +8,9 @@
 import { h } from './md.js';
 import { ACCIONES, t, plural, cifra as conMiles, enMiles } from './idioma.js';
 
-const ROTULO = 'flex items-baseline justify-between gap-3 text-[0.72rem] font-semibold tracking-[0.14em] text-tinta-3 uppercase';
+const ROTULO = 'flex items-baseline justify-between gap-3 text-xs font-semibold tracking-[0.14em] text-tinta-3 uppercase';
 const DETALLE = 'font-normal tracking-normal normal-case tabular-nums';
-const CHIP = 'inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[0.82rem] whitespace-nowrap';
+const CHIP = 'inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs whitespace-nowrap';
 const CHIP_USADA = `${CHIP} border-violeta/45 bg-violeta/12 text-tinta`;
 const CHIP_AHORA = `${CHIP} border-verde bg-verde/14 text-tinta`;
 const CHIP_SIN_USAR = `${CHIP} border-niebla/15 text-tinta-3`;
@@ -123,7 +123,7 @@ export function crearColumnaVivo({ con3d }) {
     }
     archivos.replaceChildren(...lista.map((archivo) => h('li', { clase: archivo.ahora ? FILA_AHORA : FILA, title: archivo.ruta },
       h('i', { clase: `${archivo.estado === 'leido' ? PUNTO_LEIDO : PUNTO_EDITADO}${archivo.ahora ? ' animate-pulse shadow-[0_0_9px_currentColor]' : ''}` }),
-      h('code', { clase: 'truncate text-[0.82rem] text-tinta' }, abreviar(archivo.ruta)),
+      h('code', { clase: 'truncate text-xs text-tinta' }, abreviar(archivo.ruta)),
       h('em', { clase: `text-xs whitespace-nowrap not-italic tabular-nums ${archivo.ahora ? 'text-oro' : 'text-tinta-3'}` }, detalleDeArchivo(archivo)))));
     const oculto = (datos.editados + datos.leidos) - lista.length;
     if (oculto > 0) archivos.append(h('li', { clase: 'px-2 pt-1 text-xs text-tinta-3' }, t('y {oculto} más', { oculto })));

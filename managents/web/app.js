@@ -61,7 +61,7 @@ const PANEL = 'flex min-w-0 flex-col rounded-2xl border border-niebla/15 bg-pane
 const DESPLAZA = 'cabina:min-h-0 cabina:flex-1 cabina:overflow-y-auto';
 const CHIP = 'inline-flex items-center gap-1.5 rounded-full border border-niebla/20 bg-niebla/5 px-2.5 py-0.5 text-xs text-tinta-2';
 const TARJETA = 'rounded-xl border border-niebla/12 bg-niebla/4 p-3.5';
-const BOTON = 'inline-flex items-center gap-1.5 rounded-lg border border-niebla/30 bg-niebla/8 px-3 py-1 text-sm text-tinta transition-colors hover:border-oro hover:text-oro';
+const BOTON = 'inline-flex items-center gap-1.5 rounded-lg border border-niebla/30 bg-niebla/8 px-3 py-1 text-xs text-tinta transition-colors hover:border-oro hover:text-oro';
 const BOTON_PELIGRO = 'inline-flex items-center gap-1.5 rounded-lg border border-coral/60 bg-coral/10 px-3 py-1 text-xs font-semibold text-coral transition-colors hover:bg-coral/20 disabled:cursor-wait disabled:opacity-50';
 const BOTON_ICONO = 'inline-flex items-center rounded-lg border border-niebla/30 bg-niebla/8 p-1.5 text-tinta-2 transition-colors hover:border-oro hover:text-oro';
 const VACIO = 'max-w-prose text-tinta-2';
@@ -110,7 +110,7 @@ const tareasDeSesion = h('div', {
   role: 'tabpanel', 'aria-label': t('Tareas del proyecto'), hidden: true,
 });
 const cabina = h('div', {
-  clase: 'grid min-h-0 grid-cols-1 gap-4 p-4 md:grid-cols-[minmax(17rem,21rem)_minmax(0,1fr)] cabina:grid-cols-[minmax(19rem,23rem)_minmax(0,1fr)_minmax(22rem,28rem)] cabina:grid-rows-[minmax(0,1fr)] cabina:px-5 cabina:pb-5',
+  clase: 'grid min-h-0 grid-cols-1 gap-4 p-4 md:grid-cols-[minmax(17rem,21rem)_minmax(0,1fr)] cabina:grid-cols-[minmax(18rem,21.5rem)_minmax(0,1fr)_minmax(20.5rem,26.25rem)] cabina:grid-rows-[minmax(0,1fr)] cabina:px-5 cabina:pb-5',
 },
   identidad,
   h('div', { clase: 'centro grid min-h-0 min-w-0 grid-rows-[22rem_auto] gap-4 cabina:grid-rows-[minmax(0,1.08fr)_minmax(0,1fr)]' }, visor, panelSesiones),
@@ -393,7 +393,7 @@ function pintarIdentidad() {
     arranque = h('div', { clase: 'mt-3' },
       h('div', { clase: 'flex items-baseline justify-between gap-2 text-xs text-tinta-3' },
         h('span', {}, t('Arranca con el resumen de la bóveda')),
-        h('span', { clase: 'font-semibold tabular-nums text-tinta-2' }, `≈ ${enMiles(d.arranque.tokens)} tokens`)),
+        h('span', { clase: 'shrink-0 font-semibold whitespace-nowrap tabular-nums text-tinta-2' }, `≈ ${enMiles(d.arranque.tokens)} tokens`)),
       h('div', { clase: 'mt-1.5 h-1.5 overflow-hidden rounded-full bg-niebla/15', title: t('{n} de {tope} caracteres', { n: conMiles(d.arranque.caracteres), tope: conMiles(d.arranque.tope) }) }, lleno));
   } else {
     arranque = h('p', { clase: 'mt-3 text-xs text-tinta-3' }, t('Abre una sesión de Claude Code que redacta la ficha con las plantillas de la bóveda.'));
@@ -430,7 +430,7 @@ function pintarIdentidad() {
     h('div', { clase: 'mt-3.5 flex flex-wrap items-center gap-2' },
       d.estado && h('span', { clase: 'inline-flex items-center gap-1.5 rounded-full border border-verde/50 bg-verde/8 px-2.5 py-0.5 text-xs text-verde' },
         h('span', { clase: 'size-1.5 rounded-full bg-verde shadow-[0_0_6px_rgba(92,200,184,0.9)]' }), d.estado),
-      h('span', { clase: CHIP }, icono(CARPETA, 12), h('code', { clase: 'text-[0.8rem]' }, d.ruta.replace(/^\/home\/[^/]+/, '~')))),
+      h('span', { clase: CHIP }, icono(CARPETA, 12), h('code', { clase: 'text-xs' }, d.ruta.replace(/^\/home\/[^/]+/, '~')))),
     !d.existe && h('p', { clase: 'mt-3 text-sm text-coral' }, t('Esta carpeta no existe: corrige «ruta» en la ficha.')),
     abrir,
     elegirHerramienta,
@@ -491,7 +491,7 @@ const textoDeSesion = (sesion) => `${sesion.titulo} ${sesion.rama} ${deOtraHerra
 function etiquetaDeHerramienta(sesion, titulo = t('Sesión de {herramienta}: «Reanudar» la abre con ella', { herramienta: nombreDeHerramienta(sesion.herramienta) })) {
   if (!deOtraHerramienta(sesion)) return null;
   return h('span', {
-    clase: 'shrink-0 rounded-full border border-violeta/40 bg-violeta/8 px-1.5 text-[0.7rem] font-semibold text-tinta-2',
+    clase: 'shrink-0 rounded-full border border-violeta/40 bg-violeta/8 px-1.5 text-xs font-semibold text-tinta-2',
     title: titulo,
   }, nombreDeHerramienta(sesion.herramienta));
 }
@@ -567,17 +567,17 @@ function pintarSesiones() {
     else if (sesion.contexto != null) franja = 'row-span-2 h-full min-h-9 w-1 rounded-full bg-linear-to-b from-verde to-verde/20 shadow-[0_0_10px_rgba(92,200,184,0.6)] @3xl:row-span-1';
 
     const elegir = h('button', {
-      clase: 'fila grid w-full grid-cols-[auto_minmax(0,1fr)_4.8rem] items-center gap-x-3.5 gap-y-1.5 rounded-xl py-2 pr-1 pl-2.5 text-left @3xl:grid-cols-[auto_minmax(0,1fr)_minmax(8rem,13rem)_5.5rem]',
+      clase: 'fila grid min-w-0 flex-1 basis-72 grid-cols-[auto_minmax(0,1fr)_4.8rem] items-center gap-x-3.5 gap-y-1.5 rounded-xl py-2 pr-1 pl-2.5 text-left @3xl:grid-cols-[auto_minmax(0,1fr)_minmax(8rem,13rem)_5.5rem]',
       type: 'button', 'aria-pressed': estado.sesion === sesion.id ? 'true' : 'false',
       on: { click: () => elegirSesion(estado.sesion === sesion.id ? null : sesion.id) },
     },
       h('span', { clase: franja }),
       h('span', { clase: 'min-w-0' },
-        h('span', { clase: 'block truncate font-semibold group-data-[elegida=true]:whitespace-normal' }, sesion.titulo || t('Sin título')),
+        h('span', { clase: 'line-clamp-2 leading-snug font-semibold group-data-[elegida=true]:line-clamp-none' }, sesion.titulo || t('Sin título')),
         h('span', { clase: 'mt-0.5 flex items-center gap-3 text-xs text-tinta-3' },
           h('span', { clase: 'inline-flex shrink-0 items-center gap-1', title: new Date(sesion.fecha).toLocaleString(REGION) }, icono(RELOJ, 12), cuando(sesion.fecha)),
           etiquetaDeHerramienta(sesion),
-          sesion.rama && h('span', { clase: 'inline-flex min-w-0 items-center gap-1' }, icono(RAMA, 12), h('span', { clase: 'truncate font-mono text-[0.75rem]' }, sesion.rama)))),
+          sesion.rama && h('span', { clase: 'inline-flex min-w-0 items-center gap-1' }, icono(RAMA, 12), h('span', { clase: 'truncate font-mono text-xs' }, sesion.rama)))),
       h('span', {
         clase: 'col-span-2 col-start-2 row-start-2 grid grid-cols-[minmax(0,1fr)_2.9rem] items-center gap-2.5 @3xl:col-span-1 @3xl:col-start-auto @3xl:row-start-auto',
         title: sesion.contexto == null ? t('Sin turnos') : t('{n} tokens de contexto', { n: conMiles(sesion.contexto) }),
@@ -588,7 +588,7 @@ function pintarSesiones() {
         sesion.coste == null ? '' : enDolares(sesion.coste)));
 
     return h('li', {
-      clase: 'group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border border-transparent pr-2.5 transition-colors hover:bg-niebla/6 data-[sobre=true]:bg-niebla/6 data-[elegida=true]:border-oro/45 data-[elegida=true]:bg-oro/8',
+      clase: 'group flex flex-wrap items-center gap-x-2 rounded-xl border border-transparent pr-2.5 transition-colors hover:bg-niebla/6 data-[sobre=true]:bg-niebla/6 data-[elegida=true]:border-oro/45 data-[elegida=true]:bg-oro/8',
       'data-id': sesion.id,
       'data-elegida': estado.sesion === sesion.id ? 'true' : 'false',
       on: {
@@ -596,9 +596,10 @@ function pintarSesiones() {
         pointerleave: () => escena && escena.resaltar(null),
       },
     }, elegir,
-    h('span', { clase: 'inline-flex items-center gap-1.5' }, botonesDeReanudar(sesion, abiertas), botonDeBorrar(sesion, abiertas)),
+    // Si al lado no dejan sitio al título, bajan a otra línea.
+    h('span', { clase: 'ml-auto inline-flex items-center gap-1.5 py-1' }, botonesDeReanudar(sesion, abiertas), botonDeBorrar(sesion, abiertas)),
     estado.borrando === sesion.id && confirmarBorrado({
-      clase: 'col-span-2 mb-2 ml-2.5',
+      clase: 'mb-2 w-full',
       foco: `borrar-${sesion.id}`,
       texto: t('¿Borrar esta conversación? No se puede deshacer: ya no se podrá reanudar. Su coste sigue en el libro.'),
       alBorrar: () => borrarSesion(sesion),
@@ -963,7 +964,7 @@ function filaDeAgente(agente) {
     agente.auto && agente.estado !== 'trabajando' && (agente.conservado
       // Mide lo mismo que un botón, para que la fila no baile al conservar.
       ? h('span', {
-        clase: 'inline-flex items-center justify-center gap-1.5 rounded-lg border border-verde/30 bg-verde/10 px-3 py-1 text-sm font-semibold text-verde',
+        clase: 'inline-flex items-center justify-center gap-1.5 rounded-lg border border-verde/30 bg-verde/10 px-3 py-1 text-xs font-semibold text-verde',
         title: t('Su informe y su registro están en Informes/ del proyecto: se abren en «Informes guardados»'),
       }, icono(HECHO, 13), t('Conservado'))
       : h('button', {
@@ -1027,7 +1028,7 @@ function abrirInforme(titulo, url, nav = null) {
 
 // ---------- Informes guardados: los que se conservaron en `Informes/` del proyecto ----------
 
-const botonDeNav = (foco, trazos, texto, accion) => h('button', { clase: `${BOTON} text-xs`, type: 'button', 'data-foco': foco, on: { click: accion } }, icono(trazos, 13), texto);
+const botonDeNav = (foco, trazos, texto, accion) => h('button', { clase: `${BOTON}`, type: 'button', 'data-foco': foco, on: { click: accion } }, icono(trazos, 13), texto);
 
 function abrirInformesGuardados() {
   const d = estado.detalle;
@@ -1198,7 +1199,7 @@ function botonDeAgente(tarea) {
   const reposo = (enfocar) => {
     clearTimeout(reloj);
     const boton = h('button', {
-      clase: `${BOTON} text-xs`, type: 'button', 'data-foco': foco,
+      clase: `${BOTON}`, type: 'button', 'data-foco': foco,
       title: t('Abre un agente en segundo plano, en su propio worktree, para esta tarea'),
       on: { click: elegir },
     }, icono(AGENTE, 13), t('Lanzar agente'));
@@ -1231,11 +1232,11 @@ function botonDeAgente(tarea) {
     const modelos = estado.modelos || [{ id: null, nombre: t('Lanzar'), nota: '', defecto: true }];
     // Los de otra herramienta llevan su nombre delante: «OpenCode · su modelo».
     const opciones = modelos.map((modelo) => h('button', {
-      clase: `${BOTON} text-xs disabled:cursor-wait disabled:opacity-50 ${modelo.defecto ? 'border-violeta bg-violeta/15' : ''}`,
+      clase: `${BOTON} disabled:cursor-wait disabled:opacity-50 ${modelo.defecto ? 'border-violeta bg-violeta/15' : ''}`,
       type: 'button', title: modelo.nota, 'data-defecto': String(modelo.defecto),
       'data-herramienta': modelo.herramienta || 'claude-code', on: { click: () => lanzar(modelo) },
     }, deOtraHerramienta(modelo) && h('span', { clase: 'font-semibold text-violeta' }, `${nombreDeHerramienta(modelo.herramienta)} ·`),
-    modelo.nombre, modelo.defecto && modelos.length > 1 && h('span', { clase: 'text-[0.68rem] text-tinta-3' }, t('por defecto'))));
+    modelo.nombre, modelo.defecto && modelos.length > 1 && h('span', { clase: 'text-xs text-tinta-3' }, t('por defecto'))));
     const varias = new Set(modelos.map((modelo) => modelo.herramienta || 'claude-code')).size > 1;
     const pregunta = varias ? t('¿Con qué herramienta y modelo?') : t('¿Con qué modelo?');
     const cancelar = h('button', {
@@ -1275,7 +1276,7 @@ function partesDeTarea(texto, hecha, ...etiquetas) {
   ];
 }
 
-const numero = (n) => h('span', { clase: 'mt-0.5 grid size-5 place-items-center rounded-full bg-oro/15 text-[0.7rem] font-bold text-oro ring-1 ring-oro/40' }, n);
+const numero = (n) => h('span', { clase: 'mt-0.5 grid size-5.5 shrink-0 place-items-center rounded-full bg-oro/15 text-xs font-bold text-oro ring-1 ring-oro/40' }, n);
 
 function vistaTareas(d) {
   const abiertas = d.tareas.filter((tarea) => !tarea.hecha);
@@ -1315,12 +1316,12 @@ function vistaTareas(d) {
             casilla,
             h('span', { clase: 'min-w-0' },
               partesDeTarea(texto, tarea.hecha,
-                tarea.auto && h('span', { clase: 'ml-2 inline-block rounded-full border border-verde px-1.5 text-[0.7rem] whitespace-nowrap text-verde', title: t('La puede tomar el agente autónomo') }, 'auto'),
-                tarea.revisar && h('span', { clase: 'ml-2 inline-block rounded-full border border-oro px-1.5 text-[0.7rem] whitespace-nowrap text-oro', title: t('El agente la dejó hecha en su rama: falta revisarla') }, t('por revisar'))))),
+                tarea.auto && h('span', { clase: 'ml-2 inline-block rounded-full border border-verde px-1.5 text-xs whitespace-nowrap text-verde', title: t('La puede tomar el agente autónomo') }, 'auto'),
+                tarea.revisar && h('span', { clase: 'ml-2 inline-block rounded-full border border-oro px-1.5 text-xs whitespace-nowrap text-oro', title: t('El agente la dejó hecha en su rama: falta revisarla') }, t('por revisar'))))),
           tarea.auto && !tarea.hecha && h('div', { clase: 'pb-1.5 pl-[4.3rem]' }, botonDeAgente(tarea)),
           tarea.revisar && (tarea.informe || tarea.borrador) && h('div', { clase: 'pb-1.5 pl-[4.3rem]' },
             h('button', {
-              clase: `${BOTON} text-xs`, type: 'button',
+              clase: `${BOTON}`, type: 'button',
               title: tarea.informe ? t('El informe conservado de su agente') : t('El informe que dejó el agente al acabar, aún sin conservar'),
               on: {
                 click: () => abrirInforme(texto.split(' → ')[0], tarea.informe
@@ -1344,7 +1345,7 @@ function pieDeTareas(d, hechas) {
       clase: BOTON, type: 'button', 'data-foco': 'archivadas', title: t('Las tareas hechas que ya se archivaron, con su fecha'),
       on: { click: () => abrirArchivadas().catch(fallo) },
     }, icono(DOCUMENTO, 14), t('Archivadas'),
-    h('span', { clase: 'rounded-full bg-niebla/12 px-1.5 text-[0.7rem] tabular-nums' }, d.archivadas)));
+    h('span', { clase: 'rounded-full bg-niebla/12 px-1.5 text-xs tabular-nums' }, d.archivadas)));
 }
 
 async function abrirArchivadas() {
@@ -1466,7 +1467,7 @@ function pintarLateral(conservar = false) {
   const vista = { tareas: vistaTareas, bitacora: vistaBitacora, ficha: vistaFicha }[pestana](d);
 
   lateral.replaceChildren(
-    h('div', { clase: 'flex flex-none gap-1 border-b border-niebla/15 px-3 pt-2', role: 'tablist' },
+    h('div', { clase: 'flex flex-none flex-wrap gap-1 border-b border-niebla/15 px-3 pt-2', role: 'tablist' },
       PESTANAS.map(([id, nombre, trazos]) => h('button', {
         clase: '-mb-px flex items-center gap-2 border-b-2 border-transparent px-3 pt-2 pb-2.5 font-semibold text-tinta-3 transition-colors hover:text-tinta aria-selected:border-oro aria-selected:text-tinta',
         type: 'button', role: 'tab', 'aria-selected': pestana === id ? 'true' : 'false',
@@ -1495,18 +1496,18 @@ function sesionesEncontradas(d) {
   const encontradas = d.sesiones.filter((sesion) => coincide(textoDeSesion(sesion)));
   return h('section', { clase: 'mt-6 border-t border-niebla/12 pt-4', 'aria-label': t('Sesiones encontradas') },
     h('h3', { clase: 'mb-1.5 flex items-center gap-2 px-2 text-xs font-semibold text-tinta-3' }, t('Sesiones'),
-      h('span', { clase: 'rounded-full bg-niebla/12 px-1.5 text-[0.7rem] tabular-nums' }, t('{n} de {total}', { n: encontradas.length, total: d.sesiones.length }))),
+      h('span', { clase: 'rounded-full bg-niebla/12 px-1.5 text-xs tabular-nums' }, t('{n} de {total}', { n: encontradas.length, total: d.sesiones.length }))),
     encontradas.length
       ? h('ul', { clase: 'grid gap-0.5' }, encontradas.map((sesion) => h('li', {
         clase: 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-niebla/6',
       },
         h('span', { clase: 'min-w-0' },
-          h('span', { clase: 'block truncate text-[0.95rem] font-semibold' }, sesion.titulo || t('Sin título')),
+          h('span', { clase: 'block truncate text-base font-semibold' }, sesion.titulo || t('Sin título')),
           h('span', { clase: 'mt-0.5 flex items-center gap-3 text-xs text-tinta-3' },
             h('span', { clase: 'inline-flex shrink-0 items-center gap-1' }, icono(RELOJ, 12), cuando(sesion.fecha)),
             etiquetaDeHerramienta(sesion),
             sesion.contexto != null && h('span', { clase: esPesada(sesion) ? 'shrink-0 tabular-nums text-coral' : 'shrink-0 tabular-nums' }, enMiles(sesion.contexto)),
-            sesion.rama && h('span', { clase: 'inline-flex min-w-0 items-center gap-1' }, icono(RAMA, 12), h('span', { clase: 'truncate font-mono text-[0.75rem]' }, sesion.rama)))),
+            sesion.rama && h('span', { clase: 'inline-flex min-w-0 items-center gap-1' }, icono(RAMA, 12), h('span', { clase: 'truncate font-mono text-xs' }, sesion.rama)))),
         botonesDeReanudar(sesion, abiertas))))
       : h('p', { clase: `${VACIO} px-2 text-sm` }, t('Ninguna sesión contiene «{busqueda}».', { busqueda: buscar.value.trim() })));
 }
@@ -1729,7 +1730,7 @@ function ventanaDeCuota(clave, datos) {
     title: `${estilo.nombre}: ${t('{uso} % usado · reinicia {hora}', { uso: Math.round(datos.porcentaje), hora: aHora(datos.reinicia) })}`,
   },
   h('span', { clase: `font-semibold ${alta ? 'text-coral' : estilo.texto}` }, estilo.nombre),
-  h('span', { clase: 'relative block h-1.5 w-14 overflow-hidden rounded-full bg-niebla/15 max-[28rem]:hidden' }, lleno),
+  h('span', { clase: 'relative block h-1.5 w-9 overflow-hidden 2xl:w-14 rounded-full bg-niebla/15 max-[28rem]:hidden' }, lleno),
   h('span', { clase: `font-semibold tabular-nums ${alta ? 'text-coral' : 'text-tinta'}` }, t('{uso} %', { uso: Math.round(datos.porcentaje) })),
   h('span', { clase: 'text-tinta-3 tabular-nums' }, aHora(datos.reinicia)));
 }
@@ -1782,7 +1783,7 @@ function pintarCuota() {
       ventanas = h('span', { clase: 'text-tinta-2', title: (cuota && cuota.nota) || t('Sin dato de la cuota') }, t('sin datos'));
     }
     return h('span', { clase: 'inline-flex items-center gap-3 whitespace-nowrap' },
-      h('span', { clase: 'text-tinta-3 max-[32rem]:hidden' }, nombreDeHerramienta(nombre)), ventanas);
+      h('span', { clase: 'text-tinta-3 max-[32rem]:hidden min-[80rem]:max-[90rem]:sr-only' }, nombreDeHerramienta(nombre)), ventanas);
   }));
   franjaCuota.hidden = vistas.length === 0;
 }
