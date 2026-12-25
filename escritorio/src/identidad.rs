@@ -281,10 +281,11 @@ fn indicadores(d: &Detalle, libro: Option<&Coste>, aviso: u64) -> gtk::Widget {
         hecho.set_hexpand(true);
         hecho
     };
-    let pesadas = d.sesiones.iter().filter(|s| s.contexto.is_some_and(|n| n >= aviso)).count();
+    let en_lista = d.en_lista();
+    let pesadas = en_lista.iter().filter(|s| s.contexto.is_some_and(|n| n >= aviso)).count();
     let umbral = en_miles(aviso);
     let sesiones = tarjeta(t("Sesiones"));
-    let cuantas = d.sesiones.len();
+    let cuantas = en_lista.len();
     let cifras = fila(8, &[numero(&cuantas.to_string()).upcast_ref(), rosco(pesadas, cuantas).upcast_ref()]);
     sesiones.append(&bajado(4, cifras));
     let dicho = match (cuantas, pesadas) {
@@ -368,6 +369,7 @@ mod pruebas {
             coste,
             rama: String::new(),
             herramienta: "claude-code".into(),
+            hilo: fecha.into(),
         };
         let sesiones =
             [una("2026-12-03", Some(10), Some(4.0)), una("2026-12-01", Some(90), Some(16.0)), una("2026-12-02", None, None)];

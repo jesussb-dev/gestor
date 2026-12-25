@@ -14,7 +14,7 @@ use glow::HasContext;
 use gtk::prelude::*;
 use gtk::{glib, graphene, gsk, pango};
 
-use crate::datos::Sesion;
+use crate::datos::Hilo;
 use crate::idioma::{en_dolares, en_miles, t, t_con};
 use crate::piezas::{color, con_alfa, Lienzo, CORAL, ORO, TINTA, TINTA_2, TINTA_3, VERDE};
 use crate::sesiones::Lista;
@@ -76,6 +76,8 @@ struct Planeta {
     titulo: String,
     contexto: Option<u64>,
     coste: Option<f64>,
+    /// Cuántas sesiones ha tenido: con `/clear` sigue siendo el mismo.
+    sesiones: u32,
     pesada: bool,
     tonos: [[f32; 3]; 3],
     tipo: f32,
@@ -139,7 +141,7 @@ fn espera_de(orden: usize, cuantos: usize) -> f32 {
 }
 
 impl Sistema {
-    fn nuevo(proyecto: &str, sesiones: &[Sesion], aviso: u64, abiertas: &HashSet<String>) -> Sistema {
+    fn nuevo(proyecto: &str, sesiones: &[Hilo], aviso: u64, abiertas: &HashSet<String>) -> Sistema {
         let maximo = sesiones.iter().filter_map(|s| s.contexto).fold(2 * aviso, u64::max) as f32;
         let cuantos = sesiones.len().min(PLANETAS);
         let planetas = sesiones.iter().take(PLANETAS).enumerate().map(|(orden, sesion)| {
@@ -161,6 +163,7 @@ impl Sistema {
                 titulo: sesion.nombre(),
                 contexto: sesion.contexto,
                 coste: sesion.coste,
+                sesiones: sesion.sesiones,
                 pesada,
                 tonos: paleta.map(lineal),
                 tipo: if sesion.contexto.is_none() {
@@ -1108,7 +1111,7 @@ impl Escena {
         self.lista.replace(Rc::downgrade(lista));
     }
 
-    pub fn poner(&self, proyecto: &str, sesiones: &[Sesion], aviso: u64, abiertas: &HashSet<String>) {
+    pub fn poner(&self, proyecto: &str, sesiones: &[Hilo], aviso: u64, abiertas: &HashSet<String>) {
         let mut momento = self.momento.borrow_mut();
         if self.sistema.borrow().proyecto != proyecto && momento.tiempo > 0.0 && momento.mirada.entrada < 1.5 {
             momento.azimut += 1.1;
@@ -1239,7 +1242,8 @@ fn pintar_rotulos(
         Some(tokens) if planeta.pesada => t_con("{tokens} de contexto, pasa del umbral", &[("tokens", &tokens)]),
         Some(tokens) => t_con("{tokens} de contexto", &[("tokens", &tokens)]),
     };
-    let coste = planeta.coste.map(en_dolares).unwrap_or_default();
+    let cuantas = (planeta.sesiones > 1).then(|| t_con("{n} sesiones con /clear", &[("n", &planeta.sesiones.to_string())]));
+    let coste = planeta.coste.map(en_dolares).into_iter().chain(cuantas).collect::<Vec<_>>().join(" · ");
     let lineas = [
         (escribir(&planeta.titulo, true, 17.3), TINTA),
         (hacer(&dice, false), if planeta.pesada { CORAL } else { VERDE }),
@@ -1320,21 +1324,20 @@ mod pruebas {
         }
     }
 
-    fn sesiones(cuales: &str, cuantas: u64) -> Vec<Sesion> {
-        let una = |i| Sesion {
+    fn hilos(cuales: &str, cuantas: u64) -> Vec<Hilo> {
+        let una = |i| Hilo {
             id: format!("{cuales}-{i}"),
+            sesion: format!("{cuales}-{i}"),
             titulo: format!("{cuales} {i}"),
-            fecha: String::new(),
             contexto: Some(20_000 + 5_000 * i),
             coste: Some(1.0),
-            rama: String::new(),
-            herramienta: "claude-code".into(),
+            sesiones: 1,
         };
         (0..cuantas).map(una).collect()
     }
 
     fn sistema(proyecto: &str, cuantas: u64) -> Sistema {
-        Sistema::nuevo(proyecto, &sesiones(proyecto, cuantas), 150_000, &HashSet::new())
+        Sistema::nuevo(proyecto, &hilos(proyecto, cuantas), 150_000, &HashSet::new())
     }
 
     fn correr(sistema: &mut Sistema, segundos: f32) {
@@ -1386,6 +1389,18 @@ mod pruebas {
         assert_eq!((a_la_vista(&suyo), suyo.destacado()), (5, Some("Faro-2")), "la nueva sale después");
         suyo.dar_paso(sistema("Marea", 5));
         assert_eq!(suyo.destacado(), None);
+    }
+
+    #[test]
+    fn tras_un_clear_el_planeta_es_el_mismo_con_el_contexto_nuevo() {
+        let mut suyo = sistema("Faro", 5);
+        correr(&mut suyo, 3.0);
+        let antes = suyo.planetas[4].sitio();
+        let mut nuevos = hilos("Faro", 5);
+        (nuevos[4].sesion, nuevos[4].contexto, nuevos[4].sesiones) = ("otra".into(), None, 2);
+        suyo.dar_paso(Sistema::nuevo("Faro", &nuevos, 150_000, &HashSet::new()));
+        assert_eq!((suyo.planetas.len(), a_la_vista(&suyo), suyo.planetas[4].sitio()), (5, 5, antes));
+        assert_eq!((suyo.planetas[4].contexto, suyo.planetas[4].sesiones), (None, 2));
     }
 
     #[test]

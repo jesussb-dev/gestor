@@ -202,7 +202,12 @@ impl Cabecera {
             let suya = if !proyecto.existe || !proyecto.tiene_ficha {
                 etiqueta(&if proyecto.existe { t("sin ficha") } else { t("sin carpeta") }, &["sin-ficha"])
             } else {
-                cuenta(proyecto.tareas_abiertas)
+                let hecha = cuenta(proyecto.planetas);
+                let de = |n: u32, uno: String, varios: String| format!("{n} {}", if n == 1 { uno } else { varios });
+                let sesiones = de(proyecto.planetas, t("sesión"), t("sesiones"));
+                let tareas = de(proyecto.tareas_abiertas, t("tarea abierta"), t("tareas abiertas"));
+                hecha.set_tooltip_text(Some(&[sesiones, tareas].join(" · ")));
+                hecha
             };
             suya.set_valign(gtk::Align::Center);
             let astro = luz(8, color_de_proyecto(&proyecto.nombre), true);

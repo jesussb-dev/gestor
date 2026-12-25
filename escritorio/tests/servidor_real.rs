@@ -101,7 +101,7 @@ fn proyectos_errores_y_llave() {
 
     let lista: Proyectos = servidor.cliente.pedir("/api/proyectos").unwrap();
     let faro = lista.proyectos.iter().find(|p| p.nombre == "Faro").unwrap();
-    assert_eq!((faro.tareas_abiertas, faro.sesiones, faro.tiene_ficha), (4, 3, true));
+    assert_eq!((faro.tareas_abiertas, faro.sesiones, faro.planetas, faro.tiene_ficha), (4, 3, 3, true));
 
     let ruta = con_consulta("/api/proyecto", &[("nombre", "Ñandú & cía")]);
     let Err(Fallo::DelServidor { estado: 404, mensaje }) = servidor.cliente.pedir::<Value>(&ruta) else {

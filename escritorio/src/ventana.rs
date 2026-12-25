@@ -3,7 +3,7 @@
 //! modo sesión, la terminal y, a su lado, «En vivo» o las tareas.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -76,6 +76,8 @@ struct Sesion {
     escucha: Rc<Cell<bool>>,
     /// Ha salido en la foto que está llegando.
     vista: bool,
+    /// Su planeta, que con `/clear` sigue siendo el mismo.
+    planeta: Option<String>,
 }
 
 /// La sesión viva que se ha pedido cerrar una vez: su botón dice «¿Cerrar?» un momento.
@@ -1120,7 +1122,7 @@ impl Panel {
             };
             let terminal = Terminal::nueva(filas, columnas, al_teclear, al_medir);
             self.terminales.add_named(&terminal.nodo, Some(&id));
-            sesiones.push(Sesion { datos: datos.clone(), vivo: None, terminal, escucha, vista: true });
+            sesiones.push(Sesion { datos: datos.clone(), vivo: None, terminal, escucha, vista: true, planeta: None });
             sesiones.len() - 1
         });
         let sesion = &mut sesiones[puesto];
@@ -1321,8 +1323,14 @@ impl Panel {
     fn pintar_proyecto(self: &Rc<Self>) {
         let detalle = self.detalle.borrow();
         let Some(detalle) = detalle.as_ref() else { return };
-        let abiertas: HashSet<String> =
-            self.sesiones.borrow().iter().filter(|s| s.datos.viva).filter_map(|s| s.datos.sesion.clone()).collect();
+        let mut abiertas = HashMap::new();
+        for suya in self.sesiones.borrow_mut().iter_mut().filter(|s| s.datos.viva) {
+            if let Some(sesion) = &suya.datos.sesion {
+                let planeta = datos::planeta_de(&detalle.sesiones, sesion, suya.planeta.as_deref());
+                suya.planeta = Some(planeta.clone());
+                abiertas.insert(planeta, sesion.clone());
+            }
+        }
         let (servicios, costes, aviso) = (self.servicios.borrow(), self.costes.borrow(), self.proyectos.borrow().aviso_contexto);
         let (herramienta_de, motivo_de) = (self.herramienta_de.borrow(), self.motivo_de.borrow());
         let motivo = motivo_de.get(&detalle.nombre);
@@ -1340,7 +1348,7 @@ impl Panel {
         // Mientras llegan los datos del que se acaba de elegir, aquí sigue el de antes: su sistema ya se ha ido.
         let se_mira = self.proyecto().as_ref() == Some(&detalle.nombre);
         if let Some(escena) = self.escena.as_ref().filter(|_| se_mira) {
-            escena.poner(&detalle.nombre, &detalle.sesiones, aviso, &abiertas);
+            escena.poner(&detalle.nombre, &detalle.planetas, aviso, &abiertas.keys().cloned().collect());
         }
     }
 }
@@ -1352,8 +1360,8 @@ mod pruebas {
     #[test]
     fn se_empieza_por_el_ultimo_proyecto_o_por_uno_con_ficha() {
         let lista: Proyectos = serde_json::from_value(json!({ "aviso_contexto": 1, "carpeta": "/", "proyectos": [
-            { "nombre": "Suelta", "estado": "", "tiene_ficha": false, "resumen": "", "existe": true, "tareas_abiertas": 0, "sesiones": 0 },
-            { "nombre": "Faro", "estado": "", "tiene_ficha": true, "resumen": "", "existe": true, "tareas_abiertas": 0, "sesiones": 0 },
+            { "nombre": "Suelta", "estado": "", "tiene_ficha": false, "resumen": "", "existe": true, "tareas_abiertas": 0, "sesiones": 0, "planetas": 0 },
+            { "nombre": "Faro", "estado": "", "tiene_ficha": true, "resumen": "", "existe": true, "tareas_abiertas": 0, "sesiones": 0, "planetas": 0 },
         ]}))
         .unwrap();
         let con = |recordado| el_primero_que_se_ve(&lista.proyectos, recordado);

@@ -1,12 +1,12 @@
 //! El centro de la cabina: el hueco por el que se ve la escena, con su leyenda, y debajo las sesiones del proyecto.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 
 use adw::prelude::*;
 
-use crate::datos::{Coste, Detalle, Herramienta, Servicio, Sesion};
+use crate::datos::{Coste, Detalle, Herramienta, Hilo, Servicio, Sesion};
 use crate::escena::Escena;
 use crate::idioma::{cifra, en_dolares, en_miles, t, t_con};
 use crate::piezas::{
@@ -26,7 +26,8 @@ pub struct Contenido<'a> {
     pub servicios: &'a [Servicio],
     pub coste: Option<&'a Coste>,
     pub aviso: u64,
-    pub abiertas: &'a HashSet<String>,
+    /// De cada hilo abierto en el panel, la sesión que hay en su terminal.
+    pub abiertas: &'a HashMap<String, String>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -67,7 +68,7 @@ pub struct Centro {
 }
 
 /// Las sesiones, el umbral de contexto y cuáles están abiertas en el panel.
-type Datos = (Vec<Sesion>, u64, HashSet<String>);
+type Datos = (Vec<Sesion>, u64, HashMap<String, String>);
 
 /// Una sesión en la lista: su fila y el botón que la elige.
 struct Fila {
@@ -99,6 +100,7 @@ pub struct Lista {
     proyecto: RefCell<String>,
     elegida: RefCell<Option<String>>,
     filas: RefCell<HashMap<String, Fila>>,
+    planetas: RefCell<Vec<Hilo>>,
     escena: RefCell<Weak<Escena>>,
 }
 
@@ -169,6 +171,7 @@ impl Centro {
             proyecto: RefCell::default(),
             elegida: RefCell::default(),
             filas: RefCell::default(),
+            planetas: RefCell::default(),
             escena: RefCell::default(),
         });
         let mut primero: Option<gtk::ToggleButton> = None;
@@ -250,10 +253,15 @@ impl Centro {
         let Contenido { detalle, aviso, abiertas, .. } = *contenido;
         self.umbral.set_label(&t_con("Anillo dorado: {tokens} tokens", &[("tokens", &en_miles(aviso))]));
         let otro = self.lista.proyecto.replace(detalle.nombre.clone()) != detalle.nombre;
-        let sigue = |id: &String| !otro && detalle.sesiones.iter().any(|sesion| sesion.id == *id);
-        let elegida = self.lista.elegida.take().filter(sigue);
+        // La elegida puede haber dejado paso a otra con un `/clear`: se sigue en su hilo.
+        let en_su_hilo = |id: String| {
+            let hilo = &detalle.sesiones.iter().find(|sesion| sesion.id == id)?.hilo;
+            detalle.planetas.iter().find(|planeta| planeta.id == *hilo).map(|planeta| planeta.sesion.clone())
+        };
+        let elegida = self.lista.elegida.take().filter(|_| !otro).and_then(en_su_hilo);
         self.lista.elegida.replace(elegida);
-        self.lista.datos.replace(Some((detalle.sesiones.clone(), aviso, abiertas.clone())));
+        self.lista.planetas.replace(detalle.planetas.clone());
+        self.lista.datos.replace(Some((detalle.en_lista(), aviso, abiertas.clone())));
         self.lista.pintar();
     }
 }
@@ -266,10 +274,16 @@ impl Lista {
         }
     }
 
+    /// En la lista, un planeta es su sesión más reciente.
+    fn mas_reciente(&self, planeta: Option<&str>) -> Option<String> {
+        self.planetas.borrow().iter().find(|suyo| Some(suyo.id.as_str()) == planeta).map(|suyo| suyo.sesion.clone())
+    }
+
     /// La de su planeta, si se apunta en la escena.
-    pub fn sobrevolar(&self, id: Option<&str>) {
+    pub fn sobrevolar(&self, planeta: Option<&str>) {
+        let id = self.mas_reciente(planeta);
         for (suya, fila) in self.filas.borrow().iter() {
-            if Some(suya.as_str()) == id {
+            if Some(suya) == id.as_ref() {
                 fila.nodo.add_css_class("sobre");
             } else {
                 fila.nodo.remove_css_class("sobre");
@@ -277,7 +291,13 @@ impl Lista {
         }
     }
 
+    /// En la escena se elige un planeta; en la lista, una de sus sesiones.
     pub fn elegir(&self, id: Option<String>, desde_la_escena: bool) {
+        let id = if desde_la_escena { self.mas_reciente(id.as_deref()) } else { id };
+        let planeta = id.as_ref().and_then(|id| {
+            let datos = self.datos.borrow();
+            datos.as_ref()?.0.iter().find(|sesion| sesion.id == *id).map(|sesion| sesion.hilo.clone())
+        });
         self.elegida.replace(id.clone());
         for (suya, fila) in self.filas.borrow().iter() {
             let elegida = Some(suya) == id.as_ref();
@@ -288,7 +308,7 @@ impl Lista {
                 }
             }
         }
-        self.en_la_escena(|escena| escena.seleccionar(id.as_deref()));
+        self.en_la_escena(|escena| escena.seleccionar(planeta.as_deref()));
     }
 
     fn pintar(self: &Rc<Self>) {
@@ -312,7 +332,7 @@ impl Lista {
         }
     }
 
-    fn una(self: &Rc<Self>, sesion: &Sesion, aviso: u64, maximo: f64, abiertas: &HashSet<String>) -> gtk::Widget {
+    fn una(self: &Rc<Self>, sesion: &Sesion, aviso: u64, maximo: f64, abiertas: &HashMap<String, String>) -> gtk::Widget {
         let (ancha, pesada) = (self.ancha.get(), sesion.contexto.is_some_and(|n| n >= aviso));
         let tono = if pesada {
             CORAL
@@ -371,7 +391,7 @@ impl Lista {
             rejilla.attach(&contexto, 1, 1, 2, 1);
         }
         let botones = botones_de_reanudar(sesion, abiertas, &self.acciones);
-        if !abiertas.contains(&sesion.id) {
+        if !abiertas.contains_key(&sesion.hilo) {
             let suyas = self.acciones.clone();
             let rotulo = t("Borrar esta conversación");
             botones
@@ -388,10 +408,10 @@ impl Lista {
         });
         let hecha = fila(12, &[elegir.upcast_ref(), botones.upcast_ref()]);
         let encima = gtk::EventControllerMotion::new();
-        let (suya, id) = (Rc::downgrade(self), sesion.id.clone());
+        let (suya, planeta) = (Rc::downgrade(self), sesion.hilo.clone());
         encima.connect_enter(move |_, _, _| {
             if let Some(lista) = suya.upgrade() {
-                lista.en_la_escena(|escena| escena.resaltar(Some(&id)));
+                lista.en_la_escena(|escena| escena.resaltar(Some(&planeta)));
             }
         });
         let suya = Rc::downgrade(self);
@@ -411,10 +431,11 @@ impl Lista {
 }
 
 /// «Reanudar» y su Konsole o, si ya está abierta en el panel, «Volver».
-pub fn botones_de_reanudar(sesion: &Sesion, abiertas: &HashSet<String>, acciones: &Acciones) -> gtk::Box {
-    let (suyas, id) = (acciones.clone(), sesion.id.clone());
+pub fn botones_de_reanudar(sesion: &Sesion, abiertas: &HashMap<String, String>, acciones: &Acciones) -> gtk::Box {
+    let abierta = abiertas.get(&sesion.hilo);
+    let (suyas, id) = (acciones.clone(), abierta.unwrap_or(&sesion.id).clone());
     let ir = move || suyas(Accion::Reanudar(id.clone()));
-    if abiertas.contains(&sesion.id) {
+    if abierta.is_some() {
         let dentro = fila(6, &[luz(6, VERDE, true).upcast_ref(), etiqueta(&t("Volver"), &[]).upcast_ref()]);
         let volver = boton_con(&dentro, &["boton", "abierta"], ir);
         volver.set_tooltip_text(Some(&t("Esta sesión está abierta en el panel")));
@@ -440,6 +461,7 @@ mod pruebas {
             coste,
             rama: String::new(),
             herramienta: "claude-code".into(),
+            hilo: id.into(),
         };
         let sesiones = [
             una("a", "2026-12-01", None, Some(0.0)),
