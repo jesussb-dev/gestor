@@ -135,7 +135,9 @@ button.de-cabecera:hover { background: alpha(#a8b8ff, 0.12); color: #eef1ff; }
 .titulo-de-grupo { padding: 0 8px; margin-bottom: 4px; }
 .grupo { font-size: 19.9px; font-weight: 600; }
 .titulo-de-grupo:not(:first-child) { margin-top: 26px; }
-.tarea { padding: 8px; }
+/* El texto ya trae aire en su línea y el botón no: con esto queda lo mismo encima y debajo de cada raya. */
+.tarea { padding: 11px 8px 12px; }
+.tarea .lanzar { margin-bottom: 2px; }
 .tarea.con-raya { border-top: 1px solid alpha(#a8b8ff, 0.14); }
 .hecha { color: #7f8ab2; text-decoration: line-through; }
 .turno { min-width: 19px; min-height: 19px; border-radius: 99px; background: alpha(#f2c14e, 0.15); border: 1px solid alpha(#f2c14e, 0.4); color: #f2c14e; font-size: 15.1px; line-height: 19px; font-weight: 700; margin-top: 1px; }

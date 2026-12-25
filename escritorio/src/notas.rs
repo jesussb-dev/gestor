@@ -69,7 +69,7 @@ fn una_tarea(tarea: &Tarea, turno: Option<usize>, acciones: &Acciones) -> gtk::W
     }
     if tarea.auto && !tarea.hecha {
         let acciones = acciones.clone();
-        let lanzar = boton(Some(trazos::AGENTE), &t("Lanzar agente"), &["boton"], move || acciones(Accion::Pendiente));
+        let lanzar = boton(Some(trazos::AGENTE), &t("Lanzar agente"), &["boton", "lanzar"], move || acciones(Accion::Pendiente));
         lanzar.set_halign(gtk::Align::Start);
         lanzar.set_margin_start(4);
         partes.append(&bajado(4, lanzar));
