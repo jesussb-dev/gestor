@@ -156,6 +156,16 @@ node herramientas/navegador/leyenda.mjs $T                          # todos; cap
 node herramientas/navegador/leyenda.mjs $T 1366x768x16,400x850x24   # solo estos: ancho x alto x letra
 ```
 
+## Pasar de un proyecto a otro
+
+Igual, con la demostración y un Chrome que use la gráfica. Retrasa, multiplica o corta las respuestas desde la página, y
+falla si se pinta un proyecto que no es el elegido, si el sistema de antes sigue girando, si los planetas tardan en salir
+o si no se pueden apuntar:
+
+```bash
+node herramientas/navegador/cambio-de-proyecto.mjs $T # captura en $T
+```
+
 ## Las tarjetas de cifras
 
 Igual, en cualquiera de los dos idiomas (en inglés las palabras son más largas). Recorre todos los proyectos a
