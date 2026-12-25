@@ -70,7 +70,10 @@ export function crearTerminal({ filas, columnas, alTeclear, alCambiarTamano }) {
   const nodo = document.createElement('div');
   nodo.className = 'size-full min-h-0 overflow-hidden';
 
-  const terminal = new Terminal({ ...OPCIONES, rows: filas, cols: columnas });
+  // Sin WebGL, xterm pinta con la letra: si las líneas no se tocan, los dibujos hechos con bloques (la mascota de
+  // Claude Code) salen a franjas.
+  const lineHeight = sinWebgl() ? 1 : OPCIONES.lineHeight;
+  const terminal = new Terminal({ ...OPCIONES, lineHeight, rows: filas, cols: columnas });
   const ajuste = new FitAddon();
   terminal.loadAddon(ajuste);
   // Para diagnosticar un pintado raro desde la consola del navegador (ver `docs/`): `__terminales`
