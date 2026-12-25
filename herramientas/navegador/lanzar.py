@@ -139,4 +139,5 @@ if modo == "falso":
 
 # Los guiones pulsan por el texto en español, sea cual sea el idioma del sistema.
 idioma.elegir(configuracion.datos, "es")
-servidor.main(["--no-abrir", "--puerto", puerto])
+# Con su propio fichero de encuentro: la aplicación de escritorio de la persona no tiene que dar con este ManAgents.
+servidor.main(["--no-abrir", "--puerto", puerto, "--encuentro", str(raiz / "encuentro.json")])

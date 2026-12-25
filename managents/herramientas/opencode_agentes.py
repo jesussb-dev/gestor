@@ -22,7 +22,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from managents import agentes, informe, servicios, sesiones
+from managents import agentes, encuentro, informe, servicios, sesiones
 from managents.herramientas import opencode_base
 from managents.herramientas.base import FalloDeHerramienta
 from managents.idioma import t
@@ -112,6 +112,16 @@ def _casa():
     return pwd.getpwuid(os.getuid()).pw_dir
 
 
+def _sin_la_llave_del_panel(entorno):
+    """Con la llave (`encuentro.py`) el agente podría abrir desde el panel una sesión sin este aislamiento. La carpeta
+    se crea aquí si no está: una ruta que aún no existe no se puede ocultar."""
+    carpeta = encuentro.carpeta(entorno)
+    if carpeta is None:
+        return []
+    carpeta.mkdir(mode=0o700, exist_ok=True)
+    return ["-p", f"InaccessiblePaths={lista_de_rutas([carpeta])}"]
+
+
 def orden_de_lanzamiento(
     identificador, carpeta, worktree, opencode, modelo, nombre, encargo, minutos, conf, entorno, escribibles
 ):
@@ -146,6 +156,7 @@ def orden_de_lanzamiento(
         "ProtectHome=read-only",  # `strict` no toca /home
         "-p",
         f"ReadWritePaths={lista_de_rutas(escribibles)}",
+        *_sin_la_llave_del_panel(entorno),
         "-p",
         f"ExecStartPre={antes}",
         "-p",

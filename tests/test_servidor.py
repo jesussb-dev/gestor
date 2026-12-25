@@ -351,6 +351,12 @@ class ElIdioma(ConServidor):
         self.assertTrue(self.tipo.startswith("text/javascript"), self.tipo)
         return {nombre: json.loads(valor) for nombre, valor in re.findall(r"^export const (\w+) = (.*);$", modulo, re.M)}
 
+    def test_la_aplicacion_recibe_los_mismos_textos_que_la_pagina(self):
+        estado, textos = self.pedir("GET", "/api/textos")
+        self.assertEqual(estado, 200)
+        self.assertEqual(textos, {nombre.lower(): valor for nombre, valor in self.textos().items()})
+        self.assertEqual(self.pedir("GET", "/api/textos", token=None)[0], 403)
+
     def test_elegirlo_cambia_la_pagina_los_textos_y_los_errores_y_se_recuerda(self):
         self.assertIn('<html lang="es">', self.pedir("GET", "/", token=None)[1])
         self.assertEqual(self.pedir("POST", "/api/idioma", {"idioma": "en"}), (200, {"idioma": "en"}))
@@ -1336,7 +1342,7 @@ class Parada(unittest.TestCase):
 
         with (
             mock.patch("managents.idioma._actual", "es"),  # `main` pone el del sistema: que no se quede para otras pruebas
-            mock.patch.dict(servidor.os.environ, {"LC_ALL": "es_ES.UTF-8"}),
+            mock.patch.dict(servidor.os.environ, {"LC_ALL": "es_ES.UTF-8", "XDG_RUNTIME_DIR": ""}),
             mock.patch.object(servidor.config, "cargar", return_value=config.Configuracion(datos=Path("/no/existe"))),
             mock.patch.object(servidor.detectar, "detectar", return_value=([], [])),
             mock.patch.object(servidor, "Panel", return_value=panel),
@@ -1353,7 +1359,7 @@ class Parada(unittest.TestCase):
         detectadas = [mock.sentinel.opencode]
         with (
             mock.patch("managents.idioma._actual", "es"),  # `main` pone el del sistema: que no se quede para otras pruebas
-            mock.patch.dict(servidor.os.environ, {"LC_ALL": "es_ES.UTF-8"}),
+            mock.patch.dict(servidor.os.environ, {"LC_ALL": "es_ES.UTF-8", "XDG_RUNTIME_DIR": ""}),
             mock.patch.object(servidor.config, "cargar", return_value=configuracion),
             mock.patch.object(servidor.detectar, "detectar", return_value=(detectadas, ["no se encuentra «/o/oc»"])) as detectar,
             mock.patch.object(servidor, "Panel", return_value=mock.Mock()) as panel,
@@ -1377,7 +1383,7 @@ class Parada(unittest.TestCase):
                 with (
                     self.subTest(guardado=guardado, del_sistema=del_sistema),
                     mock.patch("managents.idioma._actual", "es"),
-                    mock.patch.dict(servidor.os.environ, {"LC_ALL": del_sistema, "LANGUAGE": ""}),
+                    mock.patch.dict(servidor.os.environ, {"LC_ALL": del_sistema, "LANGUAGE": "", "XDG_RUNTIME_DIR": ""}),
                     mock.patch.object(servidor.config, "cargar", return_value=config.Configuracion(datos=Path(datos))),
                     mock.patch.object(servidor.detectar, "detectar", return_value=([], [])),
                     mock.patch.object(servidor, "Panel", return_value=mock.Mock()),

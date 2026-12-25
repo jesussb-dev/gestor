@@ -31,7 +31,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from managents import agentes, alta, baja, boveda, config, demo, guardian, idioma, informe, lanzador, reglas, servicios, sesiones, terminales, vivo
+from managents import agentes, alta, baja, boveda, config, demo, encuentro, guardian, idioma, informe, lanzador, reglas, servicios, sesiones, terminales, vivo
 from managents.cuota import a_json as cuota_a_json
 from managents.herramientas import FalloDeHerramienta, codex_cuota, detectar
 from managents.herramientas.claude_code import ClaudeCode
@@ -1150,10 +1150,10 @@ def _traducir_pagina(contenido):
     return _HUECO_DE_PAGINA.sub(traducido, contenido)
 
 
-def _textos_de_la_pagina():
-    """El módulo que importa `idioma.js`. Va sin llave, como los demás ficheros: solo lleva textos del repo."""
+def _textos():
+    """El catálogo del idioma de ahora y lo que hace falta para usarlo, para la página y para la aplicación."""
     ahora = idioma.actual()
-    constantes = {
+    return {
         "IDIOMA": ahora,
         "REGION": idioma.IDIOMAS[ahora].region,
         "IDIOMAS": {codigo: uno.nombre for codigo, uno in idioma.IDIOMAS.items()},
@@ -1161,8 +1161,12 @@ def _textos_de_la_pagina():
         "CAMPOS_DE_BITACORA": {campo: idioma.en_todos(campo) for campo in CAMPOS_DE_BITACORA},
         "ENCARGOS": idioma.en_todos("Encargo:"),  # cómo empieza un encargo en un registro de cualquier idioma
     }
+
+
+def _textos_de_la_pagina():
+    """El módulo que importa `idioma.js`. Va sin llave, como los demás ficheros: solo lleva textos del repo."""
     return "".join(
-        f"export const {nombre} = {json.dumps(valor, ensure_ascii=False)};\n" for nombre, valor in constantes.items()
+        f"export const {nombre} = {json.dumps(valor, ensure_ascii=False)};\n" for nombre, valor in _textos().items()
     ).encode()
 
 
@@ -1246,6 +1250,8 @@ class Manejador(BaseHTTPRequestHandler):
                 return panel.cuotas()
             if partes.path == "/api/coste":
                 return panel.costes()
+            if partes.path == "/api/textos":
+                return {nombre.lower(): valor for nombre, valor in _textos().items()}
             consulta = {clave: valores[0] for clave, valores in parse_qs(partes.query).items()}
             if partes.path == "/api/proyecto":
                 return panel.proyecto(_campo(consulta, "nombre", str))
@@ -1437,7 +1443,18 @@ def main(argumentos=None):
     analizador.add_argument(
         "--demo", action="store_true", help=t("probarlo con proyectos inventados, en una carpeta que se borra al salir")
     )
+    analizador.add_argument(
+        "--escritorio", "--desktop", action="store_true", help=t("lo arranca la aplicación de escritorio: no abre el navegador")
+    )
+    analizador.add_argument(
+        "--encuentro", "--rendezvous", type=Path, metavar="FICHERO",
+        help=t("fichero donde apuntar el puerto y la llave para la aplicación de escritorio")
+    )
     opciones = analizador.parse_args(argumentos)
+
+    if opciones.escritorio:
+        # La aplicación lo para con un `kill`: que cierre las sesiones igual que con Ctrl+C.
+        signal.signal(signal.SIGTERM, signal.default_int_handler)
 
     if opciones.demo:
         # Cerrar la ventana de la terminal o un `kill` también tienen que limpiar, como Ctrl+C.
@@ -1458,24 +1475,44 @@ def main(argumentos=None):
     detectadas, avisos = detectar.detectar(configuracion)
     for aviso in avisos:
         print(f"managents: {aviso}", file=sys.stderr)
+    opciones.encuentro = opciones.encuentro or encuentro.ruta()
     _servir(opciones, configuracion, shutil.which("claude") or "claude", detectadas)
+
+
+def _publicar(opciones, puerto, token):
+    """Se apunta para la aplicación de escritorio. La demostración, solo si se le dice dónde: no es la de nadie."""
+    if not opciones.encuentro:
+        return None
+    datos = {"puerto": puerto, "llave": token, "pid": os.getpid(), "escritorio": opciones.escritorio}
+    try:
+        return encuentro.publicar(opciones.encuentro, datos)
+    except OSError as error:
+        print(t("managents: la aplicación de escritorio no podrá encontrarlo: {error}", error=error), file=sys.stderr)
+        return None
 
 
 def _servir(opciones, configuracion, claude, detectadas, al_salir=None):
     token = secrets.token_urlsafe(32)
     panel = Panel(configuracion, claude=claude, detectadas=detectadas)
+    servidor = crear_servidor(panel, token, opciones.puerto)
+    retirar = _publicar(opciones, servidor.server_address[1], token)
+    if opciones.escritorio and not retirar:
+        # Otro se ha apuntado antes: la aplicación usará ese, y este se quedaría en marcha sin que nadie lo viera.
+        servidor.server_close()
+        sys.exit(t("managents: ya hay uno en marcha para la aplicación de escritorio."))
     panel.volcar_todo()
     panel.precalentar()
-    servidor = crear_servidor(panel, token, opciones.puerto)
     direccion = f"http://127.0.0.1:{servidor.server_address[1]}/#t={token}"
     print(t("ManAgents en marcha. Ábrelo con este enlace (vale hasta que lo pares con Ctrl+C):\n\n  {direccion}\n", direccion=direccion), flush=True)
-    if not opciones.no_abrir:
+    if not (opciones.no_abrir or opciones.escritorio):
         webbrowser.open(direccion)
     try:
         servidor.serve_forever()
     except KeyboardInterrupt:
         print(t("\nManAgents parado."))
     finally:
+        if retirar:
+            retirar()
         panel.parar()
         if al_salir:
             al_salir(panel)
