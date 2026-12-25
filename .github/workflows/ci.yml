@@ -36,6 +36,22 @@ jobs:
           package-manager-cache: false
       - run: python -m unittest discover -s tests -t .
 
+  escritorio:
+    name: Aplicación de escritorio
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: escritorio
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgtk-4-dev libadwaita-1-dev libvte-2.91-gtk4-dev
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+
   instalacion:
     name: Instalación con pipx · Python ${{ matrix.python }}
     runs-on: ubuntu-latest

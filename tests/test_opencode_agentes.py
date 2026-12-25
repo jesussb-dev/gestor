@@ -228,6 +228,14 @@ class Lanzar(Base):
         )
         self.assertNotIn(str(self.repo), shlex.split(escribibles))
 
+    def test_no_ve_la_llave_del_panel(self):
+        """Con ella podría abrir desde el panel una sesión que no lleva este aislamiento."""
+        self.agentes.entorno["XDG_RUNTIME_DIR"] = str(self.raiz)
+        self.lanzar()
+        (orden,) = self.lanzadas("systemd-run")
+        self.assertIn(f'InaccessiblePaths="{self.raiz / "managents"}"', orden)
+        self.assertTrue((self.raiz / "managents").is_dir())  # una carpeta que no está no se puede ocultar
+
     def test_si_el_disco_no_queda_de_solo_lectura_no_arranca(self):
         """systemd se salta el aislamiento sin avisar cuando no puede ponerlo: se mira antes de empezar."""
         self.lanzar()

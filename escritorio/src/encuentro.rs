@@ -1,0 +1,124 @@
+//! Dar con el ManAgents en marcha o arrancar uno. El servidor apunta su puerto y su llave en un fichero que solo lee
+//! esta cuenta (`managents/encuentro.py`); si lo que hay apuntado no contesta, es de uno que ya no está.
+
+use std::fs::{self, File};
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use gtk::glib;
+use serde::Deserialize;
+
+use crate::http::Cliente;
+use crate::idioma::{self, t, t_con, Textos};
+
+const ESPERA: Duration = Duration::from_secs(30);
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Apuntado {
+    pub puerto: u16,
+    pub llave: String,
+    pub pid: i32,
+    /// Lo arrancó la aplicación, y le toca pararlo al salir. El que arrancó la persona no se toca.
+    pub escritorio: bool,
+}
+
+pub struct Servidor {
+    pub cliente: Cliente,
+    pub apuntado: Apuntado,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Opciones {
+    /// Con proyectos inventados, en un ManAgents aparte del de siempre.
+    pub demo: bool,
+}
+
+impl Opciones {
+    pub fn fichero(&self) -> PathBuf {
+        let nombre = if self.demo { format!("demo-{}.json", std::process::id()) } else { "panel.json".into() };
+        glib::user_runtime_dir().join("managents").join(nombre)
+    }
+}
+
+/// El que esté en marcha, si contesta. De paso trae el idioma, que hace falta antes de pintar nada.
+pub fn conectar(fichero: &Path) -> Option<Servidor> {
+    let apuntado: Apuntado = serde_json::from_slice(&fs::read(fichero).ok()?).ok()?;
+    let cliente = Cliente::nuevo(apuntado.puerto, &apuntado.llave);
+    idioma::poner(cliente.pedir::<Textos>("/api/textos").ok()?);
+    Some(Servidor { cliente, apuntado })
+}
+
+pub fn conectar_o_arrancar(opciones: &Opciones) -> Result<Servidor, String> {
+    let fichero = opciones.fichero();
+    if let Some(servidor) = conectar(&fichero) {
+        return Ok(servidor);
+    }
+    let casa = glib::home_dir();
+    let registro = glib::user_cache_dir().join("managents").join("escritorio.log");
+    fs::create_dir_all(registro.parent().unwrap()).map_err(|error| error.to_string())?;
+    let salida = File::create(&registro).map_err(|error| error.to_string())?;
+    // Abierta desde el escritorio, KDE no trae ~/.local/bin, que es donde están `managents` y `claude`.
+    let camino = con_carpeta(&std::env::var_os("PATH").unwrap_or_default(), &casa.join(".local/bin"));
+    let orden = std::env::var_os("MANAGENTS_ORDEN").unwrap_or_else(|| "managents".into());
+    let mut lanzado = Command::new(&orden);
+    lanzado.arg("--escritorio").arg("--encuentro").arg(&fichero).env("PATH", camino);
+    if opciones.demo {
+        lanzado.arg("--demo");
+    }
+    // En su propio grupo: un Ctrl+C en la terminal que abrió la ventana no cierra las sesiones.
+    lanzado.process_group(0).stdin(Stdio::null()).stderr(salida.try_clone().map_err(|e| e.to_string())?).stdout(salida);
+    let mut proceso = lanzado.spawn().map_err(|error| {
+        t_con("No se pudo arrancar «{orden}»: {error}", &[("orden", &orden.to_string_lossy()), ("error", &error)])
+    })?;
+
+    let limite = Instant::now() + ESPERA;
+    loop {
+        // Antes de volver a mirar si contesta: si acaba porque otro se apuntó primero, se usa ese.
+        let acabo = proceso.try_wait().ok().flatten().is_some();
+        if let Some(servidor) = conectar(&fichero) {
+            return Ok(servidor);
+        }
+        if acabo || Instant::now() > limite {
+            let _ = proceso.kill();
+            let dicho = fs::read_to_string(&registro).unwrap_or_default();
+            let ultima = dicho.trim_end().lines().last().unwrap_or_default().to_string();
+            let motivo = if ultima.is_empty() { t("no ha dicho por qué") } else { ultima };
+            return Err(t_con("ManAgents no ha arrancado: {motivo}", &[("motivo", &motivo)]));
+        }
+        std::thread::sleep(Duration::from_millis(40));
+    }
+}
+
+fn con_carpeta(camino: &std::ffi::OsStr, carpeta: &Path) -> std::ffi::OsString {
+    if std::env::split_paths(camino).any(|una| una == carpeta) {
+        return camino.into();
+    }
+    let todas = std::iter::once(carpeta.to_path_buf()).chain(std::env::split_paths(camino));
+    std::env::join_paths(todas).unwrap_or_else(|_| camino.into())
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn la_carpeta_se_anade_una_sola_vez() {
+        let con = |camino: &str| con_carpeta(camino.as_ref(), Path::new("/c/bin")).into_string().unwrap();
+        assert_eq!(con("/usr/bin:/bin"), "/c/bin:/usr/bin:/bin");
+        assert_eq!(con("/usr/bin:/c/bin"), "/usr/bin:/c/bin");
+    }
+
+    #[test]
+    fn un_fichero_vacio_o_de_uno_que_ya_no_esta_no_vale() {
+        let fichero = std::env::temp_dir().join(format!("encuentro-{}.json", std::process::id()));
+        let libre = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        for texto in [String::new(), format!(r#"{{"puerto": {libre}, "llave": "x", "pid": 1, "escritorio": true}}"#)] {
+            fs::write(&fichero, texto).unwrap();
+            assert!(conectar(&fichero).is_none());
+        }
+        fs::remove_file(&fichero).unwrap();
+        assert!(conectar(&fichero).is_none());
+    }
+}

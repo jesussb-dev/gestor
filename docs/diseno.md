@@ -62,7 +62,9 @@ Principios:
 | `managents/libro.py`, `cuota.py`, `linea_de_estado.py` | Libro de coste y cuota restante |
 | `managents/herramientas/` | La interfaz común de las herramientas y lo propio de cada una |
 | `managents/servidor.py` | API JSON, ficheros estáticos y arranque |
+| `managents/encuentro.py` | Apunta el puerto y la llave para la aplicación de escritorio |
 | `managents/web/` | La interfaz |
+| `escritorio/` | La aplicación de escritorio, en Rust; en construcción ([qué falta](../escritorio/PARIDAD.md)) |
 
 ## La bóveda
 
@@ -389,6 +391,10 @@ Añadir otro es su línea en `managents/idioma.py`, su catálogo, sus textos lar
 - La API recibe proyectos, identificadores y acciones, y los busca entre lo que el servidor conoce. La
   única entrada libre son las pulsaciones hacia una terminal que abrió el panel
   ([por qué](diseno-sesion-en-navegador.md#seguridad)).
+- Para que la aplicación de escritorio lo encuentre, el servidor apunta su puerto y su llave en
+  `$XDG_RUNTIME_DIR/managents/panel.json`, que solo lee esta cuenta, y lo vacía al parar. Otro proceso de la misma
+  cuenta puede leerlo, como ya podía leer la llave del navegador: por eso el panel no deja aflojar las reglas. El
+  agente de OpenCode, que trabaja aislado, no ve esa carpeta. La demostración no se apunta.
 - Los ficheros estáticos son una lista cerrada que se lee al arrancar; tras cambiar la web hay que
   reiniciar `managents`. La política de contenido solo admite recursos propios.
 - El Markdown de la bóveda se muestra escapado.
@@ -412,6 +418,7 @@ Todas las rutas de `/api/` exigen la llave. Las de la terminal están en el docu
 | `GET /api/agentes?nombre=`, `GET /api/agente?nombre=&id=` | Agentes de un proyecto; registro de uno |
 | `POST /api/agente` | `lanzar`, `parar`, `adjuntar`, `conservar` o `borrar` |
 | `GET /api/informe?nombre=&id=` (o `&fichero=`) | Informe de un agente, o uno guardado |
+| `GET /api/textos` | El catálogo del idioma de ahora, para la aplicación de escritorio |
 | `GET /api/cuota`, `GET /api/coste` | Cuota restante; coste por proyecto |
 | `POST /api/idioma` | Cambiar el idioma y recordarlo |
 
@@ -440,6 +447,11 @@ mensaje dice cuál es. Hay un ejemplo en
 **Instalación.** El paquete se instala con pipx y no tiene dependencias. Necesita Python 3.11, la
 primera versión con `termios.tcsetwinsize`, que usa la terminal del panel. La web, la demostración, los
 textos de cada idioma y el plugin de OpenCode van dentro como datos; una prueba comprueba que no se quede fuera ningún fichero.
+
+**Aplicación de escritorio.** Va aparte del paquete de pipx, que sigue sin dependencias. Es otra cara del mismo servidor:
+se conecta al que esté en marcha o arranca uno con `managents --escritorio`, así que la web y la aplicación ven las
+mismas sesiones. Se compila en `escritorio/` con Rust, GTK 4.14, libadwaita 1.5 y VTE 0.76 (las versiones de Ubuntu 24.04)
+o posteriores.
 
 **Demostración.** `managents --demo` monta en una carpeta temporal una bóveda, sesiones, costes y cuota
 inventados. En lugar de Claude Code abre un programa que simula un turno, así que no gasta tokens ni
