@@ -235,8 +235,11 @@ function pintarBarra() {
       proyecto.tiene_ficha
         ? h('span', {
           clase: 'min-w-6 rounded-full bg-niebla/15 px-1.5 text-center text-xs font-semibold tabular-nums text-tinta-2 group-aria-[current=true]:bg-oro group-aria-[current=true]:text-oro-tinta',
-          title: plural(proyecto.tareas_abiertas, t('tarea abierta'), t('tareas abiertas')),
-        }, proyecto.tareas_abiertas)
+          title: [
+            plural(proyecto.planetas, t('sesión'), t('sesiones')),
+            plural(proyecto.tareas_abiertas, t('tarea abierta'), t('tareas abiertas')),
+          ].join(' · '),
+        }, proyecto.planetas)
         : h('span', { clase: 'rounded-full border border-dashed border-niebla/30 px-2 text-xs font-normal text-tinta-3' }, t('sin ficha')));
   }), h('button', {
     clase: 'sticky right-0 z-10 grid size-7 shrink-0 place-items-center self-center rounded-full border border-dashed border-niebla/30 bg-abismo text-tinta-2 transition-colors hover:border-oro hover:text-oro',
@@ -273,7 +276,8 @@ function barrasDeCoste(sesiones) {
 }
 
 function indicadores(d) {
-  const pesadas = d.sesiones.filter(esPesada).length;
+  const todas = enLista(d);
+  const pesadas = todas.filter(esPesada).length;
   const abiertas = d.tareas.filter((tarea) => !tarea.hecha);
   const coste = d.sesiones.reduce((suma, sesion) => suma + (sesion.coste || 0), 0);
   const etiqueta = (texto) => h('p', { clase: 'text-xs text-tinta-3' }, texto);
@@ -296,7 +300,7 @@ function indicadores(d) {
   return h('div', { clase: 'mt-4 @container' }, h('div', { clase: 'grid grid-cols-1 gap-2.5 @min-[17rem]:grid-cols-2', 'data-indicadores': d.nombre },
     h('div', { clase: TARJETA },
       etiqueta(t('Sesiones')),
-      h('div', { clase: 'mt-1 flex items-center justify-between gap-2' }, cifra(d.sesiones.length), rosco(pesadas, d.sesiones.length)),
+      h('div', { clase: 'mt-1 flex items-center justify-between gap-2' }, cifra(todas.length), rosco(pesadas, todas.length)),
       h('p', { clase: pesadas ? 'mt-1.5 text-xs text-coral' : 'mt-1.5 text-xs text-tinta-2' },
         !d.sesiones.length ? t('Ninguna todavía') : pesadas === 1 ? t('1 pasa de {tokens}', { tokens: enMiles(estado.aviso) }) : pesadas ? t('{n} pasan de {tokens}', { n: pesadas, tokens: enMiles(estado.aviso) }) : t('Ninguna pasa de {tokens}', { tokens: enMiles(estado.aviso) }))),
     h('div', { clase: TARJETA },
@@ -498,19 +502,29 @@ function etiquetaDeHerramienta(sesion, titulo = t('Sesión de {herramienta}: «R
   }, nombreDeHerramienta(sesion.herramienta));
 }
 
-// Las sesiones del proyecto que el panel tiene abiertas y vivas, por su identificador.
-function sesionesAbiertas() {
-  const abiertas = modoSesion ? modoSesion.abiertas() : [];
-  return new Set(abiertas.filter((terminal) => terminal.viva && terminal.sesion).map((terminal) => terminal.sesion));
+// El planeta de una sesión: el de su hilo, que con `/clear` sigue siendo el mismo. Nada, si aún no está en la lista.
+function planetaDe(id) {
+  const sesion = estado.detalle && estado.detalle.sesiones.find((una) => una.id === id);
+  return sesion ? sesion.hilo : null;
 }
+
+// Una fila por planeta: su sesión más reciente, con el coste de todas las que enlaza `/clear`.
+function enLista(d) {
+  const porId = new Map(d.sesiones.map((sesion) => [sesion.id, sesion]));
+  return d.planetas.map((planeta) => ({ ...porId.get(planeta.sesion), coste: planeta.coste, cuantas: planeta.sesiones }));
+}
+
+// Lo que el panel tiene abierto y vivo: de cada hilo, la sesión que hay en su terminal. Tras un `/clear` es una que
+// aún puede no estar en la lista.
+const sesionesAbiertas = () => (modoSesion ? modoSesion.planetasAbiertos() : new Map());
 
 // «Reanudar» abre la sesión dentro del panel; el botón de al lado, en Konsole.
 // Si ya está abierta en el panel, «Volver» lleva a su pestaña.
 function botonesDeReanudar(sesion, abiertas = sesionesAbiertas()) {
-  if (abiertas.has(sesion.id)) {
+  if (abiertas.has(sesion.hilo)) {
     const volver = h('button', { clase: `${BOTON} border-verde/50`, type: 'button', title: t('Esta sesión está abierta en el panel') },
       h('span', { clase: `size-1.5 rounded-full ${BRILLO_VERDE}` }), t('Volver'));
-    volver.addEventListener('click', () => abrirDentro(volver, '/api/sesion', { reanudar: sesion.id }));
+    volver.addEventListener('click', () => abrirDentro(volver, '/api/sesion', { reanudar: abiertas.get(sesion.hilo) }));
     return h('span', { clase: 'inline-flex items-center gap-1.5' }, volver);
   }
   const reanudar = h('button', { clase: BOTON, type: 'button' }, icono(REPRODUCIR, 13), t('Reanudar'));
@@ -525,7 +539,7 @@ function botonesDeReanudar(sesion, abiertas = sesionesAbiertas()) {
 
 // Solo las de una herramienta que sabe borrarlas, y no la que está abierta en el panel.
 function botonDeBorrar(sesion, abiertas) {
-  if (!sesion.borrable || abiertas.has(sesion.id)) return null;
+  if (!sesion.borrable || abiertas.has(sesion.hilo)) return null;
   return h('button', {
     clase: `${BOTON_ICONO} hover:border-coral hover:text-coral`, type: 'button',
     title: t('Borrar esta conversación'), 'aria-label': t('Borrar esta conversación'), 'data-foco': `pedir-borrar-${sesion.id}`,
@@ -556,9 +570,10 @@ async function borrarSesion(sesion) {
 
 function pintarSesiones() {
   const d = estado.detalle;
-  const maximo = maximoDe(d.sesiones);
+  const todas = enLista(d);
+  const maximo = maximoDe(todas);
   const abiertas = sesionesAbiertas();
-  const filtradas = d.sesiones.filter((sesion) => coincide(textoDeSesion(sesion)));
+  const filtradas = todas.filter((sesion) => coincide(textoDeSesion(sesion)));
   if (estado.orden === 'contexto') filtradas.sort((a, b) => (b.contexto || 0) - (a.contexto || 0));
   else if (estado.orden === 'coste') filtradas.sort((a, b) => (b.coste || 0) - (a.coste || 0));
 
@@ -594,7 +609,7 @@ function pintarSesiones() {
       'data-id': sesion.id,
       'data-elegida': estado.sesion === sesion.id ? 'true' : 'false',
       on: {
-        pointerenter: () => escena && escena.resaltar(sesion.id),
+        pointerenter: () => escena && escena.resaltar(sesion.hilo),
         pointerleave: () => escena && escena.resaltar(null),
       },
     }, elegir,
@@ -603,7 +618,10 @@ function pintarSesiones() {
     estado.borrando === sesion.id && confirmarBorrado({
       clase: 'mb-2 w-full',
       foco: `borrar-${sesion.id}`,
-      texto: t('¿Borrar esta conversación? No se puede deshacer: ya no se podrá reanudar. Su coste sigue en el libro.'),
+      texto: [
+        t('¿Borrar esta conversación? No se puede deshacer: ya no se podrá reanudar. Su coste sigue en el libro.'),
+        ...(sesion.cuantas > 1 ? [t('Se borra solo la última: aquí quedará la de antes de su /clear.')] : []),
+      ].join(' '),
       alBorrar: () => borrarSesion(sesion),
       alCancelar: () => { estado.borrando = null; pintarSesiones(); panelSesiones.querySelector(`[data-foco="pedir-borrar-${sesion.id}"]`)?.focus(); },
     }));
@@ -626,9 +644,9 @@ function pintarSesiones() {
   panelSesiones.replaceChildren(
     h('header', { clase: 'flex flex-none flex-wrap items-center gap-2.5 border-b border-niebla/15 px-5 py-3' },
       h('h2', { clase: 'font-bold' }, t('Sesiones')),
-      d.sesiones.length > 0 && h('span', { clase: 'rounded-full bg-niebla/12 px-2 text-xs font-semibold tabular-nums text-tinta-2' },
-        estado.busqueda ? t('{n} de {total}', { n: filtradas.length, total: d.sesiones.length }) : d.sesiones.length),
-      d.sesiones.length > 1 && orden),
+      todas.length > 0 && h('span', { clase: 'rounded-full bg-niebla/12 px-2 text-xs font-semibold tabular-nums text-tinta-2' },
+        estado.busqueda ? t('{n} de {total}', { n: filtradas.length, total: todas.length }) : todas.length),
+      todas.length > 1 && orden),
     // Lo que no se pudo leer (la base de OpenCode, por ejemplo): la lista sigue con lo demás.
     ...((d.aviso_sesiones || []).length ? [h('div', { clase: 'flex-none border-b border-niebla/15 px-5 py-2 text-xs text-coral', role: 'status' },
       d.aviso_sesiones.map((aviso) => h('p', {}, aviso)))] : []),
@@ -636,8 +654,8 @@ function pintarSesiones() {
   panelSesiones.querySelector('[data-desplaza]').scrollTop = altura;
 
   if (escena) {
-    escena.filtrar(estado.busqueda ? new Set(filtradas.map((sesion) => sesion.id)) : null);
-    escena.marcarAbiertas(abiertas);
+    escena.filtrar(estado.busqueda ? new Set(filtradas.map((sesion) => sesion.hilo)) : null);
+    escena.marcarAbiertas(abiertas.keys());
   }
 }
 
@@ -649,12 +667,15 @@ function elegirSesion(id, desdeLaEscena = false) {
     fila.querySelector('.fila').setAttribute('aria-pressed', elegida ? 'true' : 'false');
     if (elegida && desdeLaEscena) fila.scrollIntoView({ block: 'nearest', behavior: reducido ? 'auto' : 'smooth' });
   }
-  if (escena) escena.seleccionar(id);
+  if (escena) escena.seleccionar(planetaDe(id));
 }
 
 if (escena) {
-  escena.alElegir = (id) => elegirSesion(id, true);
-  escena.alSobrevolar = (id) => {
+  // En la lista, un planeta es su sesión más reciente.
+  const masReciente = (id) => estado.detalle?.planetas.find((planeta) => planeta.id === id)?.sesion ?? null;
+  escena.alElegir = (planeta) => elegirSesion(masReciente(planeta), true);
+  escena.alSobrevolar = (planeta) => {
+    const id = masReciente(planeta);
     for (const fila of panelSesiones.querySelectorAll('li[data-id]')) fila.dataset.sobre = fila.dataset.id === id ? 'true' : 'false';
   };
 }
@@ -1495,10 +1516,11 @@ function cambiarPestana(id) {
 
 function sesionesEncontradas(d) {
   const abiertas = sesionesAbiertas();
-  const encontradas = d.sesiones.filter((sesion) => coincide(textoDeSesion(sesion)));
+  const todas = enLista(d);
+  const encontradas = todas.filter((sesion) => coincide(textoDeSesion(sesion)));
   return h('section', { clase: 'mt-6 border-t border-niebla/12 pt-4', 'aria-label': t('Sesiones encontradas') },
     h('h3', { clase: 'mb-1.5 flex items-center gap-2 px-2 text-xs font-semibold text-tinta-3' }, t('Sesiones'),
-      h('span', { clase: 'rounded-full bg-niebla/12 px-1.5 text-xs tabular-nums' }, t('{n} de {total}', { n: encontradas.length, total: d.sesiones.length }))),
+      h('span', { clase: 'rounded-full bg-niebla/12 px-1.5 text-xs tabular-nums' }, t('{n} de {total}', { n: encontradas.length, total: todas.length }))),
     encontradas.length
       ? h('ul', { clase: 'grid gap-0.5' }, encontradas.map((sesion) => h('li', {
         clase: 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-niebla/6',
@@ -1563,8 +1585,8 @@ function pintarTodo() {
   pintarLateral(true);
   pintarTareasDeSesion();
   if (escena) {
-    escena.mostrar({ proyecto: estado.detalle.nombre, sesiones: estado.detalle.sesiones, umbral: estado.aviso });
-    escena.seleccionar(estado.sesion);
+    escena.mostrar({ proyecto: estado.detalle.nombre, planetas: estado.detalle.planetas, umbral: estado.aviso });
+    escena.seleccionar(planetaDe(estado.sesion));
   }
 }
 
@@ -1700,9 +1722,15 @@ async function cargar() {
         h('button', { clase: `${BOTON} mt-2`, type: 'button', 'data-foco': 'proyecto-nuevo', on: { click: abrirAlta } }, icono(MAS, 14), t('Crear el primero')));
       return;
     }
-    estado.detalle = await api(`/api/proyecto?nombre=${encodeURIComponent(estado.elegido)}`);
-    if (!estado.detalle.sesiones.some((sesion) => sesion.id === estado.sesion)) estado.sesion = null;
-    estado.costes = (await api('/api/coste').catch((error) => { if (error instanceof SinLlave) throw error; return { proyectos: {} }; })).proyectos;
+    const elegido = estado.elegido;
+    const detalle = await api(`/api/proyecto?nombre=${encodeURIComponent(elegido)}`);
+    const costes = await api('/api/coste').catch((error) => { if (error instanceof SinLlave) throw error; return { proyectos: {} }; });
+    // Mientras llegaba se ha pasado a otro proyecto: lo pinta su propia carga. Pintar este taparía el elegido.
+    if (estado.elegido !== elegido) return;
+    estado.detalle = detalle;
+    estado.costes = costes.proyectos;
+    // La elegida puede haber dejado paso a otra con un `/clear`: se sigue en su hilo.
+    estado.sesion = detalle.planetas.find((planeta) => planeta.id === planetaDe(estado.sesion))?.sesion ?? null;
     cargarCuota().catch(() => {});
     pintarTodo();
     vigilar();
@@ -1811,11 +1839,19 @@ async function elegir(nombre) {
   estado.anteriores = false;
   if (dialogo.open) dialogo.close();
   guardado('managents-proyecto', nombre);
+  if (escena) escena.despedir();
   try {
     await cargar();
+    if (estado.elegido !== nombre) return;
     for (const zona of cabina.querySelectorAll('[data-desplaza]')) zona.scrollTop = 0;
     window.scrollTo(0, 0);
   } catch (error) {
+    if (estado.elegido !== nombre) return;
+    // Sigue a la vista el de antes: que se pueda volver a pulsar el que ha fallado.
+    if (estado.detalle) {
+      estado.elegido = estado.detalle.nombre;
+      pintarTodo();
+    }
     fallo(error);
   }
 }
@@ -2215,7 +2251,7 @@ if (!estado.llave) fallo(new SinLlave());
 else {
   const modoRecordado = guardado('managents-modo');
   modoSesion = crearModoSesion({
-    llave: estado.llave, api, avisar, fallo, guardado, clases: { PANEL }, escena,
+    llave: estado.llave, api, avisar, fallo, guardado, clases: { PANEL }, escena, planetaDe,
     alCambiar: alCambiarTerminales,
     alQuedarVacio: () => { if (estado.modo === 'sesion') cambiarModo('cabina'); },
     alPerderLlave: () => fallo(new SinLlave()),
