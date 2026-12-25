@@ -128,6 +128,12 @@ En Firefox el pintado con WebGL está apagado, porque en algunos equipos interca
 Sin WebGL el interlineado es 1, para que los dibujos hechos con bloques no salgan a franjas.
 `?sinwebgl=0` lo enciende y `?sinwebgl=1` lo apaga en cualquier navegador.
 
+Los anchos de los caracteres salen del complemento `unicode-graphemes`: los que trae xterm son de Unicode 6 y dan
+una columna a los emojis, a los que Claude Code da dos; al repintar por partes, quedaban letras de más en esas líneas.
+
+Las tildes en Firefox no pasan por la composición de xterm, que espera otros códigos de tecla y escribía « aá» por
+«á»: `terminal.js` deja fuera esas teclas y manda el resultado del suceso `input`.
+
 ## «En vivo»
 
 | Dato | Qué se enseña | De dónde sale |

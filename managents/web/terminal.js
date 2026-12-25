@@ -5,6 +5,7 @@
 import { Terminal } from '/vendor/xterm/xterm.js';
 import { FitAddon } from '/vendor/xterm/addon-fit.js';
 import { WebglAddon } from '/vendor/xterm/addon-webgl.js';
+import { UnicodeGraphemesAddon } from '/vendor/xterm/addon-unicode-graphemes.js';
 
 export const TEMA = {
   background: '#030511', foreground: '#eef1ff', cursor: '#f2c14e', cursorAccent: '#030511',
@@ -29,8 +30,11 @@ const OPCIONES = {
   minimumContrastRatio: 7,
   cursorBlink: true,
   scrollback: 10000,
+  allowProposedApi: true, // lo pide el complemento de anchos (`terminal.unicode`)
   theme: TEMA,
 };
+
+const ES_FIREFOX = /firefox/i.test(navigator.userAgent);
 
 // WebGL en Firefox (159, Intel, Wayland) pinta la terminal con el rojo y el azul cambiados (la
 // mascota de Claude Code sale azul) y parpadea con esos tonos hasta que se mueve la ventana; el
@@ -46,7 +50,7 @@ function sinWebgl() {
   } catch {
     // sin almacenamiento: se decide por el navegador
   }
-  return /firefox/i.test(navigator.userAgent);
+  return ES_FIREFOX;
 }
 
 // Lo último que midió el hueco (`filas,columnas`), también entre recargas: el panel lo manda en sus
@@ -76,6 +80,9 @@ export function crearTerminal({ filas, columnas, alTeclear, alCambiarTamano }) {
   const terminal = new Terminal({ ...OPCIONES, lineHeight, rows: filas, cols: columnas });
   const ajuste = new FitAddon();
   terminal.loadAddon(ajuste);
+  // Los anchos de xterm son de Unicode 6: a un emoji le da una columna y Claude Code cuenta dos. Al repintar
+  // solo lo que cambia, el resto de la línea caía descolocado y quedaban letras de más.
+  terminal.loadAddon(new UnicodeGraphemesAddon());
   // Para diagnosticar un pintado raro desde la consola del navegador (ver `docs/`): `__terminales`
   // lista las terminales abiertas; no lo usa nada del panel.
   (window.__terminales ||= []).push(terminal);
@@ -128,8 +135,24 @@ export function crearTerminal({ filas, columnas, alTeclear, alCambiarTamano }) {
   terminal.onData((texto) => alTeclear(texto));
   terminal.onResize(() => { if (abierta) avisarTamano(); });
 
+  // Tildes en Firefox. Las teclas de una composición (´ y luego la letra) llegan con su código de siempre y no
+  // con el 229 que espera xterm, que las tomaba por sueltas: «á» se escribía « aá». Aquí no pasan, y su
+  // resultado, que llega después en un `input` tras una tecla 229, se manda tal cual. Se vacía el campo para
+  // que xterm, que también lo mira al acabar la composición, no lo mande otra vez.
+  let compuesta = false;
+  function alComponer(evento) {
+    if (!compuesta || evento.isComposing || evento.inputType !== 'insertText' || !evento.data) return;
+    compuesta = false;
+    terminal.textarea.value = '';
+    terminal.input(evento.data);
+  }
+
   // Ctrl+Mayús+C copia la selección y no llega a la sesión. Pegar lo hace el navegador.
   terminal.attachCustomKeyEventHandler((evento) => {
+    if (ES_FIREFOX && evento.type === 'keydown') {
+      compuesta = evento.keyCode === 229 && !evento.isComposing;
+      if (compuesta || evento.isComposing || evento.key === 'Dead') return false;
+    }
     if (!(evento.ctrlKey && evento.shiftKey && evento.code === 'KeyC')) return true;
     if (evento.type === 'keydown') {
       evento.preventDefault();
@@ -142,6 +165,7 @@ export function crearTerminal({ filas, columnas, alTeclear, alCambiarTamano }) {
   function mostrar() {
     if (!abierta) {
       terminal.open(nodo);
+      if (ES_FIREFOX) terminal.textarea.addEventListener('input', alComponer);
       abierta = true;
     }
     cargarWebgl();

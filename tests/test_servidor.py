@@ -270,6 +270,7 @@ class Seguridad(ConServidor):
             ("/vendor/xterm/xterm.js", "Terminal"),
             ("/vendor/xterm/addon-fit.js", "FitAddon"),
             ("/vendor/xterm/addon-webgl.js", "WebglAddon"),
+            ("/vendor/xterm/addon-unicode-graphemes.js", "UnicodeGraphemesAddon"),
             ("/terminal.js", "crearTerminal"),
         ):
             estado, contenido = self.pedir("GET", ruta, token=None)
