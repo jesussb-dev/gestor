@@ -769,7 +769,7 @@ impl Panel {
                 ],
             );
             self.notas.ver("tareas");
-            self.notas.poner("tareas", &desplazable(&falta, "del-proyecto"));
+            self.notas.poner("tareas", &desplazable(&falta, "sin-notas"));
         }
     }
 
