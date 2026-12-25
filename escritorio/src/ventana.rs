@@ -3,25 +3,29 @@
 //! modo sesión, la terminal y, a su lado, «En vivo» o las tareas.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use adw::prelude::*;
 use gtk::{gio, glib};
 use serde_json::{json, Value};
 
-use crate::cabecera::Cabecera;
-use crate::datos::{self, Abierta, Costes, Cuotas, Detalle, Proyectos, Servicios, Vivo};
+use crate::cabecera::{nombre_de_herramienta, Cabecera};
+use crate::datos::{self, Abierta, Cargando, Costes, Cuotas, Detalle, Proyecto, Proyectos, Servicios, Vivo};
+use crate::encuentro::{self, Opciones};
 use crate::escena::{color_de_proyecto, Escena};
 use crate::flujo::{self, Aviso, Suceso, REINTENTOS};
 use crate::http::{con_consulta, Cliente, Fallo};
 use crate::idioma::{t, t_con};
 use crate::piezas::{
-    boton_de_icono, columna, cuenta, etiqueta, fila, icono, luz, muelle, parrafo, recortada, trazos, vaciar, TINTA_3, VERDE,
+    barra, boton_con, boton_de_icono, columna, cuenta, etiqueta, fila, icono, luz, muelle, parrafo, recortada, trazos, vaciar,
+    CORAL, TINTA_3, VERDE,
 };
+use crate::recuerdo::{self, Recuerdo};
 use crate::sesiones::{Centro, Contenido};
-use crate::terminal::{Cola, Terminal};
+use crate::terminal::{Cola, Despues, Envio, Terminal};
 use crate::{identidad, notas, vivo};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -40,9 +44,21 @@ pub enum Accion {
     VerSesiones,
     Actualizar,
     Nueva,
+    /// La última sesión de la carpeta, con una herramienta que sepa seguirla.
+    Continuar,
     Reanudar(String),
+    /// En la terminal de siempre: una sesión que reanudar o, sin ella, una nueva.
+    EnKonsole(Option<String>),
+    /// Con cuál se abre la sesión nueva de este proyecto; si no se puede usar, por qué.
+    ElegirHerramienta(String),
+    CancelarCarga,
+    /// Si está viva, la primera vez pregunta.
     Cerrar(String),
     CerrarLaVista,
+    /// ManAgents ha dejado de contestar: arrancar otro.
+    Arrancar,
+    /// Cerrar la ventana y también las sesiones.
+    Salir,
     Ensanchar,
     /// Una de las caras de la columna de la derecha: vivo, tareas, bitacora o ficha.
     VerCara(String),
@@ -56,17 +72,43 @@ struct Sesion {
     datos: datos::Terminal,
     vivo: Option<Vivo>,
     terminal: Terminal,
+    /// Si está viva, para lo que se teclea: a una terminada no se le manda nada.
+    escucha: Rc<Cell<bool>>,
     /// Ha salido en la foto que está llegando.
     vista: bool,
+    /// Su planeta, que con `/clear` sigue siendo el mismo.
+    planeta: Option<String>,
 }
+
+/// La sesión viva que se ha pedido cerrar una vez: su botón dice «¿Cerrar?» un momento.
+#[derive(Debug, Clone, PartialEq)]
+struct PorCerrar {
+    id: String,
+    /// Desde la cabecera de la terminal, y no desde su pestaña.
+    de_cabecera: bool,
+}
+
+/// Lo que dura el «¿Cerrar?».
+const CONFIRMAR: Duration = Duration::from_secs(4);
+/// Tras abrir una sesión, lo que se tarda en atender otra petición igual: es un doble clic.
+const DOBLE_CLIC: Duration = Duration::from_millis(1500);
+/// Cada cuánto se pregunta si la herramienta ya ha instalado lo de sus plugins, y lo que suele tardar (en segundos).
+const CADA_CARGA: Duration = Duration::from_millis(1500);
+const CARGA_SUELE: f64 = 180.0;
+/// La línea de estado de Claude Code apunta la cuota poco después de acabar el turno: se pide ahora y otra vez luego.
+const CUOTA_LUEGO: Duration = Duration::from_secs(4);
 
 struct Panel {
     cliente: Arc<Cliente>,
+    opciones: Opciones,
     ventana: adw::ApplicationWindow,
     avisos: adw::ToastOverlay,
+    ultimo_aviso: RefCell<Option<adw::Toast>>,
     corte: adw::Banner,
+    /// Lo que se ve mientras la herramienta instala lo de sus plugins.
+    carga: gtk::Box,
     cabecera: Cabecera,
-    escena: Option<Escena>,
+    escena: Option<Rc<Escena>>,
     vistas: gtk::Stack,
     // La cabina.
     identidad: gtk::Box,
@@ -76,10 +118,14 @@ struct Panel {
     con_notas: adw::OverlaySplitView,
     // El modo sesión.
     titulo: gtk::Box,
+    pie: gtk::Box,
     terminales: gtk::Stack,
+    /// Una terminal sin sesión: dice cuánto cabe antes de abrir la primera.
+    probeta: Terminal,
     lado: Caras,
     con_lado: adw::OverlaySplitView,
     ensanchar: gtk::Button,
+    cierre: gtk::Button,
     acciones: Acciones,
     proyectos: RefCell<Proyectos>,
     costes: RefCell<Costes>,
@@ -88,9 +134,21 @@ struct Panel {
     servicios: RefCell<Servicios>,
     sesiones: RefCell<Vec<Sesion>>,
     vista: RefCell<Vista>,
-    /// La sesión que se vio la última vez.
-    ultima: RefCell<Option<String>>,
+    /// Lo de la última vez, hasta que llega la primera foto; y lo que se guarda para la siguiente.
+    al_empezar: RefCell<Option<Recuerdo>>,
+    recuerdo: RefCell<Recuerdo>,
     en_foto: Cell<bool>,
+    /// Por qué no se habla con ManAgents, si no se habla.
+    cortado: RefCell<Option<Fallo>>,
+    por_cerrar: RefCell<Option<PorCerrar>>,
+    /// Lo elegido en «Abrir con» para cada proyecto, y la que se ha pulsado sin que se pueda usar.
+    herramienta_de: RefCell<HashMap<String, String>>,
+    motivo_de: RefCell<HashMap<String, String>>,
+    /// Cada petición de abrir deja sin efecto la espera de la anterior.
+    espera: Cell<u64>,
+    pedida: RefCell<Option<(String, Value)>>,
+    /// Lo que no ha llegado a una terminal, desde el hilo de sus teclas.
+    perdidas: async_channel::Sender<(String, Fallo)>,
     /// Lo que enseña cada parte: si no cambia, no se vuelve a pintar (se perdería el clic que estuviera a medias).
     pintado: RefCell<[String; 3]>,
 }
@@ -116,6 +174,8 @@ impl Caras {
             }
             let boton = gtk::ToggleButton::builder().child(&dentro).active(botones.is_empty()).build();
             boton.set_group(botones.first().map(|(_, primero)| primero));
+            // Con el ratón no se queda el teclado, que es de la terminal.
+            boton.set_focus_on_click(false);
             let (suya, cual) = (pila.downgrade(), *cual);
             boton.connect_toggled(move |boton| {
                 if let Some(pila) = suya.upgrade().filter(|_| boton.is_active()) {
@@ -136,6 +196,10 @@ impl Caras {
         if let Some((_, boton)) = self.botones.iter().find(|(suya, _)| *suya == cual) {
             boton.set_active(true);
         }
+    }
+
+    fn se_ve(&self, cual: &str) -> bool {
+        self.pila.visible_child_name().is_some_and(|suya| suya == cual)
     }
 
     fn poner(&self, cual: &str, contenido: &gtk::Widget) {
@@ -212,7 +276,7 @@ fn partida(
 }
 
 /// Pone el contenido de la ventana. Llamar una vez, con el servidor ya contestando.
-pub fn montar(ventana: &adw::ApplicationWindow, cliente: Arc<Cliente>, con_escena: bool) -> Acciones {
+pub fn montar(ventana: &adw::ApplicationWindow, cliente: Arc<Cliente>, opciones: Opciones, con_escena: bool) -> Acciones {
     let hueco: Rc<RefCell<std::rc::Weak<Panel>>> = Rc::default();
     let suyo = hueco.clone();
     let acciones: Acciones = Rc::new(move |accion| {
@@ -245,14 +309,23 @@ pub fn montar(ventana: &adw::ApplicationWindow, cliente: Arc<Cliente>, con_escen
     titulo.set_hexpand(true);
     let boton_de_cabecera = |trazo, rotulo: String, accion: Accion| {
         let suyas = acciones.clone();
-        boton_de_icono(trazo, 16, &rotulo, &["de-cabecera"], move || suyas(accion.clone()))
+        let boton = boton_de_icono(trazo, 16, &rotulo, &["de-cabecera"], move || suyas(accion.clone()));
+        boton.set_focus_on_click(false);
+        boton
     };
     let ensanchar = boton_de_cabecera(trazos::ENSANCHAR, t("Terminal a todo lo ancho"), Accion::Ensanchar);
-    let cerrar = boton_de_cabecera(trazos::ASPA, t("Cerrar la sesión"), Accion::CerrarLaVista);
-    let arriba = fila(2, &[titulo.upcast_ref(), ensanchar.upcast_ref(), cerrar.upcast_ref()]);
+    let cierre = boton_de_cabecera(trazos::ASPA, t("Cerrar la sesión"), Accion::CerrarLaVista);
+    let copia = copia_la_seleccion();
+    copia.set_visible(false);
+    let arriba = fila(2, &[titulo.upcast_ref(), copia.upcast_ref(), ensanchar.upcast_ref(), cierre.upcast_ref()]);
     arriba.add_css_class("cabecera-de-terminal");
     let terminales = gtk::Stack::builder().vexpand(true).css_classes(["de-terminal"]).build();
-    let de_la_terminal = columna(0, &[arriba.upcast_ref(), terminales.upcast_ref()]);
+    let probeta = Terminal::nueva(24, 80, |_| {}, |_, _| {});
+    terminales.add_named(&probeta.nodo, Some("probeta"));
+    let pie = fila(11, &[]);
+    pie.add_css_class("pie-de-terminal");
+    pie.set_visible(false);
+    let de_la_terminal = columna(0, &[arriba.upcast_ref(), terminales.upcast_ref(), pie.upcast_ref()]);
     de_la_terminal.add_css_class("panel");
     de_la_terminal.set_overflow(gtk::Overflow::Hidden);
     con_aire(&de_la_terminal, [15, 0, 19, 19]);
@@ -266,12 +339,17 @@ pub fn montar(ventana: &adw::ApplicationWindow, cliente: Arc<Cliente>, con_escen
     vistas.add_named(&con_identidad, Some("cabina"));
     vistas.add_named(&con_lado, Some("sesion"));
     let cabecera = Cabecera::nueva(&acciones);
-    let corte = adw::Banner::new(&Fallo::SinRespuesta.to_string());
+    let corte = adw::Banner::builder().button_label(t("Arrancarlo otra vez")).build();
+    let suyas = acciones.clone();
+    corte.connect_button_clicked(move |_| suyas(Accion::Arrancar));
     let encima = columna(0, &[cabecera.nodo.upcast_ref(), corte.upcast_ref(), vistas.upcast_ref()]);
 
     // Al fondo, la escena; mientras no se ve, el degradado de la web.
     let paneles = [del_proyecto.clone().upcast(), centro.panel.clone().upcast(), notas.nodo.clone().upcast()];
-    let escena = con_escena.then(|| Escena::nueva(centro.visor.upcast_ref(), centro.leyenda.upcast_ref(), &paneles));
+    let escena = con_escena.then(|| Rc::new(Escena::nueva(centro.visor.upcast_ref(), centro.leyenda.upcast_ref(), &paneles)));
+    if let Some(escena) = &escena {
+        centro.unir(escena);
+    }
     let todo = gtk::Overlay::builder().css_classes(["fondo"]).build();
     let detras =
         escena.as_ref().map_or_else(|| gtk::Box::default().upcast(), |escena| escena.nodo.clone().upcast::<gtk::Widget>());
@@ -281,6 +359,13 @@ pub fn montar(ventana: &adw::ApplicationWindow, cliente: Arc<Cliente>, con_escen
     todo.set_child(Some(&al_fondo));
     todo.add_overlay(&encima);
     todo.set_measure_overlay(&encima, true);
+    let carga = columna(8, &[]);
+    carga.add_css_class("carga");
+    carga.set_halign(gtk::Align::Center);
+    carga.set_valign(gtk::Align::End);
+    carga.set_size_request(460, -1);
+    carga.set_visible(false);
+    todo.add_overlay(&carga);
     let avisos = adw::ToastOverlay::new();
     avisos.set_child(Some(&todo));
     ventana.set_content(Some(&avisos));
@@ -302,12 +387,21 @@ pub fn montar(ventana: &adw::ApplicationWindow, cliente: Arc<Cliente>, con_escen
     estrecha(1310.0, &[&con_notas]);
     estrecha(980.0, &[&con_notas, &con_lado]);
     estrecha(900.0, &[&con_notas, &con_lado, &con_identidad]);
+    let ancha = adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MinWidth, 1536.0, adw::LengthUnit::Px);
+    let ancha = adw::Breakpoint::new(ancha);
+    ancha.add_setter(&copia, "visible", Some(&true.to_value()));
+    ventana.add_breakpoint(ancha);
 
+    let recuerdo = Recuerdo::leer(&recuerdo::fichero(opciones.demo));
+    let (perdidas, sin_llegar) = async_channel::unbounded();
     let panel = Rc::new(Panel {
         cliente,
+        opciones,
         ventana: ventana.clone(),
         avisos,
+        ultimo_aviso: RefCell::default(),
         corte,
+        carga,
         cabecera,
         escena,
         vistas,
@@ -317,10 +411,13 @@ pub fn montar(ventana: &adw::ApplicationWindow, cliente: Arc<Cliente>, con_escen
         con_identidad,
         con_notas,
         titulo,
+        pie,
         terminales,
+        probeta,
         lado,
         con_lado,
         ensanchar,
+        cierre,
         acciones: acciones.clone(),
         proyectos: RefCell::default(),
         costes: RefCell::default(),
@@ -329,19 +426,65 @@ pub fn montar(ventana: &adw::ApplicationWindow, cliente: Arc<Cliente>, con_escen
         servicios: RefCell::default(),
         sesiones: RefCell::default(),
         vista: RefCell::new(Vista::Nada),
-        ultima: RefCell::default(),
+        al_empezar: RefCell::new(Some(recuerdo.clone())),
+        recuerdo: RefCell::new(recuerdo.clone()),
         en_foto: Cell::new(false),
+        cortado: RefCell::default(),
+        por_cerrar: RefCell::default(),
+        herramienta_de: RefCell::default(),
+        motivo_de: RefCell::default(),
+        espera: Cell::new(0),
+        pedida: RefCell::default(),
+        perdidas,
         pintado: RefCell::default(),
     });
     hueco.replace(Rc::downgrade(&panel));
     panel.atender_al_tamano();
+    panel.lado.ver(recuerdo.cara.as_deref().unwrap_or("vivo"));
+    panel.atender_a_la_cara();
+    if recuerdo.ancha {
+        panel.ensanchar(true);
+    }
     panel.escuchar();
+    panel.escuchar_lo_perdido(sin_llegar);
     let suyo = panel.clone();
     glib::spawn_future_local(async move { suyo.empezar().await });
     // La ventana es la dueña del panel: se va con ella.
     let dueno = RefCell::new(Some(panel));
     ventana.connect_destroy(move |_| drop(dueno.take()));
     acciones
+}
+
+/// El de la última vez, si sigue ahí; si no, el primero con ficha.
+fn el_primero_que_se_ve(proyectos: &[Proyecto], recordado: Option<&str>) -> Option<String> {
+    let recordado = proyectos.iter().find(|proyecto| Some(proyecto.nombre.as_str()) == recordado);
+    let elegido = recordado.or_else(|| proyectos.iter().find(|proyecto| proyecto.tiene_ficha)).or(proyectos.first());
+    elegido.map(|proyecto| proyecto.nombre.clone())
+}
+
+/// Python da en negativo la señal que mató al proceso.
+fn como_termino(codigo: Option<i32>) -> String {
+    let motivo = match codigo {
+        None => String::new(),
+        Some(codigo) if codigo < 0 => format!(" ({})", t_con("señal {n}", &[("n", &-codigo)])),
+        Some(codigo) => format!(" ({})", t_con("código {n}", &[("n", &codigo)])),
+    };
+    t_con("La sesión terminó{motivo}. Cierra la pestaña cuando quieras.", &[("motivo", &motivo)])
+}
+
+/// «Ctrl+Mayús+C copia la selección», con las teclas en su recuadro esté donde esté en la frase.
+fn copia_la_seleccion() -> gtk::Box {
+    let hecha = fila(6, &[]);
+    hecha.set_valign(gtk::Align::Center);
+    hecha.set_margin_end(9);
+    let frase = t("{teclas} copia la selección");
+    let (antes, despues) = frase.split_once("{teclas}").unwrap_or(("", &frase));
+    for (texto, clases) in [(antes, "menor"), (&t("Ctrl+Mayús+C"), "tecla"), (despues, "menor")] {
+        if !texto.trim().is_empty() {
+            hecha.append(&etiqueta(texto.trim(), &[clases]));
+        }
+    }
+    hecha
 }
 
 impl Panel {
@@ -406,21 +549,68 @@ impl Panel {
         self.cabecera.sacar_notas.set_visible(if en_sesion { &self.con_lado } else { &self.con_notas }.is_collapsed());
     }
 
+    fn esta_abierta(&self, id: &str) -> bool {
+        self.sesiones.borrow().iter().any(|sesion| sesion.datos.id == id)
+    }
+
+    fn enfocar(&self) {
+        let Vista::Terminal(id) = &*self.vista.borrow() else { return };
+        if let Some(sesion) = self.sesiones.borrow().iter().find(|sesion| sesion.datos.id == *id) {
+            sesion.terminal.enfocar();
+        }
+    }
+
+    fn recordar(&self, cambiar: impl FnOnce(&mut Recuerdo)) {
+        let mut recuerdo = self.recuerdo.borrow_mut();
+        let antes = recuerdo.clone();
+        cambiar(&mut recuerdo);
+        if *recuerdo != antes {
+            recuerdo.guardar(&recuerdo::fichero(self.opciones.demo));
+        }
+    }
+
+    /// Se recuerda si la columna de la sesión enseña «En vivo» o las tareas, que al verlas se vuelven a leer.
+    fn atender_a_la_cara(self: &Rc<Self>) {
+        let panel = Rc::downgrade(self);
+        self.lado.pila.connect_visible_child_name_notify(move |pila| {
+            let Some(panel) = panel.upgrade() else { return };
+            let cara = pila.visible_child_name().map(String::from);
+            if cara.as_deref() == Some("tareas") && panel.en_sesion() {
+                panel.cargar();
+            }
+            panel.recordar(|recuerdo| recuerdo.cara = cara);
+        });
+    }
+
+    /// La terminal a todo lo ancho, sin la columna de al lado.
+    fn ensanchar(&self, ancha: bool) {
+        self.con_lado.set_show_sidebar(!ancha);
+        let (trazo, rotulo) =
+            if ancha { (trazos::ESTRECHAR, t("Mostrar la columna")) } else { (trazos::ENSANCHAR, t("Terminal a todo lo ancho")) };
+        self.ensanchar.set_child(Some(&icono(trazo, 16)));
+        self.ensanchar.set_tooltip_text(Some(&rotulo));
+    }
+
+    async fn cargar_cuota(self: Rc<Self>) {
+        if let Ok(cuotas) = pedir(&self.cliente, "/api/cuota".into()).await {
+            self.cuotas.replace(cuotas);
+            self.pintar_barra();
+        }
+    }
+
     async fn empezar(self: Rc<Self>) {
         match pedir::<Proyectos>(&self.cliente, "/api/proyectos".into()).await {
             Err(fallo) => self.avisar(&fallo.to_string()),
             Ok(proyectos) => {
-                let primero = proyectos.proyectos.first().map(|proyecto| proyecto.nombre.clone());
+                let elegido = el_primero_que_se_ve(&proyectos.proyectos, self.recuerdo.borrow().proyecto.as_deref());
                 self.proyectos.replace(proyectos);
                 if let Ok(costes) = pedir(&self.cliente, "/api/coste".into()).await {
                     self.costes.replace(costes);
                 }
-                if let Ok(cuotas) = pedir(&self.cliente, "/api/cuota".into()).await {
-                    self.cuotas.replace(cuotas);
-                }
+                self.clone().cargar_cuota().await;
                 let en_nada = *self.vista.borrow() == Vista::Nada;
-                if let Some(primero) = primero.filter(|_| en_nada) {
-                    self.hacer(Accion::VerProyecto(primero));
+                if let Some(elegido) = elegido.filter(|_| en_nada) {
+                    self.hacer(Accion::VerProyecto(elegido));
                 }
                 self.pintar_barra();
             }
@@ -428,20 +618,38 @@ impl Panel {
     }
 
     fn avisar(&self, texto: &str) {
-        self.avisos.add_toast(adw::Toast::builder().title(glib::markup_escape_text(texto)).timeout(5).build());
+        let aviso = adw::Toast::builder().title(glib::markup_escape_text(texto)).timeout(5).build();
+        // Uno cada vez: los de antes ya no dicen nada nuevo, y harían cola.
+        if let Some(anterior) = self.ultimo_aviso.replace(Some(aviso.clone())) {
+            anterior.dismiss();
+        }
+        self.avisos.add_toast(aviso);
     }
 
     fn hacer(self: &Rc<Self>, accion: Accion) {
         match accion {
             Accion::VerProyecto(nombre) => self.ver(Vista::Proyecto(nombre)),
             Accion::VerTerminal(id) => self.ver(Vista::Terminal(id)),
-            Accion::Nueva => self.abrir(None),
-            Accion::Reanudar(id) => self.abrir(Some(id)),
-            Accion::Cerrar(id) => self.cerrar(id),
+            Accion::Nueva => self.abrir_nueva(json!({})),
+            Accion::Continuar => self.abrir_nueva(json!({ "continuar": true })),
+            Accion::Reanudar(id) => self.abrir("/api/sesion", json!({ "reanudar": id })),
+            Accion::EnKonsole(id) => self.abrir_en_konsole(id),
+            Accion::ElegirHerramienta(nombre) => self.elegir_herramienta(nombre),
+            Accion::CancelarCarga => {
+                self.espera.set(self.espera.get() + 1);
+                self.pedida.replace(None);
+                self.carga.set_visible(false);
+            }
+            Accion::Cerrar(id) => self.pedir_cierre(PorCerrar { id, de_cabecera: false }),
+            Accion::Arrancar => self.arrancar(),
+            Accion::Salir => {
+                let panel = self.clone();
+                glib::spawn_future_local(async move { panel.salir().await });
+            }
             Accion::VerSesiones => {
-                let ultima = self.ultima.borrow().clone();
-                let primera = || self.sesiones.borrow().first().map(|sesion| sesion.datos.id.clone());
-                if let Some(id) = ultima.or_else(primera) {
+                let recordada = self.recuerdo.borrow().terminal.clone().filter(|id| self.esta_abierta(id));
+                let ultima = || self.sesiones.borrow().last().map(|sesion| sesion.datos.id.clone());
+                if let Some(id) = recordada.or_else(ultima) {
                     self.ver(Vista::Terminal(id));
                 }
             }
@@ -453,19 +661,14 @@ impl Panel {
             Accion::CerrarLaVista => {
                 let vista = self.vista.borrow().clone();
                 if let Vista::Terminal(id) = vista {
-                    self.cerrar(id);
+                    self.pedir_cierre(PorCerrar { id, de_cabecera: true });
                 }
             }
             Accion::Ensanchar => {
                 let ancha = self.con_lado.shows_sidebar();
-                self.con_lado.set_show_sidebar(!ancha);
-                let (trazo, rotulo) = if ancha {
-                    (trazos::ESTRECHAR, t("Mostrar la columna"))
-                } else {
-                    (trazos::ENSANCHAR, t("Terminal a todo lo ancho"))
-                };
-                self.ensanchar.set_child(Some(&icono(trazo, 16)));
-                self.ensanchar.set_tooltip_text(Some(&rotulo));
+                self.ensanchar(ancha);
+                self.recordar(|recuerdo| recuerdo.ancha = ancha);
+                self.enfocar();
             }
             Accion::VerCara(cual) => if self.en_sesion() { &self.lado } else { &self.notas }.ver(&cual),
             Accion::Pendiente => self.avisar(&t("En esta maqueta, ese botón aún no hace nada.")),
@@ -482,20 +685,31 @@ impl Panel {
     }
 
     fn ver(self: &Rc<Self>, vista: Vista) {
-        self.vista.replace(vista.clone());
+        let otra = self.vista.replace(vista.clone()) != vista;
         let en_sesion = self.en_sesion();
         self.vistas.set_visible_child_name(if en_sesion { "sesion" } else { "cabina" });
         if let Some(escena) = &self.escena {
             escena.nodo.set_visible(!en_sesion);
+            if let Vista::Proyecto(nombre) = &vista {
+                escena.esperar_a(nombre);
+            }
         }
         self.poner_botones_de_sacar();
         if let Vista::Terminal(id) = &vista {
-            self.ultima.replace(Some(id.clone()));
             self.terminales.set_visible_child_name(id);
-            if let Some(sesion) = self.sesiones.borrow().iter().find(|s| s.datos.id == *id) {
-                sesion.terminal.enfocar();
+            self.enfocar();
+            if otra {
+                glib::spawn_future_local(self.clone().cargar_cuota());
             }
         }
+        let proyecto = self.proyecto();
+        self.recordar(|recuerdo| {
+            if let Vista::Terminal(id) = vista {
+                recuerdo.terminal = Some(id);
+            }
+            (recuerdo.en_sesion, recuerdo.proyecto) = (en_sesion, proyecto.or(recuerdo.proyecto.take()));
+        });
+        self.pintar_corte();
         self.pintar_barra();
         self.pintar_vivo();
         self.cargar();
@@ -512,7 +726,15 @@ impl Panel {
                 return;
             }
             match detalle {
-                Err(fallo) => return panel.avisar(&fallo.to_string()),
+                Err(fallo) => {
+                    panel.avisar(&fallo.to_string());
+                    // Sigue a la vista el de antes: que su pestaña lo diga y se pueda volver a pulsar el que ha fallado.
+                    let previo = panel.detalle.borrow().as_ref().map(|detalle| detalle.nombre.clone());
+                    if let Some(previo) = previo.filter(|previo| *previo != nombre && !panel.en_sesion()) {
+                        panel.ver(Vista::Proyecto(previo));
+                    }
+                    return panel.pintar_proyecto();
+                }
                 Ok(detalle) => {
                     let otro = panel.detalle.borrow().as_ref().is_none_or(|previo| previo.nombre != detalle.nombre);
                     panel.detalle.replace(Some(detalle));
@@ -532,46 +754,177 @@ impl Panel {
         });
     }
 
-    fn abrir(self: &Rc<Self>, reanudar: Option<String>) {
-        let Some(proyecto) = self.proyecto() else { return };
-        let (ruta, mut cuerpo) = ("/api/sesion", json!({ "proyecto": proyecto }));
-        if let Some(id) = reanudar {
-            cuerpo["reanudar"] = id.into();
-        } else if self.detalle.borrow().as_ref().is_some_and(|detalle| !detalle.tiene_ficha) {
-            return self.hacer(Accion::Pendiente);
+    // ---------- Abrir ----------
+
+    /// Una sesión nueva del proyecto que se mira; si no tiene ficha, la que la redacta. En la cabina, con la herramienta
+    /// elegida; el «+» de las sesiones, con la del proyecto.
+    fn abrir_nueva(self: &Rc<Self>, mut cuerpo: Value) {
+        let proyecto = self.proyecto();
+        let detalle = self.detalle.borrow();
+        let detalle = detalle.as_ref().filter(|detalle| Some(&detalle.nombre) == proyecto.as_ref() && !self.en_sesion());
+        if detalle.is_some_and(|detalle| !detalle.tiene_ficha) {
+            return self.abrir("/api/ficha", cuerpo);
         }
+        if let Some(detalle) = detalle {
+            let elegida = self.herramienta_de.borrow().get(&detalle.nombre).cloned();
+            if let Some(herramienta) = detalle.herramienta_elegida(elegida.as_deref()) {
+                cuerpo["herramienta"] = herramienta.nombre.clone().into();
+            }
+        }
+        self.abrir("/api/sesion", cuerpo);
+    }
+
+    /// La abre y la enseña. Mientras la herramienta instala lo de sus plugins, enseña cuánto lleva y vuelve a pedirla.
+    fn abrir(self: &Rc<Self>, ruta: &'static str, mut cuerpo: Value) {
+        let Some(proyecto) = self.proyecto() else { return };
+        cuerpo["proyecto"] = proyecto.into();
+        let pedida = Some((ruta.to_string(), cuerpo.clone()));
+        if *self.pedida.borrow() == pedida {
+            return;
+        }
+        self.pedida.replace(pedida.clone());
+        let espera = self.espera.get() + 1;
+        self.espera.set(espera);
+        self.carga.set_visible(false);
+        self.medir_el_hueco();
         let panel = self.clone();
         glib::spawn_future_local(async move {
-            match mandar::<Abierta>(&panel.cliente, ruta, cuerpo).await {
-                Err(fallo) => panel.avisar(&fallo.to_string()),
-                Ok(Abierta { terminal: Some(datos) }) => {
-                    let id = datos.id.clone();
-                    panel.alta(datos);
-                    panel.ver(Vista::Terminal(id));
+            loop {
+                let abierta = mandar::<Abierta>(&panel.cliente, ruta, cuerpo.clone()).await;
+                if panel.espera.get() != espera {
+                    return;
                 }
-                Ok(_) => {}
+                if let Ok(Abierta { cargando: Some(cargando), .. }) = &abierta {
+                    panel.pintar_carga(cargando);
+                    glib::timeout_future(CADA_CARGA).await;
+                    if panel.espera.get() != espera {
+                        return;
+                    }
+                    continue;
+                }
+                panel.carga.set_visible(false);
+                match abierta {
+                    Err(fallo) => panel.avisar(&fallo.to_string()),
+                    Ok(Abierta { terminal: Some(datos), .. }) => {
+                        let id = datos.id.clone();
+                        // Por el flujo ha podido llegar antes, y ya se sabe más de ella que lo que dice esta respuesta.
+                        if !panel.esta_abierta(&id) {
+                            panel.alta(datos);
+                        }
+                        panel.ver(Vista::Terminal(id));
+                    }
+                    Ok(_) => {}
+                }
+                break;
+            }
+            glib::timeout_future(DOBLE_CLIC).await;
+            if *panel.pedida.borrow() == pedida {
+                panel.pedida.replace(None);
             }
         });
     }
 
-    fn cerrar(self: &Rc<Self>, id: String) {
-        let Some((titulo, viva)) =
-            self.sesiones.borrow().iter().find(|s| s.datos.id == id).map(|s| (s.datos.titulo.clone(), s.datos.viva))
-        else {
-            return;
+    fn abrir_en_konsole(self: &Rc<Self>, reanudar: Option<String>) {
+        let Some(proyecto) = self.proyecto() else { return };
+        let detalle = self.detalle.borrow();
+        let Some(detalle) = detalle.as_ref().filter(|detalle| detalle.nombre == proyecto) else { return };
+        let mut cuerpo = json!({ "proyecto": proyecto, "fuera": true });
+        let (ruta, dicho) = if let Some(id) = reanudar {
+            cuerpo["reanudar"] = id.into();
+            ("/api/sesion", t("Sesión reanudada en Konsole."))
+        } else if detalle.tiene_ficha {
+            let elegida = self.herramienta_de.borrow().get(&proyecto).cloned();
+            if let Some(herramienta) = detalle.herramienta_elegida(elegida.as_deref()) {
+                cuerpo["herramienta"] = herramienta.nombre.clone().into();
+            }
+            ("/api/sesion", t("Sesión nueva abierta en Konsole."))
+        } else {
+            ("/api/ficha", t("Sesión abierta en Konsole para redactar la ficha."))
         };
+        let pedida = Some((ruta.to_string(), cuerpo.clone()));
+        if *self.pedida.borrow() == pedida {
+            return;
+        }
+        self.pedida.replace(pedida.clone());
         let panel = self.clone();
         glib::spawn_future_local(async move {
-            if viva {
-                let pregunta = adw::AlertDialog::new(Some(&t_con("¿Cerrar «{titulo}»?", &[("titulo", &titulo)])), None);
-                pregunta.set_body(&t("La conversación se guarda y se puede reanudar."));
-                pregunta.add_responses(&[("no", &t("Cancelar")), ("si", &t("Cerrar la sesión"))]);
-                pregunta.set_response_appearance("si", adw::ResponseAppearance::Destructive);
-                pregunta.set_default_response(Some("no"));
-                if pregunta.choose_future(Some(&panel.ventana)).await != "si" {
-                    return;
-                }
+            let hecho = mandar::<Value>(&panel.cliente, ruta, cuerpo).await;
+            panel.avisar(&hecho.map_or_else(|fallo| fallo.to_string(), |_| dicho));
+            glib::timeout_future(DOBLE_CLIC).await;
+            if *panel.pedida.borrow() == pedida {
+                panel.pedida.replace(None);
             }
+        });
+    }
+
+    fn elegir_herramienta(self: &Rc<Self>, nombre: String) {
+        let Some(proyecto) = self.proyecto() else { return };
+        let disponible = self.detalle.borrow().as_ref().is_some_and(|detalle| {
+            detalle.herramientas.iter().any(|herramienta| herramienta.disponible && herramienta.nombre == nombre)
+        });
+        let ya = self.motivo_de.borrow_mut().remove(&proyecto);
+        if disponible {
+            self.herramienta_de.borrow_mut().insert(proyecto, nombre);
+        } else if ya.as_ref() != Some(&nombre) {
+            // Pulsarla otra vez quita el motivo.
+            self.motivo_de.borrow_mut().insert(proyecto, nombre);
+        }
+        self.pintar_proyecto();
+    }
+
+    /// Cuánto cabe en la terminal, aunque aún no se haya visto ninguna, para que la sesión nazca con ese tamaño.
+    fn medir_el_hueco(&self) {
+        let (ancho, alto) = (self.vistas.width(), self.vistas.height());
+        if self.en_sesion() || ancho == 0 {
+            return;
+        }
+        self.terminales.set_visible_child_name("probeta");
+        let _ = self.con_lado.measure(gtk::Orientation::Horizontal, -1);
+        let _ = self.con_lado.measure(gtk::Orientation::Vertical, ancho);
+        self.con_lado.allocate(ancho, alto, -1, None);
+        let (filas, columnas) = self.probeta.cabe();
+        self.cliente.recordar_tamano(filas, columnas);
+    }
+
+    fn pintar_carga(&self, cargando: &Cargando) {
+        vaciar(&self.carga);
+        let herramienta = nombre_de_herramienta(&cargando.herramienta);
+        let que = etiqueta(&t_con("Cargando los plugins de {herramienta}…", &[("herramienta", &herramienta)]), &["negrita"]);
+        que.set_hexpand(true);
+        que.set_xalign(0.0);
+        let cuanto = etiqueta(&format!("{} s", cargando.segundos), &["menor", "cifras"]);
+        self.carga.append(&fila(11, &[que.upcast_ref(), cuanto.upcast_ref()]));
+        self.carga.append(&barra((cargando.segundos as f64 / CARGA_SUELE).min(0.95), 6, VERDE, 60));
+        let tarda = parrafo(&t("La primera vez tarda unos minutos; la sesión se abre sola al acabar."), &["menor"]);
+        tarda.set_hexpand(true);
+        let suyas = self.acciones.clone();
+        let cancelar = boton_con(&etiqueta(&t("Cancelar"), &["enlazado"]), &["suelto"], move || suyas(Accion::CancelarCarga));
+        cancelar.set_valign(gtk::Align::Start);
+        self.carga.append(&fila(11, &[tarda.upcast_ref(), cancelar.upcast_ref()]));
+        self.carga.set_visible(true);
+    }
+
+    // ---------- Cerrar ----------
+
+    /// Una viva pide dos pulsaciones: la primera cambia el aspa por «¿Cerrar?», que caduca.
+    fn pedir_cierre(self: &Rc<Self>, cual: PorCerrar) {
+        let viva = self.sesiones.borrow().iter().find(|s| s.datos.id == cual.id).map(|s| s.datos.viva);
+        let Some(viva) = viva else { return };
+        let confirmado = self.por_cerrar.replace(None).as_ref() == Some(&cual);
+        if viva && !confirmado {
+            self.por_cerrar.replace(Some(cual.clone()));
+            let panel = Rc::downgrade(self);
+            glib::timeout_add_local_once(CONFIRMAR, move || {
+                let Some(panel) = panel.upgrade() else { return };
+                if panel.por_cerrar.borrow_mut().take_if(|suyo| *suyo == cual).is_some() {
+                    panel.pintar_barra();
+                }
+            });
+            return self.pintar_barra();
+        }
+        self.pintar_barra();
+        let (panel, id) = (self.clone(), cual.id);
+        glib::spawn_future_local(async move {
             match mandar::<Value>(&panel.cliente, "/api/terminal", json!({ "id": id, "accion": "cerrar" })).await {
                 Ok(_) | Err(Fallo::DelServidor { estado: 404, .. }) => panel.baja(&id),
                 Err(fallo) => panel.avisar(&fallo.to_string()),
@@ -579,11 +932,51 @@ impl Panel {
         });
     }
 
+    /// El ManAgents que arrancó la aplicación, que es el que le toca parar. El que arrancó la persona no se toca.
+    fn es_suyo(&self) -> Option<i32> {
+        // Si no contesta puede que ya no esté, y ese número ser de otro proceso.
+        if self.cortado.borrow().is_some() {
+            return None;
+        }
+        let apuntado = encuentro::leer(&self.opciones.fichero())?;
+        (apuntado.escritorio && self.cliente.habla_con(apuntado.puerto, &apuntado.llave)).then_some(apuntado.pid)
+    }
+
+    async fn salir(self: Rc<Self>) {
+        let suyo = self.es_suyo();
+        let vivas = self.sesiones.borrow().iter().filter(|sesion| sesion.datos.viva).count();
+        if suyo.is_some() && vivas > 0 {
+            let cuantas = if vivas == 1 {
+                t("Se cerrará la sesión que está abierta. La conversación se guarda y se puede reanudar.")
+            } else {
+                t_con(
+                    "Se cerrarán las {n} sesiones abiertas. Las conversaciones se guardan y se pueden reanudar.",
+                    &[("n", &vivas)],
+                )
+            };
+            let pregunta = adw::AlertDialog::new(Some(&t("¿Salir de ManAgents?")), Some(&cuantas));
+            pregunta.add_responses(&[("no", &t("Cancelar")), ("si", &t("Salir"))]);
+            pregunta.set_response_appearance("si", adw::ResponseAppearance::Destructive);
+            pregunta.set_default_response(Some("no"));
+            pregunta.set_close_response("no");
+            if pregunta.choose_future(Some(&self.ventana)).await != "si" {
+                return;
+            }
+        }
+        // El de la demostración lo para el programa al acabar: pedírselo dos veces le cortaría la limpieza.
+        if let Some(pid) = suyo.filter(|_| !self.opciones.demo) {
+            let _ = std::process::Command::new("kill").arg(pid.to_string()).status();
+        }
+        self.ventana.close();
+    }
+
     // ---------- Lo que llega por el flujo ----------
 
     fn escuchar(self: &Rc<Self>) {
         let (enviar, recibir) = async_channel::bounded(256);
-        flujo::seguir(self.cliente.clone(), &REINTENTOS, move |aviso| enviar.send_blocking(aviso).is_ok());
+        let fichero = self.opciones.fichero();
+        let buscar = move |cliente: &Cliente| encuentro::reencontrar(&fichero, cliente);
+        flujo::seguir(self.cliente.clone(), &REINTENTOS, buscar, move |aviso| enviar.send_blocking(aviso).is_ok());
         let panel = Rc::downgrade(self);
         glib::spawn_future_local(async move {
             while let Ok(aviso) = recibir.recv().await {
@@ -593,17 +986,53 @@ impl Panel {
         });
     }
 
+    fn escuchar_lo_perdido(self: &Rc<Self>, sin_llegar: async_channel::Receiver<(String, Fallo)>) {
+        let panel = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            while let Ok((id, fallo)) = sin_llegar.recv().await {
+                let Some(panel) = panel.upgrade() else { return };
+                if matches!(fallo, Fallo::DelServidor { estado: 404 | 409, .. }) {
+                    panel.terminar(&id, None);
+                    panel.avisar(&t("Esa sesión ya terminó: lo último que escribiste no llegó."));
+                } else if panel.cortado.borrow().is_none() {
+                    // Con la conexión cortada ya lo dice la sesión.
+                    panel.avisar(&fallo.to_string());
+                }
+            }
+        });
+    }
+
+    /// Arranca otro ManAgents si el de antes no vuelve. El flujo da con él en su siguiente intento.
+    fn arrancar(self: &Rc<Self>) {
+        let (panel, opciones) = (self.clone(), self.opciones.clone());
+        self.corte.set_sensitive(false);
+        self.pie.set_sensitive(false);
+        glib::spawn_future_local(async move {
+            let hecho = gio::spawn_blocking(move || encuentro::conectar_o_arrancar(&opciones)).await;
+            panel.corte.set_sensitive(true);
+            panel.pie.set_sensitive(true);
+            if let Ok(Err(motivo)) = hecho {
+                panel.avisar(&motivo);
+            }
+        });
+    }
+
     fn atender(self: &Rc<Self>, aviso: Aviso) {
         match aviso {
             Aviso::Conectado => {
-                self.corte.set_revealed(false);
+                if self.cortado.take().is_some() {
+                    // Mientras no se hablaba ha podido cambiar todo, o ser otro ManAgents.
+                    self.pintar_corte();
+                    self.hacer(Accion::Actualizar);
+                }
                 self.en_foto.set(true);
                 self.sesiones.borrow_mut().iter_mut().for_each(|sesion| sesion.vista = false);
             }
-            Aviso::Desconectado => self.corte.set_revealed(true),
-            Aviso::SinLlave => {
-                self.corte.set_title(&Fallo::SinLlave.to_string());
-                self.corte.set_revealed(true);
+            Aviso::Desconectado | Aviso::SinLlave => {
+                let porque = if aviso == Aviso::SinLlave { Fallo::SinLlave } else { Fallo::SinRespuesta };
+                self.cortado.replace(Some(porque));
+                self.pintar_corte();
+                self.pintar_barra();
             }
             Aviso::Suceso(Suceso::Alta { terminal }) => self.alta(terminal),
             Aviso::Suceso(Suceso::Salida { id, bytes }) => {
@@ -613,17 +1042,27 @@ impl Panel {
             }
             Aviso::Suceso(Suceso::Vivo { id, vivo }) => {
                 let Ok(vivo) = serde_json::from_value::<Vivo>(vivo) else { return };
+                let (mut es_otra, mut acaba) = (false, false);
                 if let Some(sesion) = self.sesiones.borrow_mut().iter_mut().find(|s| s.datos.id == id) {
+                    // Tras un `/clear` la sesión de Claude Code es otra: la terminal pasa a ser la de esa.
+                    es_otra = vivo.sesion.is_some() && vivo.sesion != sesion.datos.sesion;
+                    if es_otra {
+                        sesion.datos.sesion = vivo.sesion.clone();
+                    }
+                    acaba = sesion.vivo.as_ref().is_some_and(|antes| antes.trabajando) && !vivo.trabajando;
                     sesion.vivo = Some(vivo);
                 }
                 self.pintar_barra();
                 self.pintar_vivo();
+                if es_otra {
+                    self.pintar_proyecto();
+                }
+                if acaba {
+                    self.al_acabar_el_turno(&id);
+                }
             }
             Aviso::Suceso(Suceso::Fin { id, codigo }) => {
-                if let Some(sesion) = self.sesiones.borrow_mut().iter_mut().find(|s| s.datos.id == id) {
-                    (sesion.datos.viva, sesion.datos.codigo) = (false, codigo);
-                }
-                self.pintar_barra();
+                self.terminar(&id, codigo);
             }
             Aviso::Suceso(Suceso::Baja { id }) => self.baja(&id),
             Aviso::Suceso(Suceso::AlDia) => {
@@ -632,6 +1071,13 @@ impl Panel {
                 idas.iter().for_each(|id| self.baja(id));
                 self.sesiones.borrow().iter().for_each(|sesion| sesion.terminal.repintada());
                 self.pintar_barra();
+                self.pintar_vivo();
+                self.pintar_corte();
+                // Se cerró la ventana viendo una sesión, y sigue abierta: se vuelve a ella.
+                let antes = self.al_empezar.take().filter(|antes| antes.en_sesion).and_then(|antes| antes.terminal);
+                if let Some(id) = antes.filter(|id| self.esta_abierta(id)) {
+                    self.ver(Vista::Terminal(id));
+                }
             }
             Aviso::Suceso(Suceso::Otro) => {}
         }
@@ -644,32 +1090,80 @@ impl Panel {
         let puesto = puesto.unwrap_or_else(|| {
             let id = datos.id.clone();
             let (cliente, suyo) = (self.cliente.clone(), id.clone());
-            let cola = Cola::nueva(move |texto| {
-                cliente.mandar::<Value>("/api/terminal", &json!({ "id": suyo, "accion": "teclas", "datos": texto })).is_ok()
-            });
-            let (cliente, suyo) = (self.cliente.clone(), id.clone());
+            let perdidas = self.perdidas.clone();
+            let cola = Rc::new(Cola::nueva(move |envio| {
+                let cuerpo = match envio {
+                    Envio::Teclas(texto) => json!({ "id": suyo, "accion": "teclas", "datos": texto }),
+                    Envio::Tamano(filas, columnas) => {
+                        json!({ "id": suyo, "accion": "tamano", "filas": filas, "columnas": columnas })
+                    }
+                };
+                let Err(fallo) = cliente.mandar::<Value>("/api/terminal", &cuerpo) else { return Despues::Seguir };
+                let acabada = matches!(fallo, Fallo::DelServidor { estado: 404 | 409, .. });
+                if matches!(envio, Envio::Teclas(_)) {
+                    let _ = perdidas.send_blocking((suyo.clone(), fallo));
+                }
+                if acabada {
+                    Despues::Acabar
+                } else {
+                    Despues::Tirar
+                }
+            }));
+            let (cliente, suya, escucha) = (self.cliente.clone(), cola.clone(), Rc::new(Cell::new(true)));
             let al_medir = move |filas, columnas| {
                 cliente.recordar_tamano(filas, columnas);
-                let (cliente, id) = (cliente.clone(), suyo.clone());
-                gio::spawn_blocking(move || {
-                    let _ = cliente.mandar::<Value>(
-                        "/api/terminal",
-                        &json!({ "id": id, "accion": "tamano", "filas": filas, "columnas": columnas }),
-                    );
-                });
+                suya.mandar(Envio::Tamano(filas, columnas));
             };
-            let terminal = Terminal::nueva(filas, columnas, move |texto| cola.teclear(texto), al_medir);
+            let viva = escucha.clone();
+            let al_teclear = move |texto: &str| {
+                if viva.get() {
+                    cola.mandar(Envio::Teclas(texto.into()));
+                }
+            };
+            let terminal = Terminal::nueva(filas, columnas, al_teclear, al_medir);
             self.terminales.add_named(&terminal.nodo, Some(&id));
-            sesiones.push(Sesion { datos: datos.clone(), vivo: None, terminal, vista: true });
+            sesiones.push(Sesion { datos: datos.clone(), vivo: None, terminal, escucha, vista: true, planeta: None });
             sesiones.len() - 1
         });
         let sesion = &mut sesiones[puesto];
+        sesion.escucha.set(datos.viva);
         (sesion.datos, sesion.vista) = (datos, true);
         if en_foto {
             sesion.terminal.repintar(filas, columnas);
         }
         drop(sesiones);
         self.pintar_barra();
+        if !en_foto {
+            self.pintar_proyecto();
+        }
+    }
+
+    fn terminar(self: &Rc<Self>, id: &str, codigo: Option<i32>) {
+        if let Some(sesion) = self.sesiones.borrow_mut().iter_mut().find(|s| s.datos.id == id && s.datos.viva) {
+            (sesion.datos.viva, sesion.datos.codigo) = (false, codigo);
+            sesion.escucha.set(false);
+        } else {
+            return;
+        }
+        self.por_cerrar.borrow_mut().take_if(|suyo| suyo.id == id);
+        self.pintar_barra();
+        self.pintar_vivo();
+        self.pintar_corte();
+        self.pintar_proyecto();
+    }
+
+    /// La sesión ha podido tocar las tareas, si se están viendo, y ha gastado.
+    fn al_acabar_el_turno(self: &Rc<Self>, id: &str) {
+        let se_ve = *self.vista.borrow() == Vista::Terminal(id.into());
+        if se_ve && self.con_lado.shows_sidebar() && self.lado.se_ve("tareas") {
+            self.cargar();
+        }
+        let panel = self.clone();
+        glib::spawn_future_local(async move {
+            panel.clone().cargar_cuota().await;
+            glib::timeout_future(CUOTA_LUEGO).await;
+            panel.cargar_cuota().await;
+        });
     }
 
     fn baja(self: &Rc<Self>, id: &str) {
@@ -677,10 +1171,14 @@ impl Panel {
         let Some(puesto) = puesto else { return };
         let ida = self.sesiones.borrow_mut().remove(puesto);
         self.terminales.remove(&ida.terminal.nodo);
-        self.ultima.borrow_mut().take_if(|ultima| *ultima == id);
+        self.por_cerrar.borrow_mut().take_if(|suyo| suyo.id == id);
         let se_veia = *self.vista.borrow() == Vista::Terminal(id.into());
         if se_veia {
-            self.ver(Vista::Proyecto(ida.datos.proyecto));
+            // La de al lado: la que ocupa ahora su sitio o, si era la última, la anterior.
+            let sesiones = self.sesiones.borrow();
+            let vecina = sesiones.get(puesto).or(sesiones.last()).map(|sesion| sesion.datos.id.clone());
+            drop(sesiones);
+            self.ver(vecina.map_or(Vista::Proyecto(ida.datos.proyecto), Vista::Terminal));
         } else {
             self.pintar_barra();
             self.pintar_proyecto();
@@ -700,16 +1198,20 @@ impl Panel {
     fn pintar_barra(self: &Rc<Self>) {
         let (sesiones, vista, proyectos) = (self.sesiones.borrow(), self.vista.borrow(), self.proyectos.borrow());
         let abiertas: Vec<&datos::Terminal> = sesiones.iter().map(|sesion| &sesion.datos).collect();
-        let cuotas = self.cuotas.borrow();
-        if !self.cambia(0, format!("{vista:?}{:?}{abiertas:?}{cuotas:?}", proyectos.proyectos)) {
+        let (cuotas, por_cerrar) = (self.cuotas.borrow(), self.por_cerrar.borrow());
+        self.cabecera.salir.set_visible(self.es_suyo().is_some());
+        if !self.cambia(0, format!("{vista:?}{:?}{abiertas:?}{cuotas:?}{por_cerrar:?}", proyectos.proyectos)) {
             return;
         }
+        let confirmando =
+            |de_cabecera| por_cerrar.as_ref().filter(|una| una.de_cabecera == de_cabecera).map(|una| una.id.as_str());
         let activa = match &*vista {
             Vista::Terminal(id) => sesiones.iter().find(|sesion| sesion.datos.id == *id),
             _ => None,
         };
         if let Some(Sesion { datos: activa, .. }) = activa {
-            self.cabecera.pintar_sesiones(abiertas.into_iter(), &activa.id, &activa.proyecto);
+            self.cabecera.pintar_sesiones(abiertas.into_iter(), &activa.id, &activa.proyecto, confirmando(false));
+            self.pintar_cierre(confirmando(true) == Some(&activa.id));
             let suya = activa.herramienta.as_deref().unwrap_or("claude-code");
             self.cabecera.pintar_cuota(cuotas.herramientas.iter().find(|una| una.nombre == suya));
             self.cabecera.pintar_acceso(0, false);
@@ -725,23 +1227,68 @@ impl Panel {
         let Vista::Terminal(id) = &*self.vista.borrow() else { return };
         let sesiones = self.sesiones.borrow();
         let Some(Sesion { datos, vivo, .. }) = sesiones.iter().find(|s| s.datos.id == *id) else { return };
-        if !self.cambia(1, format!("{datos:?}{vivo:?}")) {
+        let cortado = self.cortado.borrow().is_some();
+        if !self.cambia(1, format!("{datos:?}{vivo:?}{cortado}")) {
             return;
         }
         vaciar(&self.titulo);
-        self.titulo.append(&luz(8, if datos.viva { VERDE } else { TINTA_3 }, datos.viva));
+        let tono = match (datos.viva, cortado) {
+            (false, _) => TINTA_3,
+            (true, true) => CORAL,
+            (true, false) => VERDE,
+        };
+        self.titulo.append(&luz(8, tono, datos.viva));
         self.titulo.append(&recortada(&datos.titulo, &["texto", "gorda"]));
         let proyecto = luz(6, color_de_proyecto(&datos.proyecto), true);
         let proyecto = fila(6, &[proyecto.upcast_ref(), etiqueta(&datos.proyecto, &[]).upcast_ref()]);
         proyecto.add_css_class("chip");
         proyecto.set_valign(gtk::Align::Center);
         self.titulo.append(&proyecto);
-        let modelo = vivo.as_ref().and_then(|v| v.modelo.clone());
+        let modelo = vivo.as_ref().and_then(|v| v.modelo.clone()).filter(|modelo| !modelo.is_empty());
         let rama = vivo.as_ref().and_then(|v| v.rama.clone()).filter(|rama| !rama.is_empty());
         let detalle: Vec<String> = modelo.into_iter().chain(rama.map(|rama| t_con("rama {rama}", &[("rama", &rama)]))).collect();
         self.titulo.append(&recortada(&detalle.join(" · "), &["texto", "apagado"]));
         self.titulo.append(&muelle());
         self.lado.poner("vivo", &vivo::columna_viva(vivo.as_ref()));
+    }
+
+    /// El botón de cerrar de la cabecera de la terminal: un aspa o, al pulsarla en una viva, «¿Cerrar?».
+    fn pintar_cierre(&self, confirmando: bool) {
+        let rotulo = if confirmando { t("Confirmar el cierre de la sesión") } else { t("Cerrar la sesión") };
+        self.cierre.set_tooltip_text(Some(&rotulo));
+        if confirmando {
+            self.cierre.set_child(Some(&etiqueta(&t("¿Cerrar?"), &[])));
+            self.cierre.add_css_class("seguro");
+        } else {
+            self.cierre.set_child(Some(&icono(trazos::ASPA, 16)));
+            self.cierre.remove_css_class("seguro");
+        }
+    }
+
+    /// Que no se habla con ManAgents o que la sesión ha terminado: al pie de la terminal o, en la cabina, arriba.
+    fn pintar_corte(self: &Rc<Self>) {
+        self.pintar_vivo();
+        let (cortado, vista) = (self.cortado.borrow(), self.vista.borrow());
+        let dicho = cortado.as_ref().map(|porque| match porque {
+            Fallo::SinLlave => porque.to_string(),
+            _ => t("Se ha perdido la conexión con ManAgents. Reintentando…"),
+        });
+        self.corte.set_title(dicho.as_deref().unwrap_or_default());
+        self.corte.set_revealed(dicho.is_some() && !self.en_sesion());
+        let Vista::Terminal(id) = &*vista else { return };
+        let sesiones = self.sesiones.borrow();
+        let Some(Sesion { datos, .. }) = sesiones.iter().find(|s| s.datos.id == *id) else { return };
+        vaciar(&self.pie);
+        if !datos.viva {
+            self.pie.append(&parrafo(&glib::markup_escape_text(&como_termino(datos.codigo)), &[]));
+        } else if let Some(dicho) = &dicho {
+            let dicho = parrafo(&glib::markup_escape_text(dicho), &[]);
+            dicho.set_hexpand(true);
+            self.pie.append(&dicho);
+            let (suyas, rotulo) = (self.acciones.clone(), etiqueta(&t("Arrancarlo otra vez"), &["enlazado"]));
+            self.pie.append(&boton_con(&rotulo, &["suelto"], move || suyas(Accion::Arrancar)));
+        }
+        self.pie.set_visible(self.pie.first_child().is_some());
     }
 
     fn pintar_notas(self: &Rc<Self>) {
@@ -776,11 +1323,21 @@ impl Panel {
     fn pintar_proyecto(self: &Rc<Self>) {
         let detalle = self.detalle.borrow();
         let Some(detalle) = detalle.as_ref() else { return };
-        let abiertas: HashSet<String> =
-            self.sesiones.borrow().iter().filter(|s| s.datos.viva).filter_map(|s| s.datos.sesion.clone()).collect();
+        let mut abiertas = HashMap::new();
+        for suya in self.sesiones.borrow_mut().iter_mut().filter(|s| s.datos.viva) {
+            if let Some(sesion) = &suya.datos.sesion {
+                let planeta = datos::planeta_de(&detalle.sesiones, sesion, suya.planeta.as_deref());
+                suya.planeta = Some(planeta.clone());
+                abiertas.insert(planeta, sesion.clone());
+            }
+        }
         let (servicios, costes, aviso) = (self.servicios.borrow(), self.costes.borrow(), self.proyectos.borrow().aviso_contexto);
+        let (herramienta_de, motivo_de) = (self.herramienta_de.borrow(), self.motivo_de.borrow());
+        let motivo = motivo_de.get(&detalle.nombre);
         let contenido = Contenido {
             detalle,
+            herramienta: detalle.herramienta_elegida(herramienta_de.get(&detalle.nombre).map(String::as_str)),
+            sin_poder: detalle.herramientas.iter().find(|una| !una.disponible && Some(&una.nombre) == motivo),
             servicios: &servicios.servicios,
             coste: costes.proyectos.get(&detalle.nombre),
             aviso,
@@ -788,8 +1345,36 @@ impl Panel {
         };
         identidad::pintar(&self.identidad, &contenido, &self.acciones);
         self.centro.pintar(&contenido);
-        if let Some(escena) = &self.escena {
-            escena.poner(&detalle.nombre, &detalle.sesiones, aviso, &abiertas);
+        // Mientras llegan los datos del que se acaba de elegir, aquí sigue el de antes: su sistema ya se ha ido.
+        let se_mira = self.proyecto().as_ref() == Some(&detalle.nombre);
+        if let Some(escena) = self.escena.as_ref().filter(|_| se_mira) {
+            escena.poner(&detalle.nombre, &detalle.planetas, aviso, &abiertas.keys().cloned().collect());
         }
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn se_empieza_por_el_ultimo_proyecto_o_por_uno_con_ficha() {
+        let lista: Proyectos = serde_json::from_value(json!({ "aviso_contexto": 1, "carpeta": "/", "proyectos": [
+            { "nombre": "Suelta", "estado": "", "tiene_ficha": false, "resumen": "", "existe": true, "tareas_abiertas": 0, "sesiones": 0, "planetas": 0 },
+            { "nombre": "Faro", "estado": "", "tiene_ficha": true, "resumen": "", "existe": true, "tareas_abiertas": 0, "sesiones": 0, "planetas": 0 },
+        ]}))
+        .unwrap();
+        let con = |recordado| el_primero_que_se_ve(&lista.proyectos, recordado);
+        assert_eq!(con(Some("Suelta")).as_deref(), Some("Suelta"));
+        assert_eq!(con(Some("Borrado")).as_deref(), Some("Faro"));
+        assert_eq!(el_primero_que_se_ve(&lista.proyectos[..1], None).as_deref(), Some("Suelta"));
+        assert_eq!(el_primero_que_se_ve(&[], Some("Faro")), None);
+    }
+
+    #[test]
+    fn el_final_de_una_sesion_dice_su_codigo_o_su_senal() {
+        assert_eq!(como_termino(Some(3)), "La sesión terminó (código 3). Cierra la pestaña cuando quieras.");
+        assert_eq!(como_termino(Some(-9)), "La sesión terminó (señal 9). Cierra la pestaña cuando quieras.");
+        assert_eq!(como_termino(None), "La sesión terminó. Cierra la pestaña cuando quieras.");
     }
 }

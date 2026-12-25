@@ -43,9 +43,18 @@ impl Opciones {
     }
 }
 
+pub fn leer(fichero: &Path) -> Option<Apuntado> {
+    serde_json::from_slice(&fs::read(fichero).ok()?).ok()
+}
+
+/// Si hay apuntado otro ManAgents que el de antes, `cliente` pasa a hablar con él. Dice si ha cambiado.
+pub fn reencontrar(fichero: &Path, cliente: &Cliente) -> bool {
+    leer(fichero).is_some_and(|apuntado| cliente.cambiar(apuntado.puerto, &apuntado.llave))
+}
+
 /// El que esté en marcha, si contesta. De paso trae el idioma, que hace falta antes de pintar nada.
 pub fn conectar(fichero: &Path) -> Option<Servidor> {
-    let apuntado: Apuntado = serde_json::from_slice(&fs::read(fichero).ok()?).ok()?;
+    let apuntado = leer(fichero)?;
     let cliente = Cliente::nuevo(apuntado.puerto, &apuntado.llave);
     idioma::poner(cliente.pedir::<Textos>("/api/textos").ok()?);
     Some(Servidor { cliente, apuntado })

@@ -8,15 +8,16 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::f32::consts::TAU;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 use glow::HasContext;
 use gtk::prelude::*;
-use gtk::{glib, graphene, pango};
+use gtk::{glib, graphene, gsk, pango};
 
-use crate::datos::Sesion;
-use crate::idioma::{en_miles, t};
-use crate::piezas::{color, Lienzo, ORO, TINTA_2, TINTA_3, VERDE};
+use crate::datos::Hilo;
+use crate::idioma::{en_dolares, en_miles, t, t_con};
+use crate::piezas::{color, con_alfa, Lienzo, CORAL, ORO, TINTA, TINTA_2, TINTA_3, VERDE};
+use crate::sesiones::Lista;
 
 const R_MIN: f32 = 3.9;
 const R_MAX: f32 = 13.5;
@@ -71,42 +72,84 @@ fn mezcla(a: [f32; 3], b: [f32; 3], parte: f32) -> [f32; 3] {
 }
 
 struct Planeta {
+    id: String,
+    titulo: String,
+    contexto: Option<u64>,
+    coste: Option<f64>,
+    /// Cuántas sesiones ha tenido: con `/clear` sigue siendo el mismo.
+    sesiones: u32,
+    pesada: bool,
     tonos: [[f32; 3]; 3],
     tipo: f32,
     semilla: f32,
     inclinacion: (f32, f32),
     vuelta: f32,
     con_anillos: bool,
-    orbita: f32,
     radio: f32,
-    angulo: f32,
     abierta: bool,
     rotulo: String,
-    /// Cuánto espera a salir, en segundos.
+    /// Dónde está su órbita y a dónde va, si ha cambiado su contexto.
+    orbita: f32,
+    orbita_final: f32,
+    angulo: f32,
+    giro: f32,
+    /// Cuánto espera a salir, en segundos; cuánto ha salido y cuánto se realza, de 0 a 1.
     espera: f32,
+    escala: f32,
+    realce: f32,
+    se_va: bool,
 }
 
 #[derive(Default)]
 struct Sistema {
+    proyecto: String,
     astro: [f32; 3],
+    astro_final: [f32; 3],
     planetas: Vec<Planeta>,
     aviso: u64,
     /// Cuántos umbrales caben hasta el borde.
     umbrales: f32,
+    /// El que está bajo el puntero, el de la fila de la lista que lo está y el elegido.
+    sobre: Option<String>,
+    resaltada: Option<String>,
+    elegida: Option<String>,
+    /// El que lleva la fijación dorada: tras soltarlo, hasta que se apaga.
+    fijada: Option<String>,
+    desde_la_fijacion: f32,
+    fuerza_de_la_fijacion: f32,
+}
+
+/// La fijación dorada del elegido, en píxeles de la ventana.
+struct Fijacion {
+    x: f32,
+    y: f32,
+    aro: f32,
+    /// Lo que mide mientras se cierra sobre el planeta.
+    abierto: f32,
+    giro: f32,
+    onda: f32,
+    destello: f32,
 }
 
 fn radio_de(parte: f32) -> f32 {
     R_MIN + parte.min(1.0).sqrt() * (R_MAX - R_MIN)
 }
 
+/// Cuándo sale cada planeta: de uno en uno, pero todos en 0,6 s sean 5 o 50. Hasta que sale no se puede apuntar.
+fn espera_de(orden: usize, cuantos: usize) -> f32 {
+    0.35 + orden as f32 * (0.6 / cuantos as f32).min(0.07)
+}
+
 impl Sistema {
-    fn nuevo(proyecto: &str, sesiones: &[Sesion], aviso: u64, abiertas: &HashSet<String>) -> Sistema {
+    fn nuevo(proyecto: &str, sesiones: &[Hilo], aviso: u64, abiertas: &HashSet<String>) -> Sistema {
         let maximo = sesiones.iter().filter_map(|s| s.contexto).fold(2 * aviso, u64::max) as f32;
+        let cuantos = sesiones.len().min(PLANETAS);
         let planetas = sesiones.iter().take(PLANETAS).enumerate().map(|(orden, sesion)| {
             let suya = semilla(&sesion.id);
+            let pesada = sesion.contexto.is_some_and(|n| n >= aviso);
             let paleta = match sesion.contexto {
                 None => VACIA,
-                Some(n) if n >= aviso => PESADAS[suya as usize % 3],
+                Some(_) if pesada => PESADAS[suya as usize % 3],
                 Some(_) => LIGERAS[suya as usize % 3],
             };
             let coste = sesion.coste.unwrap_or(0.0);
@@ -114,7 +157,14 @@ impl Sistema {
             let abierta = abiertas.contains(&sesion.id);
             let cifra = sesion.contexto.map(en_miles);
             let rotulo = if abierta { cifra.into_iter().chain([t("sesión abierta")]).collect() } else { Vec::from_iter(cifra) };
+            let orbita = sesion.contexto.map_or(R_MIN - 1.0, |n| radio_de(n as f32 / maximo));
             Planeta {
+                id: sesion.id.clone(),
+                titulo: sesion.nombre(),
+                contexto: sesion.contexto,
+                coste: sesion.coste,
+                sesiones: sesion.sesiones,
+                pesada,
                 tonos: paleta.map(lineal),
                 tipo: if sesion.contexto.is_none() {
                     2.0
@@ -127,41 +177,156 @@ impl Sistema {
                 inclinacion: (((suya >> 4) % 100) as f32 / 100.0 * 0.5 - 0.25, ((suya >> 11) % 100) as f32 / 100.0 * 0.7 - 0.35),
                 vuelta: 0.12 + ((suya >> 7) % 100) as f32 / 100.0 * 0.3,
                 con_anillos,
-                orbita: sesion.contexto.map_or(R_MIN - 1.0, |n| radio_de(n as f32 / maximo)),
                 radio: 0.34 + 0.6 * ((1.0 + coste).log10() / 601f64.log10()).min(1.0) as f32,
-                angulo: (suya as f64 / 4294967296.0) as f32 * TAU,
                 abierta,
                 rotulo: rotulo.join(" · "),
-                espera: 0.5 + orden as f32 * 0.07,
+                orbita,
+                orbita_final: orbita,
+                angulo: (suya as f64 / 4294967296.0) as f32 * TAU,
+                giro: 0.0,
+                espera: espera_de(orden, cuantos),
+                escala: 0.0,
+                realce: 0.0,
+                se_va: false,
             }
         });
+        let astro = lineal(color_de_proyecto(proyecto));
         Sistema {
-            astro: lineal(color_de_proyecto(proyecto)),
+            proyecto: proyecto.into(),
+            astro,
+            astro_final: astro,
             planetas: planetas.collect(),
             aviso,
             umbrales: maximo / aviso.max(1) as f32,
+            ..Sistema::default()
         }
+    }
+
+    /// Lo que enseñaba da paso a lo nuevo: las sesiones que siguen se quedan donde están y las demás se van.
+    fn dar_paso(&mut self, mut nuevo: Sistema) {
+        if self.proyecto == nuevo.proyecto {
+            for planeta in &mut nuevo.planetas {
+                if let Some(puesto) = self.planetas.iter().position(|suyo| suyo.id == planeta.id && !suyo.se_va) {
+                    let antes = self.planetas.swap_remove(puesto);
+                    (planeta.orbita, planeta.angulo, planeta.giro) = (antes.orbita, antes.angulo, antes.giro);
+                    (planeta.espera, planeta.escala, planeta.realce) = (antes.espera, antes.escala, antes.realce);
+                }
+            }
+            (nuevo.sobre, nuevo.resaltada) = (self.sobre.take(), self.resaltada.take());
+            (nuevo.elegida, nuevo.fijada) = (self.elegida.take(), self.fijada.take());
+            (nuevo.desde_la_fijacion, nuevo.fuerza_de_la_fijacion) = (self.desde_la_fijacion, self.fuerza_de_la_fijacion);
+        }
+        if self.aviso > 0 {
+            nuevo.astro = self.astro;
+        }
+        self.despedir();
+        nuevo.planetas.append(&mut self.planetas);
+        *self = nuevo;
+    }
+
+    /// Se ha elegido otro proyecto: el sistema de este se va ya, sin esperar a los datos del otro.
+    fn despedir(&mut self) {
+        self.proyecto.clear();
+        self.planetas.iter_mut().for_each(|planeta| planeta.se_va = true);
+        (self.sobre, self.resaltada, self.elegida, self.fijada) = (None, None, None, None);
+    }
+
+    fn seleccionar(&mut self, id: Option<String>) {
+        if id.is_some() && id != self.elegida {
+            self.fijada = id.clone();
+            self.desde_la_fijacion = 0.0;
+        }
+        self.elegida = id;
+    }
+
+    /// El que lleva la ficha: el que se apunta, aquí o en la lista; si no, el elegido.
+    fn destacado(&self) -> Option<&str> {
+        self.sobre.as_deref().or(self.resaltada.as_deref()).or(self.elegida.as_deref())
+    }
+
+    fn pasar(&mut self, dt: f32) {
+        let suave = |ritmo: f32| 1.0 - (-dt * ritmo).exp();
+        self.astro = mezcla(self.astro, self.astro_final, suave(3.0));
+        self.desde_la_fijacion += dt;
+        let fuerza = if self.elegida.is_some() { 1.0 } else { 0.0 };
+        self.fuerza_de_la_fijacion += (fuerza - self.fuerza_de_la_fijacion) * suave(12.0);
+        let (foco, elegida) = (self.sobre.as_deref().or(self.resaltada.as_deref()), self.elegida.as_deref());
+        for planeta in &mut self.planetas {
+            planeta.espera -= dt;
+            let sale = planeta.espera <= 0.0 && !planeta.se_va;
+            planeta.escala += (if sale { 1.0 } else { 0.0 } - planeta.escala) * suave(if planeta.se_va { 12.0 } else { 6.0 });
+            let suyo = Some(planeta.id.as_str());
+            let realce = if !planeta.se_va && (suyo == foco || suyo == elegida) { 1.0 } else { 0.0 };
+            planeta.realce += (realce - planeta.realce) * suave(12.0);
+            planeta.orbita += (planeta.orbita_final - planeta.orbita) * suave(4.0);
+            // Los de dentro van más deprisa.
+            planeta.angulo += dt * 0.07 * (R_MIN / planeta.orbita).powf(1.5);
+            planeta.giro += dt * planeta.vuelta;
+        }
+        self.planetas.retain(|planeta| !planeta.se_va || planeta.escala > 0.02);
+    }
+
+    /// Sin movimiento, todo está ya en su sitio: ni giran ni la fijación late.
+    fn asentar(&mut self) {
+        self.planetas.retain(|planeta| !planeta.se_va);
+        let quietos: Vec<(f32, f32)> = self.planetas.iter().map(|planeta| (planeta.angulo, planeta.giro)).collect();
+        self.pasar(60.0);
+        for (planeta, quieto) in self.planetas.iter_mut().zip(quietos) {
+            (planeta.angulo, planeta.giro) = quieto;
+        }
+        self.desde_la_fijacion = 1.7; // ya cerrada, y entre dos ondas
     }
 
     fn umbral(&self) -> f32 {
         radio_de(1.0 / self.umbrales)
     }
+
+    /// El planeta que cae en ese punto: con los pequeños se es generoso, y si hay varios, el más cercano.
+    fn en(&self, camara: &Camara, x: f32, y: f32) -> Option<&Planeta> {
+        let visibles = self.planetas.iter().filter(|planeta| planeta.se_ve());
+        let cerca = visibles.filter_map(|planeta| {
+            let (px, py, escala) = camara.a_pantalla(planeta.sitio());
+            let lejos = (px - x).hypot(py - y);
+            (lejos < (planeta.tamano() * escala * 1.5).max(16.0)).then_some((lejos, planeta))
+        });
+        cerca.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, planeta)| planeta)
+    }
+
+    /// Llega de fuera, se pasa un poco y se cierra sobre el planeta; después late y suelta una onda de vez en cuando.
+    fn fijacion(&self, camara: &Camara, tiempo: f32) -> Option<Fijacion> {
+        let suyo = self.planetas.iter().find(|p| Some(&p.id) == self.fijada.as_ref() && !p.se_va && p.escala > 0.3)?;
+        if self.fuerza_de_la_fijacion < 0.02 {
+            return None;
+        }
+        let (x, y, escala) = camara.a_pantalla(suyo.sitio());
+        let desde = self.desde_la_fijacion;
+        let paso = (desde / 0.5).min(1.0) - 1.0;
+        let cierre = 1.0 + 2.7 * paso.powi(3) + 1.7 * paso.powi(2);
+        let aro =
+            (suyo.tamano() * escala * if suyo.con_anillos { 2.6 } else { 1.5 } + 12.0).max(24.0) + 1.2 * (tiempo * 3.0).sin();
+        Some(Fijacion {
+            x,
+            y,
+            aro,
+            abierto: aro * (1.0 + 1.8 * (1.0 - cierre)),
+            giro: TAU / 8.0 + tiempo * 0.5 + 2.0 * (1.0 - cierre),
+            onda: if desde < 0.4 { 0.0 } else { (((desde - 0.4) % 2.6) / 1.3).min(1.0) % 1.0 },
+            destello: (-((desde - 0.42) / 0.2).powi(2)).exp(),
+        })
+    }
 }
 
 impl Planeta {
-    /// Los de dentro van más deprisa.
-    fn angulo(&self, tiempo: f32) -> f32 {
-        self.angulo + tiempo * 0.07 * (R_MIN / self.orbita).powf(1.5)
+    fn sitio(&self) -> [f32; 3] {
+        [self.angulo.cos() * self.orbita, 0.0, self.angulo.sin() * self.orbita]
     }
 
-    fn sitio(&self, tiempo: f32) -> [f32; 3] {
-        let angulo = self.angulo(tiempo);
-        [angulo.cos() * self.orbita, 0.0, angulo.sin() * self.orbita]
+    fn tamano(&self) -> f32 {
+        self.radio * self.escala * (1.0 + 0.3 * self.realce)
     }
 
-    /// Cuánto ha salido ya, de 0 a 1.
-    fn escala(&self, desde: f32) -> f32 {
-        1.0 - (-6.0 * (desde - self.espera).max(0.0)).exp()
+    fn se_ve(&self) -> bool {
+        !self.se_va && self.escala > 0.4
     }
 }
 
@@ -292,6 +457,7 @@ struct Pintor {
     estela: Programa,
     polvo: Programa,
     estrella: Programa,
+    fijacion: Programa,
     nebulosa: glow::Texture,
     vacio: glow::VertexArray,
     motas: (glow::VertexArray, i32),
@@ -486,6 +652,7 @@ impl Pintor {
                 estela: hacer("estela.vert", "estela.frag")?,
                 polvo: hacer("polvo.vert", "punto.frag")?,
                 estrella: hacer("estrella.vert", "punto.frag")?,
+                fijacion: hacer("fijacion.vert", "fijacion.frag")?,
                 motas: puntos(&gl, &polvo_del_umbral(), [4, 1])?,
                 estrellas: puntos(&gl, &cielo_de_estrellas(), [4, 4])?,
                 nebulosa: pintar_nebulosa(&gl, &cabecera, vacio)?,
@@ -515,14 +682,15 @@ impl Pintor {
         &self,
         sistema: &Sistema,
         con_sistema: bool,
-        camara: &Camara,
-        momento: &Momento,
+        camara: Camara,
+        tiempo: f32,
         (ancho, alto, escala): (i32, i32, i32),
         paneles: &[[i32; 4]],
     ) {
-        let (gl, tiempo, tamano, escala) = (&self.gl, momento.tiempo, (ancho, alto), escala as f32);
+        let (gl, tamano, escala) = (&self.gl, (ancho, alto), escala as f32);
+        let fijacion = sistema.fijacion(&camara, tiempo).filter(|_| con_sistema);
+        let camara = &camara.ampliada(escala);
         let cielo = giro_del_cielo(tiempo);
-        let escala_de = |planeta: &Planeta| planeta.escala(momento.desde);
         unsafe {
             gl.viewport(0, 0, tamano.0, tamano.1);
             gl.disable(glow::DEPTH_TEST);
@@ -538,8 +706,11 @@ impl Pintor {
             fondo.numeros("uUmbral", &[if con_sistema { sistema.umbral() } else { 0.0 }]);
             fondo.numeros("uMaximo", &[R_MAX]);
             fondo.numeros("uAviso", &[sistema.umbrales]);
-            let orbitas: Vec<f32> = sistema.planetas.iter().flat_map(|p| [p.orbita, 0.12 * escala_de(p)]).collect();
-            gl.uniform_1_i32(fondo.sitio("uCuantas").as_ref(), sistema.planetas.len() as i32);
+            // Al cambiar de proyecto están los que llegan y, detrás, los que se van: juntos pueden pasar del tope.
+            let elegida = |planeta: &Planeta| Some(&planeta.id) == sistema.elegida.as_ref();
+            let fuerza = |p: &Planeta| (0.12 + if elegida(p) { 0.75 } else { 0.4 } * p.realce) * p.escala;
+            let orbitas: Vec<f32> = sistema.planetas.iter().take(PLANETAS).flat_map(|p| [p.orbita, fuerza(p)]).collect();
+            gl.uniform_1_i32(fondo.sitio("uCuantas").as_ref(), orbitas.len() as i32 / 2);
             if !orbitas.is_empty() {
                 gl.uniform_2_f32_slice(fondo.sitio("uOrbitas[0]").as_ref(), &orbitas);
             }
@@ -548,13 +719,13 @@ impl Pintor {
             gl.enable(glow::BLEND);
             // Del que está más lejos al que está más cerca. Cada uno quita de alfa lo que tapa.
             gl.blend_func_separate(glow::ONE, glow::ONE_MINUS_SRC_ALPHA, glow::ZERO, glow::ONE_MINUS_SRC_ALPHA);
-            let mut planetas: Vec<&Planeta> = sistema.planetas.iter().filter(|p| con_sistema && escala_de(p) > 0.01).collect();
-            planetas.sort_by(|a, b| camara.a_pantalla(a.sitio(tiempo)).2.total_cmp(&camara.a_pantalla(b.sitio(tiempo)).2));
+            let mut planetas: Vec<&Planeta> = sistema.planetas.iter().filter(|p| con_sistema && p.escala > 0.01).collect();
+            planetas.sort_by(|a, b| camara.a_pantalla(a.sitio()).2.total_cmp(&camara.a_pantalla(b.sitio()).2));
             let suyo = self.usar(&self.planeta, camara, tiempo, tamano);
             suyo.numeros("uAstro", &sistema.astro);
             for planeta in &planetas {
-                let [x, y, z] = planeta.sitio(tiempo);
-                suyo.numeros("uSitio", &[x, y, z, planeta.radio * escala_de(planeta)]);
+                let [x, y, z] = planeta.sitio();
+                suyo.numeros("uSitio", &[x, y, z, planeta.tamano()]);
                 suyo.numeros(
                     "uAbarca",
                     &[if planeta.con_anillos {
@@ -567,8 +738,8 @@ impl Pintor {
                 );
                 let anillos = if planeta.con_anillos { 1.0 } else { 0.0 };
                 let abierta = if planeta.abierta { 1.0 } else { 0.0 };
-                suyo.numeros("uGiro", &[planeta.inclinacion.0, planeta.inclinacion.1, tiempo * planeta.vuelta, anillos]);
-                suyo.numeros("uClase", &[planeta.tipo, planeta.semilla, abierta, 1.0]);
+                suyo.numeros("uGiro", &[planeta.inclinacion.0, planeta.inclinacion.1, planeta.giro, anillos]);
+                suyo.numeros("uClase", &[planeta.tipo, planeta.semilla, abierta, planeta.realce]);
                 for (nombre, tono) in ["uA", "uB", "uC"].into_iter().zip(&planeta.tonos) {
                     suyo.numeros(nombre, tono);
                 }
@@ -592,9 +763,10 @@ impl Pintor {
             gl.blend_func_separate(glow::DST_ALPHA, glow::ONE, glow::ZERO, glow::ONE);
             let suya = self.usar(&self.estela, camara, tiempo, tamano);
             for planeta in &planetas {
-                let (arco, tamano) = ((7.0 / planeta.orbita).min(1.7), planeta.radio * escala_de(planeta));
-                suya.numeros("uCinta", &[planeta.angulo(tiempo), planeta.orbita, arco, tamano]);
-                suya.numeros("uTrazo", &[planeta.semilla, (tamano / (arco * planeta.orbita)).min(0.5), escala_de(planeta), 0.0]);
+                let (arco, tamano) = ((7.0 / planeta.orbita).min(1.7), planeta.tamano());
+                suya.numeros("uCinta", &[planeta.angulo, planeta.orbita, arco, tamano]);
+                let fuerza = planeta.escala * (1.0 + 0.5 * planeta.realce);
+                suya.numeros("uTrazo", &[planeta.semilla, (tamano / (arco * planeta.orbita)).min(0.5), fuerza, 0.0]);
                 suya.numeros("uA", &mezcla(planeta.tonos[2], planeta.tonos[1], 0.35));
                 suya.numeros("uB", &planeta.tonos[1]);
                 suya.numeros("uC", &color_de_cola(&planeta.tonos[1]));
@@ -610,6 +782,17 @@ impl Pintor {
             suyas.numeros("uEscala", &[escala]);
             gl.bind_vertex_array(Some(self.estrellas.0));
             gl.draw_arrays(glow::POINTS, 0, self.estrellas.1);
+
+            // La fijación del elegido, por delante de todo. Sus trazos van en píxeles de la ventana.
+            if let Some(suya) = fijacion {
+                gl.blend_func_separate(glow::ONE, glow::ONE_MINUS_SRC_ALPHA, glow::ZERO, glow::ONE);
+                let puesta = self.usar(&self.fijacion, camara, tiempo, tamano);
+                puesta.numeros("uMedio", &[suya.x * escala, suya.y * escala, escala]);
+                puesta.numeros("uAro", &[suya.abierto, suya.giro, suya.onda, suya.destello]);
+                puesta.numeros("uFuerza", &[sistema.fuerza_de_la_fijacion]);
+                gl.bind_vertex_array(Some(self.vacio));
+                gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
+            }
 
             // El alfa solo servía para esto: a GTK se le da un lienzo opaco.
             gl.disable(glow::BLEND);
@@ -651,41 +834,49 @@ impl Puesto<'_> {
 /// Lo que cambia de un cuadro a otro.
 struct Momento {
     tiempo: f32,
-    /// Segundos desde que se puso el proyecto.
-    desde: f32,
     mirada: Mirada,
     azimut: f32,
     elevacion: f32,
-    /// Al arrastrar: dónde estaban azimut y elevación al empezar.
-    arrastre: Option<(f32, f32)>,
+    /// Al arrastrar: dónde estaban azimut y elevación al empezar, y si ya se ha movido lo bastante para no ser un clic.
+    arrastre: Option<(f32, f32, bool)>,
+    /// Dónde está el puntero dentro del visor, de -0,5 a 0,5: la cámara se asoma un poco hacia él.
+    puntero: Option<(f32, f32)>,
 }
 
 impl Momento {
     fn pasar(&mut self, dt: f32) {
         let suave = |ritmo: f32| 1.0 - (-dt * ritmo).exp();
         self.tiempo += dt;
-        self.desde += dt;
         if self.arrastre.is_none() {
             self.azimut += dt * 0.018;
         }
-        self.mirada.azimut += (self.azimut - self.mirada.azimut) * suave(4.0);
-        self.mirada.elevacion += (self.elevacion - self.mirada.elevacion) * suave(4.0);
+        let (dx, dy) = self.puntero.filter(|_| self.arrastre.is_none()).unwrap_or_default();
+        self.mirada.azimut += (self.azimut - 0.12 * dx - self.mirada.azimut) * suave(4.0);
+        self.mirada.elevacion += (self.elevacion + 0.08 * dy - self.mirada.elevacion) * suave(4.0);
         self.mirada.entrada += (1.0 - self.mirada.entrada) * suave(1.5);
     }
 
     /// Sin movimiento, todo está ya en su sitio.
     fn asentar(&mut self) {
-        self.desde = 60.0;
         self.mirada = Mirada { azimut: self.azimut, elevacion: self.elevacion, entrada: 1.0 };
     }
+}
+
+/// El hueco del sistema en la ventana, desde dónde se mira y, dentro del hueco, la esquina de la leyenda.
+struct Encuadre {
+    camara: Camara,
+    caja: Caja,
+    leyenda: Option<(f32, f32)>,
 }
 
 pub struct Escena {
     pub nodo: gtk::Overlay,
     sistema: Rc<RefCell<Sistema>>,
     momento: Rc<RefCell<Momento>>,
-    proyecto: RefCell<String>,
     area: gtk::GLArea,
+    rotulos: Lienzo,
+    /// La lista de sesiones: lo que se apunta o se elige aquí se marca allí, y al revés.
+    lista: Rc<RefCell<Weak<Lista>>>,
 }
 
 impl Escena {
@@ -695,7 +886,8 @@ impl Escena {
         let area = gtk::GLArea::builder().hexpand(true).vexpand(true).build();
         let sistema: Rc<RefCell<Sistema>> = Rc::default();
         let quieta = Mirada { azimut: AZIMUT, elevacion: ELEVACION, entrada: 2.4 };
-        let momento = Momento { tiempo: 0.0, desde: 0.0, mirada: quieta, azimut: AZIMUT, elevacion: ELEVACION, arrastre: None };
+        let momento =
+            Momento { tiempo: 0.0, mirada: quieta, azimut: AZIMUT, elevacion: ELEVACION, arrastre: None, puntero: None };
         let momento = Rc::new(RefCell::new(momento));
         let pintor: Rc<RefCell<Option<Pintor>>> = Rc::default();
         let nodo = gtk::Overlay::builder().child(&area).css_classes(["escena"]).build();
@@ -730,7 +922,7 @@ impl Escena {
             });
             let tapa = tapa.upgrade().filter(|tapa| tapa.is_mapped());
             let tapa = tapa.zip(hueco).and_then(|(tapa, hueco)| tapa.compute_bounds(&hueco)).map(|t| (t.x() + t.width(), t.y()));
-            (Camara::nueva(alto, caja, tapa, suyo.borrow().mirada), caja)
+            Encuadre { camara: Camara::nueva(alto, caja, tapa, suyo.borrow().mirada), caja, leyenda: tapa }
         });
 
         let (suyo, suya, ahora, encuadre) = (pintor, sistema.clone(), momento.clone(), camara.clone());
@@ -741,7 +933,7 @@ impl Escena {
         area.connect_render(move |area, _| {
             if let Some(pintor) = suyo.borrow().as_ref() {
                 let escala = area.scale_factor();
-                let camara = encuadre(area.upcast_ref()).0.ampliada(escala as f32);
+                let (camara, sistema, tiempo) = (encuadre(area.upcast_ref()).camara, suya.borrow(), ahora.borrow().tiempo);
                 let tamano = (area.width() * escala, area.height() * escala, escala);
                 let paneles = paneles.iter().filter_map(|panel| panel.upgrade().filter(|panel| panel.is_mapped()));
                 let paneles: Vec<_> = paneles
@@ -752,80 +944,134 @@ impl Escena {
                         [c.x(), abajo, c.width(), c.height()].map(|lado| lado as i32 * escala)
                     })
                     .collect();
-                pintor.pintar(&suya.borrow(), se_ve(), &camara, &ahora.borrow(), tamano, &paneles);
+                pintor.pintar(&sistema, se_ve(), camara, tiempo, tamano, &paneles);
             }
             glib::Propagation::Stop
         });
 
-        let (suya, ahora) = (sistema.clone(), momento.clone());
+        let (suya, ahora, encuadre) = (sistema.clone(), momento.clone(), camara.clone());
         let rotulos = Lienzo::nuevo(0, 0, move |este, foto, _, alto| {
             if !se_ve_el_rotulo() {
                 return;
             }
-            let (camara, caja) = camara(este);
-            pintar_rotulos(este, foto, alto, &suya.borrow(), &ahora.borrow(), &camara, caja);
+            pintar_rotulos(este, foto, alto, &suya.borrow(), &ahora.borrow(), &encuadre(este));
         });
         rotulos.set_hexpand(true);
         rotulos.set_vexpand(true);
         nodo.add_overlay(&rotulos);
 
-        Self::dejar_girar(visor, &momento, &area, &rotulos);
-        Self::dar_cuerda(&area, &rotulos, &momento);
-        Escena { nodo, sistema, momento, proyecto: RefCell::default(), area }
+        let escena = Escena {
+            nodo,
+            sistema: sistema.clone(),
+            momento: momento.clone(),
+            area: area.clone(),
+            rotulos,
+            lista: Rc::default(),
+        };
+        escena.dejar_girar_y_apuntar(visor, camara);
+        Self::dar_cuerda(&area, &escena.rotulos, &momento, &sistema);
+        escena
     }
 
-    /// Arrastrar gira; con doble clic, la vista vuelve a su sitio.
-    fn dejar_girar(visor: &gtk::Widget, momento: &Rc<RefCell<Momento>>, area: &gtk::GLArea, rotulos: &Lienzo) {
+    /// Pide otro cuadro. Con «reducir movimiento» no corre el reloj: lo que cambia se ve porque se pide aquí.
+    fn repintar(&self) {
+        repintar(&self.area, &self.rotulos, &self.momento, &self.sistema);
+    }
+
+    /// Arrastrar gira; con doble clic, la vista vuelve a su sitio. Apuntar a un planeta enseña su ficha y pulsarlo lo elige.
+    fn dejar_girar_y_apuntar(&self, visor: &gtk::Widget, encuadre: Rc<impl Fn(&gtk::Widget) -> Encuadre + 'static>) {
         visor.set_cursor_from_name(Some("grab"));
-        let repintar = {
-            let (area, rotulos, momento) = (area.clone(), rotulos.clone(), momento.clone());
-            // Con «reducir movimiento» no corre el reloj: lo que se gira se ve porque se pide aquí.
-            move || {
-                if !area.settings().is_gtk_enable_animations() {
-                    momento.borrow_mut().asentar();
-                }
-                area.queue_render();
-                rotulos.queue_draw();
-            }
+        let (area, rotulos, momento, sistema) =
+            (self.area.clone(), self.rotulos.clone(), self.momento.clone(), self.sistema.clone());
+        let pedir = move || repintar(&area, &rotulos, &momento, &sistema);
+        // El planeta que hay en un punto del visor.
+        let (area, sistema) = (self.area.clone(), self.sistema.clone());
+        let en = move |x: f64, y: f64| {
+            let Encuadre { camara, caja, .. } = encuadre(area.upcast_ref());
+            let y = area.height() as f32 - caja.y - y as f32;
+            sistema.borrow().en(&camara, caja.x + x as f32, y).map(|planeta| planeta.id.clone())
         };
-        let girar = gtk::GestureDrag::new();
-        let (suyo, suya) = (momento.clone(), visor.downgrade());
-        girar.connect_drag_begin(move |_, _, _| {
-            let mut momento = suyo.borrow_mut();
-            momento.arrastre = Some((momento.azimut, momento.elevacion));
-            if let Some(visor) = suya.upgrade() {
-                visor.set_cursor_from_name(Some("grabbing"));
+
+        let apuntar = gtk::EventControllerMotion::new();
+        let (momento, sistema, lista, suyo, repinta) =
+            (self.momento.clone(), self.sistema.clone(), self.lista.clone(), visor.downgrade(), pedir.clone());
+        let sobrevolar = Rc::new(move |id: Option<String>| {
+            if sistema.borrow().sobre == id {
+                return;
+            }
+            sistema.borrow_mut().sobre = id.clone();
+            if let Some(visor) = suyo.upgrade() {
+                visor.set_cursor_from_name(Some(if id.is_some() { "pointer" } else { "grab" }));
+            }
+            let lista = lista.borrow().upgrade();
+            if let Some(lista) = lista {
+                lista.sobrevolar(id.as_deref());
+            }
+            repinta();
+        });
+        let (suyo, encima, mirar) = (visor.downgrade(), sobrevolar.clone(), en.clone());
+        apuntar.connect_motion(move |_, x, y| {
+            if let Some(visor) = suyo.upgrade() {
+                let parte = |lugar: f64, lado: i32| (lugar / lado.max(1) as f64 - 0.5) as f32;
+                momento.borrow_mut().puntero = Some((parte(x, visor.width()), parte(y, visor.height())));
+            }
+            if momento.borrow().arrastre.is_none() {
+                encima(mirar(x, y));
             }
         });
-        let (suyo, pedir) = (momento.clone(), repintar.clone());
+        let momento = self.momento.clone();
+        apuntar.connect_leave(move |_| {
+            momento.borrow_mut().puntero = None;
+            sobrevolar(None);
+        });
+        visor.add_controller(apuntar);
+
+        let girar = gtk::GestureDrag::new();
+        let momento = self.momento.clone();
+        girar.connect_drag_begin(move |_, _, _| {
+            let mut momento = momento.borrow_mut();
+            momento.arrastre = Some((momento.azimut, momento.elevacion, false));
+        });
+        let (momento, suyo, repinta) = (self.momento.clone(), visor.downgrade(), pedir.clone());
         girar.connect_drag_update(move |_, dx, dy| {
             {
-                let mut momento = suyo.borrow_mut();
-                if let Some((azimut, elevacion)) = momento.arrastre {
-                    momento.azimut = azimut - dx as f32 * 0.006;
-                    momento.elevacion = (elevacion + dy as f32 * 0.005).clamp(0.16, 1.35);
+                let mut momento = momento.borrow_mut();
+                let Some((azimut, elevacion, movido)) = momento.arrastre else { return };
+                if !movido && dx.abs() + dy.abs() > 4.0 {
+                    momento.arrastre = Some((azimut, elevacion, true));
+                    if let Some(visor) = suyo.upgrade() {
+                        visor.set_cursor_from_name(Some("grabbing"));
+                    }
                 }
+                momento.azimut = azimut - dx as f32 * 0.006;
+                momento.elevacion = (elevacion + dy as f32 * 0.005).clamp(0.16, 1.35);
             }
-            pedir();
+            repinta();
         });
-        let (suyo, suya) = (momento.clone(), visor.downgrade());
-        girar.connect_drag_end(move |_, _, _| {
-            suyo.borrow_mut().arrastre = None;
-            if let Some(visor) = suya.upgrade() {
-                visor.set_cursor_from_name(Some("grab"));
+        let (momento, sistema, lista, suyo) = (self.momento.clone(), self.sistema.clone(), self.lista.clone(), visor.downgrade());
+        girar.connect_drag_end(move |girar, _, _| {
+            let arrastre = momento.borrow_mut().arrastre.take();
+            if let Some(visor) = suyo.upgrade() {
+                visor.set_cursor_from_name(Some(if sistema.borrow().sobre.is_some() { "pointer" } else { "grab" }));
+            }
+            let (Some((_, _, false)), Some((x, y))) = (arrastre, girar.start_point()) else { return };
+            let lista = lista.borrow().upgrade();
+            if let Some(lista) = lista {
+                lista.elegir(en(x, y), true);
             }
         });
         visor.add_controller(girar);
+
         let recolocar = gtk::GestureClick::new();
-        let suyo = momento.clone();
+        let momento = self.momento.clone();
         recolocar.connect_pressed(move |_, veces, _, _| {
             if veces == 2 {
                 {
-                    let mut momento = suyo.borrow_mut();
+                    let mut momento = momento.borrow_mut();
                     momento.azimut = (momento.azimut / TAU).round() * TAU + AZIMUT;
                     momento.elevacion = ELEVACION;
                 }
-                repintar();
+                pedir();
             }
         });
         visor.add_controller(recolocar);
@@ -833,16 +1079,18 @@ impl Escena {
 
     /// Un cuadro de cada dos de la pantalla: es un fondo que se mueve despacio. Solo mientras se ve, y con «reducir
     /// movimiento», quieto.
-    fn dar_cuerda(area: &gtk::GLArea, rotulos: &Lienzo, momento: &Rc<RefCell<Momento>>) {
+    fn dar_cuerda(area: &gtk::GLArea, rotulos: &Lienzo, momento: &Rc<RefCell<Momento>>, sistema: &Rc<RefCell<Sistema>>) {
         let reloj: Rc<RefCell<Option<gtk::TickCallbackId>>> = Rc::default();
-        let (suyo, rotulos, momento) = (reloj.clone(), rotulos.clone(), momento.clone());
+        let (suyo, rotulos, momento, sistema) = (reloj.clone(), rotulos.clone(), momento.clone(), sistema.clone());
         area.connect_map(move |area| {
-            let (momento, rotulos, toca, antes) = (momento.clone(), rotulos.clone(), Cell::new(false), Cell::new(None::<i64>));
+            let (momento, sistema, rotulos) = (momento.clone(), sistema.clone(), rotulos.clone());
+            let (toca, antes) = (Cell::new(false), Cell::new(None::<i64>));
             let tic = area.add_tick_callback(move |area, reloj| {
                 let va = reloj.frame_time();
                 let paso = antes.replace(Some(va)).map_or(0.0, |previo| (va - previo) as f32 / 1e6);
                 if area.settings().is_gtk_enable_animations() {
                     momento.borrow_mut().pasar(paso.min(0.1));
+                    sistema.borrow_mut().pasar(paso.min(0.1));
                     if toca.replace(!toca.get()) {
                         area.queue_render();
                         rotulos.queue_draw();
@@ -859,41 +1107,89 @@ impl Escena {
         });
     }
 
-    pub fn poner(&self, proyecto: &str, sesiones: &[Sesion], aviso: u64, abiertas: &HashSet<String>) {
-        self.sistema.replace(Sistema::nuevo(proyecto, sesiones, aviso, abiertas));
+    pub fn unir(&self, lista: &Rc<Lista>) {
+        self.lista.replace(Rc::downgrade(lista));
+    }
+
+    pub fn poner(&self, proyecto: &str, sesiones: &[Hilo], aviso: u64, abiertas: &HashSet<String>) {
         let mut momento = self.momento.borrow_mut();
-        if self.proyecto.replace(proyecto.into()) != proyecto {
-            if momento.tiempo > 0.0 && momento.mirada.entrada < 1.5 {
-                momento.azimut += 1.1;
-            }
-            momento.desde = 0.0;
+        if self.sistema.borrow().proyecto != proyecto && momento.tiempo > 0.0 && momento.mirada.entrada < 1.5 {
+            momento.azimut += 1.1;
         }
-        if !self.area.settings().is_gtk_enable_animations() {
-            momento.asentar();
+        drop(momento);
+        self.sistema.borrow_mut().dar_paso(Sistema::nuevo(proyecto, sesiones, aviso, abiertas));
+        self.repintar();
+    }
+
+    /// Se ha elegido ese proyecto: si el que se ve es otro, se va ya, sin esperar a los datos.
+    pub fn esperar_a(&self, proyecto: &str) {
+        if self.sistema.borrow().proyecto != proyecto {
+            self.sistema.borrow_mut().despedir();
+            self.repintar();
         }
-        self.area.queue_render();
+    }
+
+    /// El de la fila de la lista que está bajo el puntero.
+    pub fn resaltar(&self, id: Option<&str>) {
+        self.sistema.borrow_mut().resaltada = id.map(Into::into);
+        self.repintar();
+    }
+
+    pub fn seleccionar(&self, id: Option<&str>) {
+        self.sistema.borrow_mut().seleccionar(id.map(Into::into));
+        self.repintar();
     }
 }
 
+fn repintar(area: &gtk::GLArea, rotulos: &Lienzo, momento: &RefCell<Momento>, sistema: &RefCell<Sistema>) {
+    if !area.settings().is_gtk_enable_animations() {
+        momento.borrow_mut().asentar();
+        sistema.borrow_mut().asentar();
+    }
+    area.queue_render();
+    rotulos.queue_draw();
+}
+
+/// Dónde va la ficha de un planeta, dentro del visor: a su derecha, a su izquierda, debajo o encima. El primer sitio donde
+/// quepa entera sin pisar la leyenda; si no lo hay, el primero donde quepa.
+fn sitio_de_la_ficha(
+    (px, py): (f32, f32),
+    aparte: f32,
+    (ancho, alto): (f32, f32),
+    visor: (f32, f32),
+    leyenda: Option<(f32, f32)>,
+) -> (f32, f32) {
+    // Al lado se puede correr en vertical, y arriba o abajo, en horizontal.
+    let dentro = |lugar: f32, mide: f32, tope: f32| lugar.min(tope - mide - 4.0).max(4.0);
+    let (y, x) = (dentro(py - 26.0, alto, visor.1), dentro(px - ancho / 2.0, ancho, visor.0));
+    let sitios = [(px + aparte, y), (px - aparte - ancho, y), (x, py + aparte), (x, py - aparte - alto)];
+    let cabe = |(x, y): &(f32, f32)| *x >= 4.0 && *y >= 4.0 && x + ancho <= visor.0 - 4.0 && y + alto <= visor.1 - 4.0;
+    let pisa = |(x, y): &(f32, f32)| leyenda.is_some_and(|(derecha, arriba)| *x < derecha && y + alto > arriba);
+    let mut caben = sitios.iter().filter(|sitio| cabe(sitio));
+    let libre = caben.clone().find(|sitio| !pisa(sitio)).or(caben.next()).copied();
+    libre.unwrap_or((dentro(sitios[0].0, ancho, visor.0), y))
+}
+
 /// Las cifras de los anillos, en el extremo derecho de cada uno, y la de cada planeta a su lado. La que pisaría a otra no
-/// se pone.
+/// se pone. El que se apunta o se elige lleva, en vez de su cifra, su ficha.
 fn pintar_rotulos(
     este: &gtk::Widget,
     foto: &gtk::Snapshot,
     alto: f32,
     sistema: &Sistema,
     momento: &Momento,
-    camara: &Camara,
-    caja: Caja,
+    encuadre: &Encuadre,
 ) {
-    let hacer = |texto: &str, negrita: bool| {
+    let Encuadre { camara, caja, leyenda } = encuadre;
+    let escribir = |texto: &str, negrita: bool, lado: f64| {
         let letra = este.create_pango_layout(Some(texto));
         let mut fuente = este.pango_context().font_description().unwrap_or_default();
-        fuente.set_absolute_size(15.0 * pango::SCALE as f64);
+        fuente.set_absolute_size(lado * pango::SCALE as f64);
         fuente.set_weight(if negrita { pango::Weight::Bold } else { pango::Weight::Normal });
         letra.set_font_description(Some(&fuente));
         letra
     };
+    let hacer = |texto: &str, negrita: bool| escribir(texto, negrita, 15.0);
     let poner = |letra: &pango::Layout, x: f32, y: f32, tono: &str| {
         foto.save();
         foto.translate(&graphene::Point::new(x.round(), (y - letra.pixel_size().1 as f32 / 2.0).round()));
@@ -916,8 +1212,13 @@ fn pintar_rotulos(
             marcas.push((x, y));
         }
     }
-    for planeta in sistema.planetas.iter().filter(|p| p.escala(momento.desde) > 0.4 && !p.rotulo.is_empty()) {
-        let (x, y, escala) = camara.a_pantalla(planeta.sitio(momento.tiempo));
+    let (destacado, elegida) = (sistema.destacado(), sistema.elegida.as_deref());
+    let con_cifra = |p: &&Planeta| {
+        let suyo = Some(p.id.as_str());
+        p.se_ve() && !p.rotulo.is_empty() && suyo != destacado && suyo != elegida
+    };
+    for planeta in sistema.planetas.iter().filter(con_cifra) {
+        let (x, y, escala) = camara.a_pantalla(planeta.sitio());
         let y = alto - y;
         let ancho = match (planeta.abierta, planeta.con_anillos) {
             (true, true) => 3.9,
@@ -925,7 +1226,7 @@ fn pintar_rotulos(
             (false, true) => 2.2,
             (false, false) => 1.0,
         };
-        let aparte = planeta.radio * escala * ancho + 7.0;
+        let aparte = planeta.tamano() * escala * ancho + 7.0;
         let letra = hacer(&planeta.rotulo, planeta.abierta);
         let mide = letra.pixel_size().0 as f32;
         // A la derecha del planeta; a la izquierda, si por la derecha se sale del visor.
@@ -933,6 +1234,50 @@ fn pintar_rotulos(
         if marcas.iter().all(|(mx, my)| (mx - x).abs() >= 44.0 || (my - y).abs() >= 15.0) {
             poner(&letra, x, y, if planeta.abierta { VERDE } else { TINTA_2 });
         }
+    }
+
+    let Some(planeta) = sistema.planetas.iter().find(|p| p.se_ve() && Some(p.id.as_str()) == destacado) else { return };
+    let dice = match planeta.contexto.map(en_miles) {
+        None => t("Sin turnos"),
+        Some(tokens) if planeta.pesada => t_con("{tokens} de contexto, pasa del umbral", &[("tokens", &tokens)]),
+        Some(tokens) => t_con("{tokens} de contexto", &[("tokens", &tokens)]),
+    };
+    let cuantas = (planeta.sesiones > 1).then(|| t_con("{n} sesiones con /clear", &[("n", &planeta.sesiones.to_string())]));
+    let coste = planeta.coste.map(en_dolares).into_iter().chain(cuantas).collect::<Vec<_>>().join(" · ");
+    let lineas = [
+        (escribir(&planeta.titulo, true, 17.3), TINTA),
+        (hacer(&dice, false), if planeta.pesada { CORAL } else { VERDE }),
+        (hacer(&coste, false), TINTA_3),
+    ];
+    let lineas = if coste.is_empty() { &lineas[..2] } else { &lineas[..] };
+    let (margen, arriba, abajo) = (13.0, 7.0, 8.0);
+    let tope = (336.0f32).min(caja.ancho - 8.0) - 2.0 * margen;
+    for (letra, _) in lineas {
+        if letra.pixel_size().0 as f32 > tope {
+            letra.set_width(tope as i32 * pango::SCALE);
+            letra.set_ellipsize(pango::EllipsizeMode::End);
+        }
+    }
+    let mide = |(letra, _): &(pango::Layout, &str)| letra.pixel_size();
+    let ancho = lineas.iter().map(|linea| mide(linea).0).max().unwrap_or(0) as f32 + 2.0 * margen;
+    let largo = lineas.iter().map(|linea| mide(linea).1).sum::<i32>() as f32 + arriba + abajo;
+    let (x, y, escala) = camara.a_pantalla(planeta.sitio());
+    let fijada = sistema.fijacion(camara, momento.tiempo).filter(|_| Some(&planeta.id) == sistema.fijada.as_ref());
+    let aparte = fijada.map_or(planeta.tamano() * escala * if planeta.con_anillos { 2.3 } else { 1.0 } + 14.0, |f| f.aro + 22.0);
+    let dentro = (x - caja.x, alto - y - caja.y);
+    let (x, y) = sitio_de_la_ficha(dentro, aparte, (ancho, largo), (caja.ancho, caja.alto), *leyenda);
+    let (x, y) = ((caja.x + x).round(), (caja.y + y).round());
+    let forma = gsk::RoundedRect::from_rect(graphene::Rect::new(x, y, ancho, largo), 12.0);
+    foto.append_outset_shadow(&forma, &color("rgba(0,0,0,0.6)"), 0.0, 10.0, -8.0, 26.0);
+    foto.push_rounded_clip(&forma);
+    foto.append_color(&color("rgba(4,7,22,0.9)"), forma.bounds());
+    foto.pop();
+    foto.append_border(&forma, &[1.0; 4], &[con_alfa(&color("#a8b8ff"), 0.32); 4]);
+    let mut y = y + arriba;
+    for (letra, tono) in lineas {
+        let suyo = letra.pixel_size().1 as f32;
+        poner(letra, x + margen, y + suyo / 2.0, tono);
+        y += suyo;
     }
 }
 
@@ -975,6 +1320,113 @@ mod pruebas {
                 let (x, y) = (x - visor.x, alto - y - visor.y);
                 assert!((0.0..=visor.ancho).contains(&x) && (0.0..=visor.alto).contains(&y), "{visor:?}: {x},{y}");
                 assert!(x > leyenda.0 || y < leyenda.1, "{visor:?}: {x},{y} cae en la leyenda");
+            }
+        }
+    }
+
+    fn hilos(cuales: &str, cuantas: u64) -> Vec<Hilo> {
+        let una = |i| Hilo {
+            id: format!("{cuales}-{i}"),
+            sesion: format!("{cuales}-{i}"),
+            titulo: format!("{cuales} {i}"),
+            contexto: Some(20_000 + 5_000 * i),
+            coste: Some(1.0),
+            sesiones: 1,
+        };
+        (0..cuantas).map(una).collect()
+    }
+
+    fn sistema(proyecto: &str, cuantas: u64) -> Sistema {
+        Sistema::nuevo(proyecto, &hilos(proyecto, cuantas), 150_000, &HashSet::new())
+    }
+
+    fn correr(sistema: &mut Sistema, segundos: f32) {
+        (0..(segundos * 60.0) as u32).for_each(|_| sistema.pasar(1.0 / 60.0));
+    }
+
+    fn a_la_vista(sistema: &Sistema) -> usize {
+        sistema.planetas.iter().filter(|planeta| planeta.se_ve()).count()
+    }
+
+    #[test]
+    fn salen_todos_igual_de_pronto_sean_pocos_o_muchos() {
+        for cuantas in [1, 9, 53] {
+            let mut suyo = sistema("Faro", cuantas);
+            correr(&mut suyo, 1.2);
+            assert_eq!(a_la_vista(&suyo), cuantas as usize);
+        }
+    }
+
+    #[test]
+    fn al_cambiar_de_proyecto_no_se_mezclan_los_planetas() {
+        // Al elegirlo se despide el de antes; volviendo de una sesión de otro proyecto, no ha dado tiempo.
+        for despedido in [true, false] {
+            let mut suyo = sistema("Faro", 53);
+            correr(&mut suyo, 3.0);
+            if despedido {
+                suyo.despedir();
+                assert_eq!(a_la_vista(&suyo), 0, "los de antes aún se pueden apuntar");
+            }
+            suyo.dar_paso(sistema("Marea", 9));
+            for _ in 0..180 {
+                suyo.pasar(1.0 / 60.0);
+                let mayor = |de| suyo.planetas.iter().filter(|p| p.id.starts_with(de)).map(|p| p.escala).fold(0.0, f32::max);
+                let (antes, ahora) = (mayor("Faro"), mayor("Marea"));
+                assert!(antes < 0.03 || ahora < 0.03, "se ven a la vez: {antes} y {ahora}");
+            }
+            assert_eq!((suyo.planetas.len(), a_la_vista(&suyo)), (9, 9));
+        }
+    }
+
+    #[test]
+    fn al_refrescar_cada_planeta_sigue_donde_estaba_y_el_elegido_tambien() {
+        let mut suyo = sistema("Faro", 5);
+        correr(&mut suyo, 3.0);
+        suyo.seleccionar(Some("Faro-2".into()));
+        let antes: Vec<[f32; 3]> = suyo.planetas.iter().map(Planeta::sitio).collect();
+        suyo.dar_paso(sistema("Faro", 6));
+        assert_eq!(suyo.planetas[..5].iter().map(Planeta::sitio).collect::<Vec<_>>(), antes);
+        assert_eq!((a_la_vista(&suyo), suyo.destacado()), (5, Some("Faro-2")), "la nueva sale después");
+        suyo.dar_paso(sistema("Marea", 5));
+        assert_eq!(suyo.destacado(), None);
+    }
+
+    #[test]
+    fn tras_un_clear_el_planeta_es_el_mismo_con_el_contexto_nuevo() {
+        let mut suyo = sistema("Faro", 5);
+        correr(&mut suyo, 3.0);
+        let antes = suyo.planetas[4].sitio();
+        let mut nuevos = hilos("Faro", 5);
+        (nuevos[4].sesion, nuevos[4].contexto, nuevos[4].sesiones) = ("otra".into(), None, 2);
+        suyo.dar_paso(Sistema::nuevo("Faro", &nuevos, 150_000, &HashSet::new()));
+        assert_eq!((suyo.planetas.len(), a_la_vista(&suyo), suyo.planetas[4].sitio()), (5, 5, antes));
+        assert_eq!((suyo.planetas[4].contexto, suyo.planetas[4].sesiones), (None, 2));
+    }
+
+    #[test]
+    fn se_apunta_al_planeta_mas_cercano_que_este_a_la_vista() {
+        let camara = Camara::nueva(900.0, VISORES[0].1, Some(VISORES[0].2), QUIETA);
+        let mut suyo = sistema("Faro", 9);
+        let donde = |suyo: &Sistema, i: usize| camara.a_pantalla(suyo.planetas[i].sitio());
+        let (x, y, _) = donde(&suyo, 3);
+        assert!(suyo.en(&camara, x, y).is_none(), "aún no ha salido");
+        correr(&mut suyo, 3.0);
+        for i in 0..9 {
+            let (x, y, _) = donde(&suyo, i);
+            assert_eq!(suyo.en(&camara, x + 1.0, y - 1.0).map(|p| p.id.as_str()), Some(format!("Faro-{i}").as_str()));
+        }
+        assert!(suyo.en(&camara, 5.0, 5.0).is_none());
+    }
+
+    #[test]
+    fn la_ficha_cabe_en_el_visor_y_no_tapa_la_leyenda_si_hay_otro_sitio() {
+        let (ficha, visor, leyenda) = ((250.0, 80.0), (608.0, 412.0), (283.0, 325.0));
+        for x in (0..=608).step_by(19) {
+            // Más abajo no llega ningún planeta: el sistema sube para librar la leyenda.
+            for y in (0..=300).step_by(19) {
+                let (fx, fy) = sitio_de_la_ficha((x as f32, y as f32), 24.0, ficha, visor, Some(leyenda));
+                assert!(fx >= 4.0 && fy >= 4.0 && fx + ficha.0 <= 604.0 && fy + ficha.1 <= 408.0, "{x},{y}: {fx},{fy}");
+                assert!(fx >= leyenda.0 || fy + ficha.1 <= leyenda.1, "{x},{y}: tapa la leyenda en {fx},{fy}");
             }
         }
     }

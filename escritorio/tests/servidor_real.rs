@@ -1,14 +1,16 @@
 //! El cliente contra el ManAgents de Python de este repo, con la demostración: bóveda, sesiones y `claude` inventados.
 
+use std::io::{Read, Write};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use escritorio::datos::Proyectos;
-use escritorio::encuentro::{conectar, Servidor};
+use escritorio::datos::{Abierta, Detalle, Proyectos};
+use escritorio::encuentro::{conectar, reencontrar, Servidor};
 use escritorio::flujo::{seguir, Aviso, Suceso};
 use escritorio::http::{con_consulta, Cliente, Fallo};
 use serde_json::{json, Value};
@@ -62,7 +64,7 @@ impl Drop for Demo {
 
 fn escuchar(cliente: &Arc<Cliente>) -> Receiver<Aviso> {
     let (enviar, recibir) = channel();
-    seguir(cliente.clone(), ENSEGUIDA, move |aviso| enviar.send(aviso).is_ok());
+    seguir(cliente.clone(), ENSEGUIDA, |_| false, move |aviso| enviar.send(aviso).is_ok());
     recibir
 }
 
@@ -99,7 +101,7 @@ fn proyectos_errores_y_llave() {
 
     let lista: Proyectos = servidor.cliente.pedir("/api/proyectos").unwrap();
     let faro = lista.proyectos.iter().find(|p| p.nombre == "Faro").unwrap();
-    assert_eq!((faro.tareas_abiertas, faro.sesiones, faro.tiene_ficha), (4, 3, true));
+    assert_eq!((faro.tareas_abiertas, faro.sesiones, faro.planetas, faro.tiene_ficha), (4, 3, 3, true));
 
     let ruta = con_consulta("/api/proyecto", &[("nombre", "Ñandú & cía")]);
     let Err(Fallo::DelServidor { estado: 404, mensaje }) = servidor.cliente.pedir::<Value>(&ruta) else {
@@ -137,6 +139,31 @@ fn una_sesion_de_principio_a_fin_y_la_foto_al_volver() {
     hasta(&recibir, |a| *a == Aviso::Suceso(Suceso::Baja { id: id.clone() }));
 }
 
+/// De esto depende que la aplicación deje de mandar teclas a una sesión que ya no está y diga cómo acabó.
+#[test]
+fn a_una_sesion_terminada_no_se_le_escribe_y_dice_su_codigo() {
+    let demo = Demo::nueva("fin");
+    let cliente = Arc::new(demo.servidor().cliente);
+    let detalle: Detalle = cliente.pedir(&con_consulta("/api/proyecto", &[("nombre", "Faro")])).unwrap();
+    let herramienta = detalle.herramienta_elegida(None).unwrap().nombre.clone();
+    assert_eq!(herramienta, "claude-code");
+
+    let recibir = escuchar(&cliente);
+    let abierta: Abierta = cliente.mandar("/api/sesion", &json!({"proyecto": "Faro", "herramienta": herramienta})).unwrap();
+    assert!(abierta.cargando.is_none());
+    let id = abierta.terminal.unwrap().id;
+    let escribir = |texto| {
+        let cuerpo = json!({"id": id, "accion": "teclas", "datos": texto});
+        cliente.mandar::<Value>("/api/terminal", &cuerpo).map(|_| ())
+    };
+    escribir("/exit\r").unwrap();
+    hasta(&recibir, |a| *a == Aviso::Suceso(Suceso::Fin { id: id.clone(), codigo: Some(0) }));
+    assert!(matches!(escribir("tarde"), Err(Fallo::DelServidor { estado: 409, .. })));
+
+    cliente.mandar::<Value>("/api/terminal", &json!({"id": id, "accion": "cerrar"})).unwrap();
+    assert!(matches!(escribir("más tarde"), Err(Fallo::DelServidor { estado: 404, .. })));
+}
+
 #[test]
 fn si_managents_se_va_se_avisa_y_se_vuelve_a_intentar() {
     let demo = Demo::nueva("corte");
@@ -147,15 +174,40 @@ fn si_managents_se_va_se_avisa_y_se_vuelve_a_intentar() {
     drop(demo);
     hasta(&recibir, |a| *a == Aviso::Desconectado);
 
-    // En el mismo puerto hay ahora otro, con otra llave: deja de insistir.
+    // En el mismo puerto hay ahora otro, con otra llave: se dice una sola vez.
     let oyente = std::net::TcpListener::bind(("127.0.0.1", puerto)).unwrap();
-    let hilo = std::thread::spawn(move || {
-        use std::io::{Read, Write};
-        let (mut enchufe, _) = oyente.accept().unwrap();
-        let _ = enchufe.read(&mut [0; 2048]);
-        enchufe.write_all(b"HTTP/1.0 403 Forbidden\r\nContent-Length: 2\r\n\r\n{}").unwrap();
+    let veces = Arc::new(AtomicUsize::new(0));
+    let suyas = veces.clone();
+    std::thread::spawn(move || {
+        while let Ok((mut enchufe, _)) = oyente.accept() {
+            let _ = enchufe.read(&mut [0; 2048]);
+            enchufe.write_all(b"HTTP/1.0 403 Forbidden\r\nContent-Length: 2\r\n\r\n{}").unwrap();
+            suyas.fetch_add(1, Ordering::Relaxed);
+        }
     });
     hasta(&recibir, |a| *a == Aviso::SinLlave);
-    hilo.join().unwrap();
-    assert!(recibir.recv_timeout(Duration::from_millis(300)).is_err(), "sigue insistiendo");
+    while veces.load(Ordering::Relaxed) < 4 {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(recibir.try_recv().is_err(), "lo repite en cada intento");
+}
+
+#[test]
+fn si_se_arranca_otro_se_pasa_a_el_sin_cerrar_la_ventana() {
+    let (uno, otro) = (Demo::nueva("uno"), Demo::nueva("otro"));
+    let cliente = Arc::new(uno.servidor().cliente);
+    let nuevo = otro.servidor();
+    let fichero = uno.carpeta.with_extension("json"); // el de «uno» se va con él
+    std::fs::copy(uno.carpeta.join("panel.json"), &fichero).unwrap();
+    let (enviar, recibir) = channel();
+    let suyo = fichero.clone();
+    seguir(cliente.clone(), ENSEGUIDA, move |cliente| reencontrar(&suyo, cliente), move |aviso| enviar.send(aviso).is_ok());
+    hasta(&recibir, |a| *a == Aviso::Suceso(Suceso::AlDia));
+    drop(uno);
+    hasta(&recibir, |a| *a == Aviso::Desconectado);
+    std::fs::copy(otro.carpeta.join("panel.json"), &fichero).unwrap();
+    assert_eq!(hasta(&recibir, |a| *a == Aviso::Suceso(Suceso::AlDia))[0], Aviso::Conectado);
+    assert!(cliente.habla_con(nuevo.apuntado.puerto, &nuevo.apuntado.llave));
+    assert!(cliente.pedir::<Proyectos>("/api/proyectos").is_ok());
+    std::fs::remove_file(&fichero).unwrap();
 }

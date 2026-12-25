@@ -6,7 +6,7 @@ use std::sync::Arc;
 use adw::prelude::*;
 use escritorio::encuentro::{conectar_o_arrancar, Opciones, Servidor, LANZADO};
 use escritorio::idioma::t;
-use escritorio::piezas::{columna, etiqueta, parrafo};
+use escritorio::piezas::{boton, columna, etiqueta, parrafo};
 use escritorio::ventana::{montar, Accion, Acciones};
 use gtk::{gdk, gio, glib};
 
@@ -31,6 +31,14 @@ fn cargar_letra() {
     }
 }
 
+/// En Wayland, GTK 4 deja las teclas muertas (´, `, ¨) al método de entrada del escritorio. KDE sin IBus ni Fcitx no tiene
+/// ninguno, y «´a» llegaría como «a»: ahí las compone GTK. GNOME lleva el suyo.
+fn falta_quien_componga(entorno: impl Fn(&str) -> Option<String>) -> bool {
+    let puesto = |variable: &str| entorno(variable).is_some_and(|valor| !valor.is_empty());
+    let en_gnome = entorno("XDG_CURRENT_DESKTOP").is_some_and(|escritorio| escritorio.contains("GNOME"));
+    !en_gnome && !["GTK_IM_MODULE", "XMODIFIERS", "QT_IM_MODULE", "QT_IM_MODULES"].into_iter().any(puesto)
+}
+
 fn main() -> ExitCode {
     let argumentos: Vec<String> = std::env::args().skip(1).collect();
     let (demo, sin_escena) = (argumentos.iter().any(|a| a == "--demo"), argumentos.iter().any(|a| a == "--sin-escena"));
@@ -41,6 +49,9 @@ fn main() -> ExitCode {
     // Quién pinta la ventana se decide al arrancar. Con escena, OpenGL; sin ella, el procesador, que gasta la mitad de memoria.
     if std::env::var_os("GSK_RENDERER").is_none() {
         std::env::set_var("GSK_RENDERER", if sin_escena { "cairo" } else { "gl" });
+    }
+    if falta_quien_componga(|variable| std::env::var(variable).ok()) {
+        std::env::set_var("GTK_IM_MODULE", "gtk-im-context-simple");
     }
     cargar_letra();
     let nombre = if demo { format!("{NOMBRE}.Demo") } else { NOMBRE.into() };
@@ -74,26 +85,37 @@ fn abrir(aplicacion: &adw::Application, opciones: Opciones, con_escena: bool) {
     if let Some(pantalla) = gdk::Display::default() {
         gtk::style_context_add_provider_for_display(&pantalla, &estilo, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
     }
-    let espera = columna(12, &[gtk::Spinner::builder().spinning(true).width_request(28).height_request(28).build().upcast_ref()]);
-    espera.set_valign(gtk::Align::Center);
     let ventana = adw::ApplicationWindow::builder()
         .application(aplicacion)
         .title("ManAgents")
         .default_width(1440)
         .default_height(900)
-        .content(&con_cabecera(&espera))
         .build();
     ventana.present();
+    empezar(ventana, opciones, con_escena);
+}
+
+/// Da con ManAgents y pone el contenido de la ventana; si no hay manera, dice por qué y deja volver a intentarlo.
+fn empezar(ventana: adw::ApplicationWindow, opciones: Opciones, con_escena: bool) {
+    let espera = columna(12, &[gtk::Spinner::builder().spinning(true).width_request(28).height_request(28).build().upcast_ref()]);
+    espera.set_valign(gtk::Align::Center);
+    ventana.set_content(Some(&con_cabecera(&espera)));
+    let suyas = opciones.clone();
     glib::spawn_future_local(async move {
-        let hecho = gio::spawn_blocking(move || conectar_o_arrancar(&opciones)).await;
+        let hecho = gio::spawn_blocking(move || conectar_o_arrancar(&suyas)).await;
         match hecho.unwrap_or_else(|_| Err(t("no ha dicho por qué"))) {
             Ok(Servidor { cliente, .. }) => {
-                let acciones = montar(&ventana, Arc::new(cliente), con_escena);
+                let acciones = montar(&ventana, Arc::new(cliente), opciones, con_escena);
                 poner_ordenes(&ventana, &acciones);
             }
             Err(motivo) => {
                 let texto = parrafo(&glib::markup_escape_text(&motivo), &["secundario"]);
-                let dicho = columna(12, &[etiqueta("ManAgents", &["h3"]).upcast_ref(), texto.upcast_ref()]);
+                let suya = ventana.clone();
+                let otra_vez = move || empezar(suya.clone(), opciones.clone(), con_escena);
+                let otra_vez = boton(None, &t("Volver a intentarlo"), &["boton"], otra_vez);
+                otra_vez.set_halign(gtk::Align::Start);
+                let partes = [etiqueta("ManAgents", &["h3"]).upcast(), texto.upcast(), otra_vez.upcast::<gtk::Widget>()];
+                let dicho = columna(12, &partes.each_ref());
                 dicho.add_css_class("inicio");
                 dicho.set_valign(gtk::Align::Center);
                 dicho.set_halign(gtk::Align::Center);
@@ -116,6 +138,9 @@ fn poner_ordenes(ventana: &adw::ApplicationWindow, acciones: &Acciones) {
         ("ver-proyecto", Accion::VerProyecto as fn(String) -> Accion),
         ("reanudar", Accion::Reanudar),
         ("ver-cara", Accion::VerCara),
+        ("ver-terminal", Accion::VerTerminal),
+        ("cerrar", Accion::Cerrar),
+        ("elegir-herramienta", Accion::ElegirHerramienta),
     ];
     for (nombre, hacer) in con_texto {
         let orden = gio::SimpleAction::new(nombre, Some(glib::VariantTy::STRING));
@@ -127,8 +152,38 @@ fn poner_ordenes(ventana: &adw::ApplicationWindow, acciones: &Acciones) {
         });
         aplicacion.add_action(&orden);
     }
-    let nueva = gio::SimpleAction::new("nueva-sesion", None);
-    let acciones = acciones.clone();
-    nueva.connect_activate(move |_, _| acciones(Accion::Nueva));
-    aplicacion.add_action(&nueva);
+    let sin_texto = [
+        ("nueva-sesion", Accion::Nueva),
+        ("continuar", Accion::Continuar),
+        ("en-konsole", Accion::EnKonsole(None)),
+        ("cancelar-carga", Accion::CancelarCarga),
+        ("ver-sesiones", Accion::VerSesiones),
+        ("cerrar-la-vista", Accion::CerrarLaVista),
+        ("ensanchar", Accion::Ensanchar),
+        ("arrancar", Accion::Arrancar),
+        ("salir", Accion::Salir),
+    ];
+    for (nombre, accion) in sin_texto {
+        let orden = gio::SimpleAction::new(nombre, None);
+        let acciones = acciones.clone();
+        orden.connect_activate(move |_, _| acciones(accion.clone()));
+        aplicacion.add_action(&orden);
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::falta_quien_componga;
+
+    #[test]
+    fn las_tildes_las_compone_gtk_solo_si_no_hay_metodo_de_entrada() {
+        let con = |suyas: &'static [(&str, &str)]| {
+            falta_quien_componga(|variable| suyas.iter().find(|(una, _)| *una == variable).map(|(_, valor)| valor.to_string()))
+        };
+        assert!(con(&[("XDG_CURRENT_DESKTOP", "KDE")]));
+        assert!(con(&[("XDG_CURRENT_DESKTOP", "KDE"), ("XMODIFIERS", "")]));
+        assert!(!con(&[("XDG_CURRENT_DESKTOP", "KDE"), ("XMODIFIERS", "@im=fcitx")]));
+        assert!(!con(&[("XDG_CURRENT_DESKTOP", "ubuntu:GNOME")]));
+        assert!(!con(&[("GTK_IM_MODULE", "ibus")]));
+    }
 }

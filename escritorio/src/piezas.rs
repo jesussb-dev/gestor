@@ -517,5 +517,6 @@ pub mod trazos {
     pub const ESTRECHAR: &[&str] = &["M20 10h-6V4", "M14 10l6-6", "M4 14h6v6", "M10 14l-6 6"];
     pub const BUSCAR: &[&str] = &["M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z", "M20 20l-4-4"];
     pub const ACTUALIZAR: &[&str] = &["M20 11a8 8 0 0 0-14.900-3", "M4 5v4h4", "M4 13a8 8 0 0 0 14.900 3", "M20 19v-4h-4"];
+    pub const APAGAR: &[&str] = &["M12 4v8", "M7.500 7a7 7 0 1 0 9 0"];
     pub const MENU: &[&str] = &["M5 7h14", "M5 12h14", "M5 17h14"];
 }

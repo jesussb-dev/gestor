@@ -3,7 +3,7 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
-use std::sync::Mutex;
+use std::sync::{Mutex, RwLock};
 use std::time::Duration;
 
 use serde::de::DeserializeOwned;
@@ -44,15 +44,30 @@ impl From<std::io::Error> for Fallo {
 }
 
 pub struct Cliente {
-    puerto: u16,
-    llave: String,
+    /// El puerto y la llave. Cambian si ManAgents se para y se arranca otro con la ventana abierta.
+    donde: RwLock<(u16, String)>,
     /// Lo último que midió el hueco de la terminal: va en cada petición para que la sesión que se abra nazca con él.
     tamano: Mutex<Option<(i64, i64)>>,
 }
 
 impl Cliente {
     pub fn nuevo(puerto: u16, llave: &str) -> Self {
-        Cliente { puerto, llave: llave.into(), tamano: Mutex::new(None) }
+        Cliente { donde: RwLock::new((puerto, llave.into())), tamano: Mutex::new(None) }
+    }
+
+    /// Pasa a hablar con ese ManAgents. Dice si es otro que el de antes.
+    pub fn cambiar(&self, puerto: u16, llave: &str) -> bool {
+        let nuevo = (puerto, llave.to_string());
+        let mut donde = self.donde.write().unwrap();
+        let otro = *donde != nuevo;
+        *donde = nuevo;
+        otro
+    }
+
+    /// Si es con ese con el que habla ahora.
+    pub fn habla_con(&self, puerto: u16, llave: &str) -> bool {
+        let donde = self.donde.read().unwrap();
+        donde.0 == puerto && donde.1 == llave
     }
 
     pub fn recordar_tamano(&self, filas: i64, columnas: i64) {
@@ -93,13 +108,14 @@ impl Cliente {
     }
 
     fn enviar(&self, metodo: &str, ruta: &str, datos: Option<&Value>) -> Result<(u16, usize, BufReader<TcpStream>), Fallo> {
-        let direccion = SocketAddr::from((Ipv4Addr::LOCALHOST, self.puerto));
+        let (puerto, llave) = self.donde.read().unwrap().clone();
+        let direccion = SocketAddr::from((Ipv4Addr::LOCALHOST, puerto));
         let mut enchufe = TcpStream::connect_timeout(&direccion, CONEXION)?;
         enchufe.set_nodelay(true)?;
         enchufe.set_read_timeout(Some(RESPUESTA))?;
         let mut peticion = format!(
             "{metodo} {ruta} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nX-ManAgents-Token: {}\r\nConnection: close\r\n",
-            self.puerto, self.llave
+            puerto, llave
         );
         if let Some((filas, columnas)) = *self.tamano.lock().unwrap() {
             peticion += &format!("X-ManAgents-Tamano: {filas},{columnas}\r\n");

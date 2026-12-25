@@ -19,6 +19,7 @@ pub struct Proyecto {
     pub tiene_ficha: bool,
     pub tareas_abiertas: u32,
     pub sesiones: u32,
+    pub planetas: u32,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -31,6 +32,7 @@ pub struct Detalle {
     pub tiene_ficha: bool,
     pub servicios: u32,
     pub sesiones: Vec<Sesion>,
+    pub planetas: Vec<Hilo>,
     pub tareas: Vec<Tarea>,
     pub archivadas: u32,
     pub ficha: String,
@@ -38,6 +40,37 @@ pub struct Detalle {
     pub arranque: Option<Arranque>,
     pub seguir_por: Option<SeguirPor>,
     pub actualizada: Option<String>,
+    /// Con qué se puede abrir una sesión nueva, y lo que hay en el equipo pero no se puede usar.
+    pub herramientas: Vec<Herramienta>,
+    /// La que se usa si no se elige otra.
+    pub herramienta: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Herramienta {
+    pub nombre: String,
+    /// Sabe seguir la última sesión de una carpeta.
+    pub continuar_ultima: bool,
+    pub disponible: bool,
+    /// Por qué no se puede usar.
+    pub motivo: Option<String>,
+}
+
+impl Detalle {
+    /// Una fila por planeta: su sesión más reciente, con el coste de todas las que enlaza `/clear`.
+    pub fn en_lista(&self) -> Vec<Sesion> {
+        let suya = |hilo: &Hilo| {
+            let ultima = self.sesiones.iter().find(|sesion| sesion.id == hilo.sesion)?;
+            Some(Sesion { coste: hilo.coste, ..ultima.clone() })
+        };
+        self.planetas.iter().filter_map(suya).collect()
+    }
+
+    /// Con la que se abre: la que se haya elegido, si se puede usar, o la del proyecto. Sin ficha no se elige.
+    pub fn herramienta_elegida(&self, elegida: Option<&str>) -> Option<&Herramienta> {
+        let disponible = |nombre: &str| self.herramientas.iter().find(|una| una.disponible && una.nombre == nombre);
+        elegida.and_then(disponible).or_else(|| disponible(&self.herramienta)).filter(|_| self.tiene_ficha)
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -49,17 +82,49 @@ pub struct Sesion {
     pub coste: Option<f64>,
     pub rama: String,
     pub herramienta: String,
+    /// El de su planeta: el mismo para las que enlaza `/clear`.
+    pub hilo: String,
+}
+
+/// Una sesión recién abierta aún no tiene título.
+fn o_sin_titulo(titulo: &str) -> String {
+    if titulo.is_empty() {
+        t("Sin título")
+    } else {
+        titulo.into()
+    }
 }
 
 impl Sesion {
-    /// Una sesión recién abierta aún no tiene título.
     pub fn nombre(&self) -> String {
-        if self.titulo.is_empty() {
-            t("Sin título")
-        } else {
-            self.titulo.clone()
-        }
+        o_sin_titulo(&self.titulo)
     }
+}
+
+/// Las sesiones que enlaza `/clear`: un planeta, con lo de la más reciente y el coste de todas.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Hilo {
+    pub id: String,
+    /// La más reciente.
+    pub sesion: String,
+    pub titulo: String,
+    pub contexto: Option<u64>,
+    pub coste: Option<f64>,
+    /// Cuántas son.
+    pub sesiones: u32,
+}
+
+impl Hilo {
+    pub fn nombre(&self) -> String {
+        o_sin_titulo(&self.titulo)
+    }
+}
+
+/// El planeta de una sesión abierta. Con `/clear` es otra sesión, y hasta que sale en la lista vale el de `antes`.
+pub fn planeta_de(sesiones: &[Sesion], sesion: &str, antes: Option<&str>) -> String {
+    let en_la_lista = |id: &str| sesiones.iter().find(|una| una.id == id).map(|una| una.hilo.clone());
+    let el_de_antes = || antes.map(|id| en_la_lista(id).unwrap_or_else(|| id.into()));
+    en_la_lista(sesion).or_else(el_de_antes).unwrap_or_else(|| sesion.into())
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -167,6 +232,14 @@ pub struct Terminal {
 #[derive(Debug, Clone, Deserialize)]
 pub struct Abierta {
     pub terminal: Option<Terminal>,
+    /// Aún no se ha abierto: la herramienta está instalando lo que piden sus plugins.
+    pub cargando: Option<Cargando>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Cargando {
+    pub herramienta: String,
+    pub segundos: u64,
 }
 
 /// «En vivo»: lo que está usando una sesión (`managents/vivo.py`).
@@ -214,4 +287,61 @@ pub struct Archivo {
     pub ahora: bool,
     pub accion: Option<String>,
     pub ultimo: f64,
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn el_planeta_de_una_sesion_abierta_sigue_tras_un_clear() {
+        let una = |id: &str, hilo: &str| Sesion {
+            id: id.into(),
+            titulo: String::new(),
+            fecha: String::new(),
+            contexto: None,
+            coste: None,
+            rama: String::new(),
+            herramienta: "claude-code".into(),
+            hilo: hilo.into(),
+        };
+        let lista = [una("a", "a"), una("b", "a"), una("c", "c")];
+        assert_eq!(planeta_de(&lista, "b", None), "a");
+        assert_eq!(planeta_de(&lista, "nueva", Some("a")), "a", "la nueva aún no está en la lista");
+        assert_eq!(planeta_de(&lista, "nueva", Some("b")), "a", "se apuntó antes de tener la lista");
+        assert_eq!(planeta_de(&lista, "c", Some("a")), "c", "ha pasado a otra que ya estaba");
+        assert_eq!(planeta_de(&lista, "nueva", None), "nueva");
+    }
+
+    #[test]
+    fn en_la_lista_hay_una_fila_por_hilo_con_su_ultima_sesion_y_el_coste_de_todas() {
+        let una = |id: &str, coste: f64| serde_json::json!({"id": id, "titulo": id, "fecha": "", "contexto": 1, "coste": coste, "rama": "", "herramienta": "claude-code", "hilo": "a"});
+        let detalle: Detalle = serde_json::from_value(serde_json::json!({
+            "nombre": "Faro", "resumen": "", "estado": "", "ruta": "/", "existe": true, "tiene_ficha": true, "servicios": 0,
+            "sesiones": [una("b", 2.0), una("a", 1.0)],
+            "planetas": [{"id": "a", "sesion": "b", "titulo": "b", "contexto": 1, "coste": 3.0, "sesiones": 2}],
+            "tareas": [], "archivadas": 0, "ficha": "", "bitacora": [], "arranque": null, "seguir_por": null,
+            "herramientas": [], "herramienta": "claude-code",
+        }))
+        .unwrap();
+        let filas: Vec<_> = detalle.en_lista().into_iter().map(|s| (s.id, s.hilo, s.coste)).collect();
+        assert_eq!(filas, [("b".into(), "a".into(), Some(3.0))]);
+    }
+
+    #[test]
+    fn se_abre_con_la_elegida_si_se_puede_usar() {
+        let una = |nombre: &str, disponible| serde_json::json!({"nombre": nombre, "continuar_ultima": false, "disponible": disponible, "motivo": null});
+        let mut detalle: Detalle = serde_json::from_value(serde_json::json!({
+            "nombre": "Faro", "resumen": "", "estado": "", "ruta": "/", "existe": true, "tiene_ficha": true, "servicios": 0,
+            "sesiones": [], "planetas": [], "tareas": [], "archivadas": 0, "ficha": "", "bitacora": [], "arranque": null, "seguir_por": null,
+            "herramientas": [una("claude-code", true), una("opencode", true), una("codex", false)], "herramienta": "opencode",
+        }))
+        .unwrap();
+        let con = |detalle: &Detalle, elegida| detalle.herramienta_elegida(elegida).map(|una| una.nombre.clone());
+        assert_eq!(con(&detalle, None).as_deref(), Some("opencode"));
+        assert_eq!(con(&detalle, Some("claude-code")).as_deref(), Some("claude-code"));
+        assert_eq!(con(&detalle, Some("codex")).as_deref(), Some("opencode"));
+        detalle.tiene_ficha = false;
+        assert_eq!(con(&detalle, None), None);
+    }
 }

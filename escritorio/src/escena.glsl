@@ -125,7 +125,7 @@ void main() {
 //# planeta.frag
 uniform vec4 uSitio;
 uniform vec4 uGiro;      // inclinación en x y en z, vuelta sobre sí mismo y si lleva anillos
-uniform vec4 uClase;     // tipo (gaseoso, rocoso, helado), semilla, si está abierta en el panel y cuánto se ve
+uniform vec4 uClase;     // tipo (gaseoso, rocoso, helado), semilla, si está abierta en el panel y cuánto se realza
 uniform vec3 uA, uB, uC, uAstro;
 out vec4 sale;
 
@@ -160,7 +160,7 @@ void main() {
 
   float fuera = max(paso, 1.0) / 1.17;
   float aire = pow(clamp(sqrt(max(1.0 - fuera * fuera, 0.0)) / 0.5, 0.0, 1.0), 4.4) * 1.08;
-  vec3 brillo = uB * aire;
+  vec3 brillo = uB * aire * (1.0 + 1.06 * uClase.w);
   float h = (paso - 1.196) / 1.104; // el halo de una sesión abierta
   float halo = h < 0.45 ? 2.0 * h : h < 0.62 ? mix(0.9, 0.25, (h - 0.45) / 0.17) : 0.25 * (1.0 - h) / 0.38;
   brillo += vec3(0.107, 0.578, 0.479) * 1.5 * uClase.z * clamp(halo, 0.0, 1.0);
@@ -188,11 +188,12 @@ void main() {
     p = vec3(cos(uGiro.z) * p.x - sin(uGiro.z) * p.z, p.y, sin(uGiro.z) * p.x + cos(uGiro.z) * p.z);
     float dia = smoothstep(-0.2, 0.7, dot(n, normalize(-donde)));
     float limbo = pow(1.0 - max(dot(n, -vista), 0.0), 2.6);
-    vec3 color = superficie(p) * (0.16 + 1.2 * dia) * mix(vec3(1.0), uAstro, 0.22) + uB * limbo * (0.45 + 1.1 * dia);
+    vec3 suelo = superficie(p);
+    vec3 color = suelo * uClase.w * 0.6 + suelo * (0.16 + 1.2 * dia) * mix(vec3(1.0), uAstro, 0.22) + uB * limbo * (0.45 + 1.1 * dia);
     total = encima(total, revelar(color), disco);
   }
   if (delante) total = encima(total, anillos.rgb, anillos.a);
-  sale = total * uClase.w;
+  sale = total;
 }
 //# estela.vert
 // Una cinta que nace detrás del planeta y da siempre la cara a la cámara.
@@ -251,4 +252,33 @@ out vec4 sale;
 void main() {
   float a = smoothstep(0.5, 0.0, length(gl_PointCoord - 0.5));
   sale = vec4(revelar(vColor * a * a), 1.0);
+}
+//# fijacion.vert
+uniform vec3 uMedio;     // el centro del planeta, en píxeles del lienzo, y cuántos hay por píxel de la ventana
+uniform vec4 uAro;       // radio, giro, onda y destello
+void main() {
+  vec2 esquina = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
+  gl_Position = vec4((uMedio.xy + esquina * (uAro.x * 2.4 + 40.0) * uMedio.z) / uTam * 2.0 - 1.0, 0.0, 1.0);
+}
+//# fijacion.frag
+// Aro, cuatro arcos, cuatro puntas y un cerco de rayas, con una onda que sale de vez en cuando.
+uniform vec3 uMedio;
+uniform vec4 uAro;
+uniform float uFuerza;
+out vec4 sale;
+float banda(float d, float medio) { return 1.0 - smoothstep(medio - 0.6, medio + 0.6, abs(d)); }
+void main() {
+  vec2 p = (gl_FragCoord.xy - uMedio.xy) / uMedio.z;
+  float r = length(p), a = atan(p.y, p.x), radio = uAro.x, cuarto = TAU / 4.0, raya = TAU / 48.0;
+  float enArco = abs(mod(a - uAro.y + cuarto * 0.5, cuarto) - cuarto * 0.5);
+  float arcos = banda(r - radio - 6.0, 2.4) * (1.0 - smoothstep(0.40, 0.44, enArco));
+  float alto = r - (radio - 9.0);
+  float puntas = step(0.0, alto) * step(alto, 9.0) * (1.0 - smoothstep(-0.7, 0.7, enArco * r - alto * 0.55));
+  float rayas = banda(r - radio - 13.0, 0.8) * step(mod(a + uAro.y * 0.6, raya * 2.0), raya) * 0.7;
+  float onda = banda(r - radio * (1.0 + uAro.z * 1.3), 1.2) * (1.0 - uAro.z) * step(0.001, uAro.z);
+  float trazo = max(max(max(banda(r - radio, 1.0), arcos), max(puntas, rayas)), onda * 0.8);
+  float luz = max(trazo, 0.26 * exp(-abs(r - radio - 3.0) / 6.0));
+  float velo = 0.5 * exp(-pow((r - radio - 3.0) / 13.0, 2.0));
+  vec3 color = mix(vec3(0.887, 0.533, 0.076), vec3(1.0, 0.95, 0.8), uAro.w * 0.5) * (1.35 + 0.35 * uAro.w) * luz;
+  sale = vec4(revelar(color * uFuerza), max(luz, velo) * uFuerza);
 }

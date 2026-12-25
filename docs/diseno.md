@@ -460,8 +460,19 @@ o posteriores.
   la cámara, las semillas y los colores de la web. Bajo los paneles no pinta estrellas, porque GTK no desenfoca lo de detrás.
   Con poco alto se queda solo el cielo, y en el modo sesión no se pinta. Con `--sin-escena` pinta el procesador, que gasta
   bastante menos memoria.
+- Apuntar a un planeta enseña su ficha y pulsarlo lo elige, también en la lista, y al revés. Al elegir otro proyecto, su
+  sistema se va sin esperar a los datos, y los planetas del nuevo salen todos en 0,6 s, sean 5 o 50 (`escena.rs` ·
+  `dar_paso`, `espera_de`).
 - VTE contesta a las consultas que lleva la salida guardada de una sesión. `terminal.rs` tira esas respuestas hasta que ha
   leído la foto entera: si no, le llegarían a la herramienta como tecleadas.
+- Las teclas y el tamaño de cada sesión salen por una cola con su hilo (`terminal.rs` · `Cola`): junta lo seguido y manda de
+  uno en uno, así que llegan en orden sin parar la ventana. Una sesión nueva nace con el tamaño de su hueco, que se mide
+  antes de abrirla con una terminal vacía (`medir_el_hueco`).
+- Si se corta la conexión, antes de cada intento vuelve a leer dónde está ManAgents, y si es otro se pasa a él. Cerrar la
+  ventana no para nada; «Salir» para el ManAgents que arrancó la aplicación, nunca el que arrancó la persona.
+- GTK 4 deja las teclas muertas de Wayland al método de entrada del escritorio, y KDE sin IBus ni Fcitx no tiene: «´a»
+  llegaba como «a». Al arrancar, si no hay ninguno, se le pide a GTK que las componga él (`main.rs`).
+- El último proyecto, la sesión que se veía y el ancho se guardan en `~/.local/share/managents/escritorio.json`.
 - `managents-escritorio --demo` abre la demostración y la para al cerrar la ventana. Las pruebas que necesitan pantalla
   van aparte: `cargo test -- --ignored`.
 
