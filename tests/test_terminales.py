@@ -456,6 +456,57 @@ class TeclasTamanoYCierre(Base):
         guardado = base64.b64decode(sucesos[1]["d"])
         self.assertEqual(guardado, b"a" * 1997 + b"fin")
 
+    # Lo que hace un programa a pantalla completa, como Claude Code: activa sus modos una vez, al empezar, y
+    # luego pinta sin un solo salto de línea.
+    COMPLETA = (
+        "import signal, os, sys, time\n"
+        "def pinta(*_):\n"
+        "    c, f = os.get_terminal_size(1); os.write(1, f'<{f}x{c}>'.encode())\n"
+        "signal.signal(signal.SIGWINCH, pinta)\n"
+        "os.write(1, b'\\x1b[?2004h\\x1b[?1049h\\x1b[?1002;1006h\\x1b[?1002l')\n"
+        "os.write(1, b'\\x1b[38;2;10;20;30mAb' * int(sys.argv[1]) + b'FIN')\n"
+        "while True: time.sleep(0.05)\n"
+    )
+
+    def foto_de(self, veces):
+        """Lo primero que recibe quien llega cuando la orden ya ha pintado, y la cola en la que llega."""
+        cola = self.t.suscribir()
+        self.abrir([PY, "-c", self.COMPLETA, str(veces)], filas=20, columnas=60)
+        self.hasta(cola, lambda _, salida: b"FIN" in salida)
+        tarde = self.t.suscribir()
+        sucesos, salida = self.hasta(tarde, lambda sucesos, _: sucesos[-1]["t"] == "al_dia")
+        return salida, tarde
+
+    def test_al_perder_el_principio_conserva_los_modos_de_la_terminal(self):
+        with mock.patch.object(terminales, "MEMORIA", 2000):
+            salida, _ = self.foto_de(1000)
+        modos, _, _ = salida.partition(b"\x1b[38")
+        self.assertTrue(modos.startswith(b"\x1b[?1049h"), modos)  # antes que nada: cambia de pantalla
+        self.assertEqual(set(re.findall(rb"\x1b\[\?\d+[hl]", modos)), {b"\x1b[?1049h", b"\x1b[?2004h", b"\x1b[?1002l", b"\x1b[?1006h"})
+
+    def test_sin_perder_nada_la_foto_es_lo_que_pinto(self):
+        salida, _ = self.foto_de(3)
+        self.assertTrue(salida.startswith(b"\x1b[?2004h\x1b[?1049h"), salida)
+
+    def test_el_recorte_no_parte_una_secuencia(self):
+        for tope in range(2000, 2018):  # la secuencia mide 17: alguno cae en medio seguro
+            with self.subTest(tope=tope), mock.patch.object(terminales, "MEMORIA", tope):
+                salida, _ = self.foto_de(300)
+                resto = re.sub(rb"^(\x1b\[\?\d+[hl])+", b"", salida)
+                self.assertRegex(resto, rb"^\x1b\[38;2;10;20;30mAb")
+                self.t.cerrar_todas()
+
+    def test_a_pantalla_completa_se_pide_que_repinte_si_falta_el_principio(self):
+        with mock.patch.object(terminales, "MEMORIA", 2000):
+            _, tarde = self.foto_de(1000)
+        _, salida = self.hasta(tarde, lambda _, salida: b"<20x60>" in salida)
+        self.assertIn(b"<20x60>", salida)  # acaba con el tamaño que tenía
+
+    def test_con_la_foto_entera_no_se_pide_que_repinte(self):
+        _, tarde = self.foto_de(3)
+        time.sleep(terminales.REPINTADO * 3)
+        self.assertEqual(self.pendientes(tarde), [])
+
     def test_de_sesion_da_la_terminal_viva(self):
         descripcion = self.abrir(["cat"], sesion=ID)
         self.assertEqual(self.t.de_sesion(ID)["id"], descripcion["id"])

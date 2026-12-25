@@ -73,6 +73,11 @@ ellas pierde colores y negritas cuando no pinta con WebGL. Los scripts siguen li
 Cada orden corre en su propia pseudoterminal y en su propia sesión de procesos. Un hilo lee su salida, la
 reparte a las páginas conectadas y guarda los últimos 512 KB para repintar.
 
+Un programa a pantalla completa, como Claude Code, activa sus modos una sola vez, al empezar: pantalla alternativa,
+ratón, pegado seguro. Al tirar ese principio, `terminales.py` apunta los modos que se van con él y los manda delante
+al repintar; sin ellos, la página recargada pintaba en la pantalla normal y se llenaba de restos. Además le cambia el
+tamaño un instante a la sesión, para que vuelva a pintarlo todo. El recorte nunca parte una secuencia de escape.
+
 - **Arranque.** Un trampolín de Python prepara la pseudoterminal y ejecuta la orden. Evita
   `preexec_fn` y `pty.fork()`, que no son seguros en un servidor con hilos, y corre aislado
   (`python -I`) para que la carpeta del proyecto no entre en su ruta de módulos.
@@ -120,6 +125,7 @@ Con dos páginas abiertas, las dos ven lo mismo y el tamaño lo fija la última 
 cola de teclas, las pestañas y la vista. Solo la terminal visible usa un contexto WebGL.
 
 En Firefox el pintado con WebGL está apagado, porque en algunos equipos intercambia el rojo y el azul.
+Sin WebGL el interlineado es 1, para que los dibujos hechos con bloques no salgan a franjas.
 `?sinwebgl=0` lo enciende y `?sinwebgl=1` lo apaga en cualquier navegador.
 
 ## «En vivo»
