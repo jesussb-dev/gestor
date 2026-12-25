@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 
-use crate::datos::{Coste, Detalle, Servicio, Sesion};
+use crate::datos::{Coste, Detalle, Herramienta, Servicio, Sesion};
 use crate::idioma::{cifra, en_dolares, en_miles, t, t_con};
 use crate::piezas::{
     boton, boton_con, boton_de_icono, color, columna, cuenta, etiqueta, fila, franja, icono, luz, medidor, muelle, parrafo,
@@ -19,6 +19,9 @@ use crate::ventana::{Accion, Acciones};
 #[derive(Clone, Copy)]
 pub struct Contenido<'a> {
     pub detalle: &'a Detalle,
+    /// Con la que se abre la sesión nueva, y la que se ha pulsado sin que se pueda usar.
+    pub herramienta: Option<&'a Herramienta>,
+    pub sin_poder: Option<&'a Herramienta>,
     pub servicios: &'a [Servicio],
     pub coste: Option<&'a Coste>,
     pub aviso: u64,
@@ -320,9 +323,9 @@ pub fn botones_de_reanudar(sesion: &Sesion, abiertas: &HashSet<String>, acciones
         volver.set_tooltip_text(Some(&t("Esta sesión está abierta en el panel")));
         return fila(5, &[volver.upcast_ref()]);
     }
-    let suyas = acciones.clone();
-    let rotulo = t("Reanudar en Konsole");
-    let fuera = boton_de_icono(trazos::FUERA, 13, &rotulo, &["boton", "de-icono"], move || suyas(Accion::Pendiente));
+    let (suyas, id) = (acciones.clone(), sesion.id.clone());
+    let en_konsole = move || suyas(Accion::EnKonsole(Some(id.clone())));
+    let fuera = boton_de_icono(trazos::FUERA, 13, &t("Reanudar en Konsole"), &["boton", "de-icono"], en_konsole);
     fila(5, &[boton(Some(trazos::REPRODUCIR), &t("Reanudar"), &["boton"], ir).upcast_ref(), fuera.upcast_ref()])
 }
 

@@ -2,7 +2,8 @@
 
 use gtk::prelude::*;
 
-use crate::datos::{Coste, Detalle, Servicio, Sesion};
+use crate::cabecera::nombre_de_herramienta;
+use crate::datos::{Coste, Detalle, Herramienta, Servicio, Sesion};
 use crate::idioma::{cifra, en_dolares, en_miles, t, t_con};
 use crate::md;
 use crate::notas::sin_etiquetas;
@@ -14,8 +15,30 @@ use crate::sesiones::{botones_de_reanudar, maximo_de, Contenido};
 use crate::tiempo::cuando;
 use crate::ventana::{Accion, Acciones};
 
+/// «Abrir con»: las herramientas que ManAgents ha encontrado. Las que no se pueden usar, tachadas; al pulsarlas dicen por qué.
+fn abrir_con(d: &Detalle, elegida: &Herramienta, acciones: &Acciones) -> gtk::Box {
+    let grupo = fila(0, &[]);
+    grupo.add_css_class("abrir-con");
+    for herramienta in &d.herramientas {
+        let (suyas, nombre) = (acciones.clone(), herramienta.nombre.clone());
+        let rotulo = etiqueta(nombre_de_herramienta(&nombre), &[]);
+        let boton = boton_con(&rotulo, &[], move || suyas(Accion::ElegirHerramienta(nombre.clone())));
+        if !herramienta.disponible {
+            boton.add_css_class("sin-poder");
+        } else if herramienta == elegida {
+            boton.add_css_class("elegida");
+        }
+        boton.set_tooltip_text(herramienta.motivo.as_deref());
+        grupo.append(&boton);
+    }
+    let rotulo = etiqueta(&t("Abrir con"), &["menor"]);
+    rotulo.set_hexpand(true);
+    rotulo.set_xalign(0.0);
+    fila(8, &[rotulo.upcast_ref(), grupo.upcast_ref()])
+}
+
 pub fn pintar(todo: &gtk::Box, contenido: &Contenido, acciones: &Acciones) {
-    let Contenido { detalle: d, servicios, coste, aviso, abiertas } = *contenido;
+    let Contenido { detalle: d, herramienta, sin_poder, servicios, coste, aviso, abiertas } = *contenido;
     vaciar(todo);
     let hacer = |accion: Accion| {
         let acciones = acciones.clone();
@@ -47,8 +70,24 @@ pub fn pintar(todo: &gtk::Box, contenido: &Contenido, acciones: &Acciones) {
     let dentro = fila(8, &[icono(trazos::MAS, 19).upcast_ref(), etiqueta(&rotulo, &[]).upcast_ref()]);
     dentro.set_halign(gtk::Align::Center);
     todo.append(&bajado(19, boton_con(&dentro, &["principal"], hacer(Accion::Nueva))));
+    if let Some(herramienta) = herramienta {
+        if d.herramientas.len() > 1 {
+            todo.append(&bajado(11, abrir_con(d, herramienta, acciones)));
+        }
+        if let Some(Herramienta { nombre, motivo, .. }) = sin_poder {
+            let (nombre, motivo) = (nombre_de_herramienta(nombre), motivo.as_deref().unwrap_or_default());
+            let porque = t_con("{herramienta} no se puede usar. {motivo}", &[("herramienta", &nombre), ("motivo", &motivo)]);
+            todo.append(&bajado(8, parrafo(&gtk::glib::markup_escape_text(&porque), &["menor", "coral"])));
+        }
+        if herramienta.continuar_ultima {
+            let dentro = etiqueta(&t("Continuar la última de esta carpeta"), &["enlazado"]);
+            let continuar = bajado(8, boton_con(&dentro, &["suelto"], hacer(Accion::Continuar)));
+            continuar.set_halign(gtk::Align::Center);
+            todo.append(&continuar);
+        }
+    }
     let fuera = fila(6, &[icono(trazos::FUERA, 12).upcast_ref(), etiqueta(&t("Abrir en Konsole"), &["enlazado"]).upcast_ref()]);
-    let fuera = bajado(8, boton_con(&fuera, &["suelto"], hacer(Accion::Pendiente)));
+    let fuera = bajado(8, boton_con(&fuera, &["suelto"], hacer(Accion::EnKonsole(None))));
     fuera.set_halign(gtk::Align::Center);
     todo.append(&fuera);
 

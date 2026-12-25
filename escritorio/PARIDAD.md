@@ -8,26 +8,33 @@ escribirlo. Lo que cambie a propósito se dice aquí.
 
 - [x] Encuentra el ManAgents en marcha y, si no lo hay, arranca uno
 - [x] Si se corta el flujo reintenta a 1, 2 y 5 s; con otra llave, deja de insistir
-- [ ] Al perder la conexión lo dice en la sesión («Reintentando…») y al volver repinta sin restos
-- [ ] Si el servidor es otro (se reinició), se conecta a él sin cerrar la ventana
-- [ ] Cerrar la ventana no cierra las sesiones; «Salir» sí, con confirmación si hay alguna viva (en la web, parar `managents`)
-- [ ] Al volver, está elegido el último proyecto
+- [x] Al perder la conexión lo dice en la sesión («Reintentando…») y al volver repinta sin restos
+- [x] Si el servidor es otro (se reinició), se conecta a él sin cerrar la ventana
+- [x] Cerrar la ventana no cierra las sesiones; «Salir» sí, con confirmación si hay alguna viva (en la web, parar `managents`). Solo para el que arrancó la aplicación; el que arrancó la persona no se toca
+- [x] Al volver, está elegido el último proyecto
 
 ## Sesiones abiertas
 
-- [ ] «Nueva sesión» con la herramienta del proyecto; «Abrir con» solo enseña lo detectado, y tachado con su motivo lo que no se puede usar
-- [ ] Nace con el tamaño del hueco; al cambiarlo, la sesión se entera
-- [ ] Teclas en orden y en trozos de 8.192; pegar largo; tildes con tecla muerta; emojis de dos columnas
-- [ ] Ctrl+Mayús+C y Ctrl+Mayús+V; el resto de atajos llega a la herramienta
-- [ ] Repintar una sesión no le escribe nada (las respuestas de VTE a consultas antiguas se tiran)
-- [ ] Una entrada por sesión, de cualquier proyecto; la terminada se ve apagada, conserva su pantalla y dice con qué código o señal acabó
-- [ ] Cerrar una viva pide confirmación, que caduca a los 4 s; al cerrarla se pasa a la vecina
-- [ ] Reanudar una sesión ya abierta lleva a la suya; la lista ofrece «Volver»
-- [ ] «Abrir en Konsole», al crear y al reanudar
-- [ ] Barra de carga mientras la herramienta instala lo de sus plugins, con cancelar
-- [ ] Terminal a todo lo ancho
-- [ ] Modelo y rama en la cabecera; tras `/clear`, la terminal pasa a ser la de la sesión nueva
-- [ ] La sesión de OpenCode, con todo lo anterior
+- [x] «Nueva sesión» con la herramienta del proyecto; «Abrir con» solo enseña lo detectado, y tachado con su motivo lo que no se puede usar
+- [x] Nace con el tamaño del hueco; al cambiarlo, la sesión se entera
+- [x] Teclas en orden y en trozos de 8.192; pegar largo; tildes con tecla muerta; emojis de dos columnas
+- [x] Ctrl+Mayús+C y Ctrl+Mayús+V; el resto de atajos llega a la herramienta
+- [x] Repintar una sesión no le escribe nada (las respuestas de VTE a consultas antiguas se tiran)
+- [x] Una entrada por sesión, de cualquier proyecto; la terminada se ve apagada, conserva su pantalla y dice con qué código o señal acabó
+- [x] Cerrar una viva pide confirmación, que caduca a los 4 s; al cerrarla se pasa a la vecina
+- [x] Reanudar una sesión ya abierta lleva a la suya; la lista ofrece «Volver»
+- [x] «Abrir en Konsole», al crear y al reanudar
+- [x] Barra de carga mientras la herramienta instala lo de sus plugins, con cancelar
+- [x] Terminal a todo lo ancho
+- [x] Modelo y rama en la cabecera; tras `/clear`, la terminal pasa a ser la de la sesión nueva
+- [ ] La sesión de OpenCode, con todo lo anterior. Falta reanudar una conversación suya de verdad: lo demás, visto con la 1.19.6
+
+Cambia a propósito:
+
+- Sin conexión, además de reintentar, se puede arrancar otro ManAgents desde la propia ventana
+- Lo que se teclea sin conexión se pierde, como en la web, pero sin un aviso por tecla: ya lo dice el pie de la terminal
+- Tras pulsar el aspa con el ratón, el teclado sigue en la terminal: un espacio a destiempo no confirma el cierre
+- El tamaño se manda cuando el hueco deja de cambiar (0,1 s): al ensanchar la terminal hay una animación, y en la web no
 
 ## Proyecto
 

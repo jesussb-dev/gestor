@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Abre la aplicación con el ManAgents de esta misma carpeta; la compila antes si hace falta. Mientras sea una maqueta,
-# sin argumentos abre la demostración y no toca los proyectos de verdad.
+# Abre la aplicación con el ManAgents de esta misma carpeta; la compila antes si hace falta. Mientras le falten
+# cosas, sin argumentos abre la demostración y no toca los proyectos de verdad; con --real, los abre.
 # Si algo falla se ve también al abrirlo con doble clic, que no tiene terminal donde leerlo.
 [ $# -eq 0 ] && set -- --demo
+[ "$1" = --real ] && shift
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
 [ -f entorno.local.sh ] && source entorno.local.sh
 decir() {

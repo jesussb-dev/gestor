@@ -38,6 +38,28 @@ pub struct Detalle {
     pub arranque: Option<Arranque>,
     pub seguir_por: Option<SeguirPor>,
     pub actualizada: Option<String>,
+    /// Con qué se puede abrir una sesión nueva, y lo que hay en el equipo pero no se puede usar.
+    pub herramientas: Vec<Herramienta>,
+    /// La que se usa si no se elige otra.
+    pub herramienta: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Herramienta {
+    pub nombre: String,
+    /// Sabe seguir la última sesión de una carpeta.
+    pub continuar_ultima: bool,
+    pub disponible: bool,
+    /// Por qué no se puede usar.
+    pub motivo: Option<String>,
+}
+
+impl Detalle {
+    /// Con la que se abre: la que se haya elegido, si se puede usar, o la del proyecto. Sin ficha no se elige.
+    pub fn herramienta_elegida(&self, elegida: Option<&str>) -> Option<&Herramienta> {
+        let disponible = |nombre: &str| self.herramientas.iter().find(|una| una.disponible && una.nombre == nombre);
+        elegida.and_then(disponible).or_else(|| disponible(&self.herramienta)).filter(|_| self.tiene_ficha)
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -167,6 +189,14 @@ pub struct Terminal {
 #[derive(Debug, Clone, Deserialize)]
 pub struct Abierta {
     pub terminal: Option<Terminal>,
+    /// Aún no se ha abierto: la herramienta está instalando lo que piden sus plugins.
+    pub cargando: Option<Cargando>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Cargando {
+    pub herramienta: String,
+    pub segundos: u64,
 }
 
 /// «En vivo»: lo que está usando una sesión (`managents/vivo.py`).
@@ -214,4 +244,26 @@ pub struct Archivo {
     pub ahora: bool,
     pub accion: Option<String>,
     pub ultimo: f64,
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn se_abre_con_la_elegida_si_se_puede_usar() {
+        let una = |nombre: &str, disponible| serde_json::json!({"nombre": nombre, "continuar_ultima": false, "disponible": disponible, "motivo": null});
+        let mut detalle: Detalle = serde_json::from_value(serde_json::json!({
+            "nombre": "Faro", "resumen": "", "estado": "", "ruta": "/", "existe": true, "tiene_ficha": true, "servicios": 0,
+            "sesiones": [], "tareas": [], "archivadas": 0, "ficha": "", "bitacora": [], "arranque": null, "seguir_por": null,
+            "herramientas": [una("claude-code", true), una("opencode", true), una("codex", false)], "herramienta": "opencode",
+        }))
+        .unwrap();
+        let con = |detalle: &Detalle, elegida| detalle.herramienta_elegida(elegida).map(|una| una.nombre.clone());
+        assert_eq!(con(&detalle, None).as_deref(), Some("opencode"));
+        assert_eq!(con(&detalle, Some("claude-code")).as_deref(), Some("claude-code"));
+        assert_eq!(con(&detalle, Some("codex")).as_deref(), Some("opencode"));
+        detalle.tiene_ficha = false;
+        assert_eq!(con(&detalle, None), None);
+    }
 }

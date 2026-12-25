@@ -12,6 +12,7 @@ pub mod idioma;
 pub mod md;
 pub mod notas;
 pub mod piezas;
+pub mod recuerdo;
 pub mod sesiones;
 pub mod terminal;
 pub mod tiempo;

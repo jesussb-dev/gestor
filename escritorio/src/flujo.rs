@@ -54,25 +54,36 @@ pub enum Aviso {
     Conectado,
     Suceso(Suceso),
     Desconectado,
-    /// La llave ya no vale: es otro arranque de ManAgents. No se vuelve a intentar.
+    /// La llave ya no vale: hay otro ManAgents en ese puerto y todavía no se sabe la suya. Se dice una vez.
     SinLlave,
 }
 
-/// Lee el flujo en su propio hilo hasta que `avisar` devuelva `false` (la ventana ya no está) o la llave no valga.
-pub fn seguir(cliente: Arc<Cliente>, reintentos: &'static [Duration], avisar: impl Fn(Aviso) -> bool + Send + 'static) {
+/// Lee el flujo en su propio hilo hasta que `avisar` devuelva `false` (la ventana ya no está). Antes de cada intento, `buscar`
+/// mira si hay otro ManAgents y, si lo hay, cambia el cliente a él.
+pub fn seguir(
+    cliente: Arc<Cliente>,
+    reintentos: &'static [Duration],
+    buscar: impl Fn(&Cliente) -> bool + Send + 'static,
+    avisar: impl Fn(Aviso) -> bool + Send + 'static,
+) {
     std::thread::Builder::new()
         .name("flujo".into())
         .spawn(move || {
-            let mut fallos = 0;
+            let (mut fallos, mut dicho) = (0, false);
             loop {
                 match cliente.flujo() {
                     Err(Fallo::SinLlave) => {
-                        avisar(Aviso::SinLlave);
-                        return;
+                        if buscar(&cliente) {
+                            continue;
+                        }
+                        if !dicho && !avisar(Aviso::SinLlave) {
+                            return;
+                        }
+                        dicho = true;
                     }
                     Err(_) => {}
                     Ok(lector) => {
-                        fallos = 0;
+                        (fallos, dicho) = (0, false);
                         if !avisar(Aviso::Conectado) {
                             return;
                         }
@@ -91,6 +102,9 @@ pub fn seguir(cliente: Arc<Cliente>, reintentos: &'static [Duration], avisar: im
                 }
                 std::thread::sleep(reintentos[fallos.min(reintentos.len() - 1)]);
                 fallos += 1;
+                if buscar(&cliente) {
+                    fallos = 0;
+                }
             }
         })
         .expect("no se pudo crear el hilo del flujo");

@@ -750,7 +750,12 @@
   "Encender {regla}": "Turn on {regla}",
   "Encender": "Turn on",
   "En esta maqueta, ese botón aún no hace nada.": "In this mock-up, that button does nothing yet.",
-  "La conversación se guarda y se puede reanudar.": "The conversation is saved and can be resumed.",
   "sin carpeta": "no folder",
-  "¿Cerrar «{titulo}»?": "Close “{titulo}”?"
+  "Volver a intentarlo": "Try again",
+  "Arrancarlo otra vez": "Start it again",
+  "Salir y cerrar las sesiones (cerrar la ventana las deja abiertas)": "Quit and close the sessions (closing the window leaves them open)",
+  "¿Salir de ManAgents?": "Quit ManAgents?",
+  "Salir": "Quit",
+  "Se cerrará la sesión que está abierta. La conversación se guarda y se puede reanudar.": "The open session will be closed. The conversation is saved and can be resumed.",
+  "Se cerrarán las {n} sesiones abiertas. Las conversaciones se guardan y se pueden reanudar.": "The {n} open sessions will be closed. The conversations are saved and can be resumed."
 }

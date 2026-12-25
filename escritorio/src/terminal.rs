@@ -28,6 +28,9 @@ enum Repintado {
     Leyendo,
 }
 
+/// Lo que tiene que llevar el hueco sin cambiar para que la sesión se entere de su tamaño.
+const QUIETO: std::time::Duration = std::time::Duration::from_millis(100);
+
 type Medir = Rc<dyn Fn()>;
 
 pub struct Terminal {
@@ -93,11 +96,16 @@ impl Terminal {
             }
         });
         pendiente.replace(Some(medir.clone()));
-        let suyo = medir.clone();
+        let (suyo, turno) = (medir.clone(), Rc::new(Cell::new(0u32)));
         testigo.connect_resize(move |_, _, _| {
-            // Cuando avisa, VTE aún no ha repartido el hueco nuevo.
-            let suyo = suyo.clone();
-            glib::idle_add_local_once(move || suyo());
+            // Cuando avisa, VTE aún no ha repartido el hueco nuevo; y en una animación avisa a cada paso: vale el último.
+            let (suyo, turnos, este) = (suyo.clone(), turno.clone(), turno.get().wrapping_add(1));
+            turno.set(este);
+            glib::timeout_add_local_once(QUIETO, move || {
+                if turnos.get() == este {
+                    suyo();
+                }
+            });
         });
 
         let teclas = gtk::EventControllerKey::new();
@@ -117,6 +125,11 @@ impl Terminal {
         });
         nodo.add_controller(teclas);
         Terminal { nodo: caja, vte: nodo, medir, repintado, tamano }
+    }
+
+    /// Filas y columnas que caben en su hueco.
+    pub fn cabe(&self) -> (i64, i64) {
+        (self.vte.row_count(), self.vte.column_count())
     }
 
     pub fn escribir(&self, bytes: &[u8]) {
@@ -152,23 +165,41 @@ impl Terminal {
     }
 }
 
-/// Las teclas de una terminal, en orden y sin parar la ventana: un hilo las junta y las manda de una en una.
-pub struct Cola(std::sync::mpsc::Sender<String>);
+/// Lo que se le manda a una sesión.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Envio {
+    Teclas(String),
+    /// Filas y columnas.
+    Tamano(i64, i64),
+}
+
+/// Qué hacer con lo que queda tras un envío.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Despues {
+    Seguir,
+    /// No ha llegado: lo que iba detrás se tira, y lo que se teclee luego se intenta mandar.
+    Tirar,
+    /// La sesión ya no está.
+    Acabar,
+}
+
+/// Lo que se manda a una terminal, en orden y sin parar la ventana: un hilo lo junta y lo manda de uno en uno.
+pub struct Cola(std::sync::mpsc::Sender<Envio>);
 
 /// Caracteres por envío: un pegado largo sale en varios.
 const TROZO: usize = 8192;
 
 impl Cola {
-    /// `mandar` devuelve si la sesión sigue ahí; si no, lo que quede se tira.
-    pub fn nueva(mandar: impl Fn(&str) -> bool + Send + 'static) -> Cola {
-        let (enviar, recibir) = std::sync::mpsc::channel::<String>();
+    pub fn nueva(mandar: impl Fn(&Envio) -> Despues + Send + 'static) -> Cola {
+        let (enviar, recibir) = std::sync::mpsc::channel::<Envio>();
         let hilo = std::thread::Builder::new().name("teclas".into());
         hilo.spawn(move || {
-            while let Ok(mut texto) = recibir.recv() {
-                texto.extend(recibir.try_iter());
-                for trozo in en_trozos(&texto) {
-                    if !mandar(trozo) {
-                        return;
+            while let Ok(primero) = recibir.recv() {
+                for envio in juntar(std::iter::once(primero).chain(recibir.try_iter())) {
+                    match mandar(&envio) {
+                        Despues::Seguir => {}
+                        Despues::Tirar => break,
+                        Despues::Acabar => return,
                     }
                 }
             }
@@ -177,9 +208,26 @@ impl Cola {
         Cola(enviar)
     }
 
-    pub fn teclear(&self, texto: &str) {
-        let _ = self.0.send(texto.into());
+    pub fn mandar(&self, envio: Envio) {
+        let _ = self.0.send(envio);
     }
+}
+
+/// Las teclas seguidas van juntas, en trozos, y de varios tamaños seguidos solo vale el último.
+fn juntar(envios: impl Iterator<Item = Envio>) -> Vec<Envio> {
+    let mut juntos: Vec<Envio> = Vec::new();
+    for envio in envios {
+        match (juntos.last_mut(), envio) {
+            (Some(Envio::Teclas(antes)), Envio::Teclas(texto)) => antes.push_str(&texto),
+            (Some(antes @ Envio::Tamano(..)), tamano @ Envio::Tamano(..)) => *antes = tamano,
+            (_, envio) => juntos.push(envio),
+        }
+    }
+    let partir = |envio| match envio {
+        Envio::Teclas(texto) => en_trozos(&texto).map(|trozo| Envio::Teclas(trozo.into())).collect(),
+        otro => vec![otro],
+    };
+    juntos.into_iter().flat_map(partir).collect()
 }
 
 fn en_trozos(texto: &str) -> impl Iterator<Item = &str> {
@@ -207,18 +255,49 @@ mod pruebas {
     }
 
     #[test]
+    fn lo_seguido_se_junta_sin_cambiar_el_orden() {
+        let tecla = |texto: &str| Envio::Teclas(texto.into());
+        let envios = [tecla("a"), tecla("b"), Envio::Tamano(1, 2), Envio::Tamano(3, 4), tecla("c"), Envio::Tamano(5, 6)];
+        assert_eq!(juntar(envios.into_iter()), [tecla("ab"), Envio::Tamano(3, 4), tecla("c"), Envio::Tamano(5, 6)]);
+    }
+
+    #[test]
     fn las_teclas_llegan_en_orden_y_al_acabar_la_sesion_se_deja_de_mandar() {
         let (enviar, recibir) = std::sync::mpsc::channel();
-        let cola = Cola::nueva(move |texto| {
-            enviar.send(texto.to_string()).unwrap();
-            !texto.ends_with('.')
+        let cola = Cola::nueva(move |envio| {
+            let Envio::Teclas(texto) = envio else { unreachable!() };
+            enviar.send(texto.clone()).unwrap();
+            if texto.ends_with('.') {
+                Despues::Acabar
+            } else {
+                Despues::Seguir
+            }
         });
-        "hola, ñandú.".chars().for_each(|letra| cola.teclear(&letra.to_string()));
+        "hola, ñandú.".chars().for_each(|letra| cola.mandar(Envio::Teclas(letra.into())));
         let mut llegado = String::new();
         while let Ok(trozo) = recibir.recv() {
             llegado += &trozo;
         }
         assert_eq!(llegado, "hola, ñandú.");
+    }
+
+    #[test]
+    fn tras_un_corte_se_tira_lo_que_quedaba_y_se_sigue_mandando() {
+        let (enviar, recibir) = std::sync::mpsc::channel();
+        let cola = Cola::nueva(move |envio| {
+            let Envio::Teclas(texto) = envio else { unreachable!() };
+            enviar.send(texto.chars().next().unwrap()).unwrap();
+            if texto.starts_with('x') {
+                Despues::Tirar
+            } else {
+                Despues::Seguir
+            }
+        });
+        // Dos trozos: el segundo empieza por «y» y no llega a salir.
+        cola.mandar(Envio::Teclas("x".repeat(TROZO) + "y"));
+        assert_eq!(recibir.recv(), Ok('x'));
+        cola.mandar(Envio::Teclas("z".into()));
+        assert_eq!(recibir.recv(), Ok('z'));
     }
 
     /// Necesita pantalla: `cargo test -- --ignored`, dentro de una sesión gráfica.

@@ -112,13 +112,25 @@ overlay-split-view .sidebar-pane, overlay-split-view .content-pane { background:
 .sesion { padding: 8px 9px 8px 10px; border-radius: 12px; }
 .sesion:hover { background: alpha(#a8b8ff, 0.06); }
 
+/* «Abrir con» */
+.abrir-con { border: 1px solid alpha(#a8b8ff, 0.15); background: alpha(#a8b8ff, 0.05); border-radius: 8px; padding: 2px; }
+.abrir-con button { background: none; border: none; box-shadow: none; border-radius: 6px; padding: 3px 10px; min-height: 18px; font-size: 13.8px; font-weight: 500; color: #7f8ab2; }
+.abrir-con button:hover { color: #eef1ff; }
+.abrir-con button.elegida { background: alpha(#a8b8ff, 0.18); color: #eef1ff; }
+.abrir-con button.sin-poder { color: alpha(#7f8ab2, 0.65); }
+.abrir-con button.sin-poder label { text-decoration: line-through; }
+
 /* Modo sesión */
 .cabecera-de-terminal { border-bottom: 1px solid alpha(#a8b8ff, 0.15); padding: 7px 9px 7px 19px; min-height: 27px; }
 .de-terminal { background: #030511; }
 .terminal { padding: 9px 12px; }
 button.de-cabecera { background: none; border: none; box-shadow: none; border-radius: 8px; padding: 5px; min-width: 16px; min-height: 16px; color: #7f8ab2; }
 button.de-cabecera:hover { background: alpha(#a8b8ff, 0.12); color: #eef1ff; }
+button.cierre.seguro, button.de-cabecera.seguro { background: alpha(#ff6b4a, 0.2); color: #ff6b4a; font-size: 13.8px; font-weight: 700; padding: 1px 8px; min-height: 22px; }
+button.cierre.seguro:hover, button.de-cabecera.seguro:hover { background: alpha(#ff6b4a, 0.3); color: #ff6b4a; }
 .tecla { font-family: "JetBrains Mono", "JetBrainsMono Nerd Font", monospace; border: 1px solid alpha(#a8b8ff, 0.3); border-radius: 6px; padding: 0 5px; }
+.pie-de-terminal { border-top: 1px solid alpha(#a8b8ff, 0.15); padding: 7px 19px; font-size: 15.1px; color: #b6bfe0; }
+.carga { background: alpha(#070b1d, 0.95); border: 1px solid alpha(#a8b8ff, 0.25); border-radius: 12px; padding: 12px 16px; margin-bottom: 24px; box-shadow: 0 18px 40px alpha(#000000, 0.5); }
 .cuerpo-vivo { padding: 11px 15px 15px; border-top: 1px solid alpha(#a8b8ff, 0.12); }
 .rotulo { font-size: 15.1px; font-weight: 600; letter-spacing: 2px; color: #7f8ab2; }
 .linea { border: 1px solid transparent; border-radius: 8px; padding: 3px 7px; min-height: 20px; }
