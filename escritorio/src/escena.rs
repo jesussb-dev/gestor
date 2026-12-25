@@ -1356,17 +1356,23 @@ mod pruebas {
 
     #[test]
     fn al_cambiar_de_proyecto_no_se_mezclan_los_planetas() {
-        let mut suyo = sistema("Faro", 53);
-        correr(&mut suyo, 3.0);
-        suyo.despedir();
-        assert_eq!(a_la_vista(&suyo), 0, "los de antes aún se pueden apuntar");
-        suyo.dar_paso(sistema("Marea", 9));
-        for _ in 0..180 {
-            suyo.pasar(1.0 / 60.0);
-            let mayor = |se_va| suyo.planetas.iter().filter(|p| p.se_va == se_va).map(|p| p.escala).fold(0.0, f32::max);
-            assert!(mayor(true) < 0.03 || mayor(false) < 0.03, "se ven a la vez: {} y {}", mayor(true), mayor(false));
+        // Al elegirlo se despide el de antes; volviendo de una sesión de otro proyecto, no ha dado tiempo.
+        for despedido in [true, false] {
+            let mut suyo = sistema("Faro", 53);
+            correr(&mut suyo, 3.0);
+            if despedido {
+                suyo.despedir();
+                assert_eq!(a_la_vista(&suyo), 0, "los de antes aún se pueden apuntar");
+            }
+            suyo.dar_paso(sistema("Marea", 9));
+            for _ in 0..180 {
+                suyo.pasar(1.0 / 60.0);
+                let mayor = |de| suyo.planetas.iter().filter(|p| p.id.starts_with(de)).map(|p| p.escala).fold(0.0, f32::max);
+                let (antes, ahora) = (mayor("Faro"), mayor("Marea"));
+                assert!(antes < 0.03 || ahora < 0.03, "se ven a la vez: {antes} y {ahora}");
+            }
+            assert_eq!((suyo.planetas.len(), a_la_vista(&suyo)), (9, 9));
         }
-        assert!(suyo.planetas.iter().all(|planeta| planeta.id.starts_with("Marea")) && a_la_vista(&suyo) == 9);
     }
 
     #[test]
