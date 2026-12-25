@@ -1,4 +1,6 @@
-//! La ventana: proyectos a la izquierda, un proyecto o una sesión en el centro y sus notas (o «En vivo») a la derecha.
+//! La ventana, con el reparto de la web: la escena al fondo, a toda la ventana, y encima la cabecera y una de las dos
+//! vistas. La cabina tiene el proyecto a la izquierda, el sistema y las sesiones en el centro y las notas a la derecha; el
+//! modo sesión, la terminal y, a su lado, «En vivo» o las tareas.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
@@ -9,14 +11,18 @@ use adw::prelude::*;
 use gtk::{gio, glib};
 use serde_json::{json, Value};
 
-use crate::datos::{self, Abierta, Costes, Detalle, Proyectos, Servicios, Vivo};
+use crate::cabecera::Cabecera;
+use crate::datos::{self, Abierta, Costes, Cuotas, Detalle, Proyectos, Servicios, Vivo};
+use crate::escena::{color_de_proyecto, Escena};
 use crate::flujo::{self, Aviso, Suceso, REINTENTOS};
 use crate::http::{con_consulta, Cliente, Fallo};
 use crate::idioma::{t, t_con};
-use crate::piezas::{boton_de_icono, columna, etiqueta, fila, luz, recortada, trazos, VERDE};
-use crate::proyecto::{Contenido, Pagina};
+use crate::piezas::{
+    boton_de_icono, columna, cuenta, etiqueta, fila, icono, luz, muelle, parrafo, recortada, trazos, vaciar, TINTA_3, VERDE,
+};
+use crate::sesiones::{Centro, Contenido};
 use crate::terminal::{Cola, Terminal};
-use crate::{lateral, notas, vivo};
+use crate::{identidad, notas, vivo};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Vista {
@@ -30,9 +36,13 @@ pub enum Vista {
 pub enum Accion {
     VerProyecto(String),
     VerTerminal(String),
+    /// Desde la cabina, a la sesión abierta que se vio la última vez.
+    VerSesiones,
+    Actualizar,
     Nueva,
     Reanudar(String),
     Cerrar(String),
+    CerrarLaVista,
     Ensanchar,
     /// Una de las caras de la columna de la derecha: vivo, tareas, bitacora o ficha.
     VerCara(String),
@@ -55,24 +65,105 @@ struct Panel {
     ventana: adw::ApplicationWindow,
     avisos: adw::ToastOverlay,
     corte: adw::Banner,
-    izquierda: adw::OverlaySplitView,
-    derecha: adw::OverlaySplitView,
-    lateral: gtk::ScrolledWindow,
-    centro: gtk::Stack,
-    pagina: Pagina,
+    cabecera: Cabecera,
+    escena: Option<Escena>,
+    vistas: gtk::Stack,
+    // La cabina.
+    identidad: gtk::Box,
+    centro: Centro,
+    notas: Caras,
+    con_identidad: adw::OverlaySplitView,
+    con_notas: adw::OverlaySplitView,
+    // El modo sesión.
     titulo: gtk::Box,
     terminales: gtk::Stack,
-    caras: gtk::Stack,
+    lado: Caras,
+    con_lado: adw::OverlaySplitView,
+    ensanchar: gtk::Button,
     acciones: Acciones,
     proyectos: RefCell<Proyectos>,
     costes: RefCell<Costes>,
+    cuotas: RefCell<Cuotas>,
     detalle: RefCell<Option<Detalle>>,
     servicios: RefCell<Servicios>,
     sesiones: RefCell<Vec<Sesion>>,
     vista: RefCell<Vista>,
+    /// La sesión que se vio la última vez.
+    ultima: RefCell<Option<String>>,
     en_foto: Cell<bool>,
-    /// Lo que enseña cada columna: si no cambia, no se vuelve a pintar (se perdería el clic que estuviera a medias).
+    /// Lo que enseña cada parte: si no cambia, no se vuelve a pintar (se perdería el clic que estuviera a medias).
     pintado: RefCell<[String; 3]>,
+}
+
+/// Unas pestañas con icono y, debajo, lo que enseña la elegida.
+struct Caras {
+    nodo: gtk::Box,
+    pila: gtk::Stack,
+    botones: Vec<(&'static str, gtk::ToggleButton)>,
+    /// Cuántas tareas quedan, en su pestaña.
+    tareas: gtk::Box,
+}
+
+impl Caras {
+    fn nuevas(cuales: &[(&'static str, gtk::Widget, String)]) -> Caras {
+        let (pestanas, pila, tareas) = (fila(4, &[]), gtk::Stack::builder().vexpand(true).build(), fila(0, &[]));
+        pestanas.add_css_class("pestanas");
+        let mut botones: Vec<(&'static str, gtk::ToggleButton)> = Vec::new();
+        for (cual, marca, rotulo) in cuales {
+            let dentro = fila(8, &[marca, etiqueta(rotulo, &[]).upcast_ref()]);
+            if *cual == "tareas" {
+                dentro.append(&tareas);
+            }
+            let boton = gtk::ToggleButton::builder().child(&dentro).active(botones.is_empty()).build();
+            boton.set_group(botones.first().map(|(_, primero)| primero));
+            let (suya, cual) = (pila.downgrade(), *cual);
+            boton.connect_toggled(move |boton| {
+                if let Some(pila) = suya.upgrade().filter(|_| boton.is_active()) {
+                    pila.set_visible_child_name(cual);
+                }
+            });
+            pestanas.append(&boton);
+            pila.add_named(&gtk::Box::new(gtk::Orientation::Vertical, 0), Some(cual));
+            botones.push((cual, boton));
+        }
+        let nodo = columna(0, &[pestanas.upcast_ref(), pila.upcast_ref()]);
+        nodo.add_css_class("panel");
+        nodo.set_overflow(gtk::Overflow::Hidden);
+        Caras { nodo, pila, botones, tareas }
+    }
+
+    fn ver(&self, cual: &str) {
+        if let Some((_, boton)) = self.botones.iter().find(|(suya, _)| *suya == cual) {
+            boton.set_active(true);
+        }
+    }
+
+    fn poner(&self, cual: &str, contenido: &gtk::Widget) {
+        let hueco: gtk::Box = self.pila.child_by_name(cual).and_downcast().expect("una cara que no existe");
+        vaciar(&hueco);
+        contenido.set_vexpand(true);
+        hueco.append(contenido);
+    }
+
+    fn contar(&self, tareas: usize) {
+        vaciar(&self.tareas);
+        self.tareas.append(&cuenta(tareas));
+    }
+}
+
+/// Un contenido con sus márgenes y su barra de desplazamiento.
+fn desplazable(contenido: &impl IsA<gtk::Widget>, clase: &str) -> gtk::Widget {
+    contenido.add_css_class(clase);
+    let hecho = gtk::ScrolledWindow::builder().child(contenido).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true);
+    hecho.build().upcast()
+}
+
+/// Los márgenes de la web alrededor de una columna: arriba, a la derecha, abajo y a la izquierda.
+fn con_aire(widget: &impl IsA<gtk::Widget>, [arriba, derecha, abajo, izquierda]: [i32; 4]) {
+    widget.set_margin_top(arriba);
+    widget.set_margin_end(derecha);
+    widget.set_margin_bottom(abajo);
+    widget.set_margin_start(izquierda);
 }
 
 /// Una petición en otro hilo, para no parar la ventana.
@@ -90,13 +181,34 @@ async fn mandar<T: serde::de::DeserializeOwned + Send + 'static>(
     gio::spawn_blocking(move || cliente.mandar(ruta, &cuerpo)).await.unwrap_or(Err(Fallo::SinRespuesta))
 }
 
-fn desplazable(clase: &str) -> gtk::ScrolledWindow {
-    gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).css_classes([clase]).build()
-}
+/// Lo que miden las columnas de los lados, con sus márgenes: 344 y 420 px de panel, como en la web.
+const DE_IDENTIDAD: f64 = 378.0;
+const DE_NOTAS: f64 = 454.0;
+/// Por debajo de este alto de ventana, las sesiones importan más que el cielo.
+const ALTO_CON_CIELO: i32 = 640;
 
-/// Una cabecera sin título propio: lo que lleve lo pone quien la llama.
-fn cabecera() -> adw::HeaderBar {
-    adw::HeaderBar::builder().title_widget(&gtk::Box::default()).build()
+fn partida(
+    contenido: &impl IsA<gtk::Widget>,
+    lado: &impl IsA<gtk::Widget>,
+    donde: gtk::PackType,
+    ancho: [f64; 3],
+) -> adw::OverlaySplitView {
+    let hecha = adw::OverlaySplitView::builder()
+        .content(contenido)
+        .sidebar(lado)
+        .sidebar_position(donde)
+        .min_sidebar_width(ancho[0])
+        .max_sidebar_width(ancho[1])
+        .sidebar_width_fraction(ancho[2])
+        .build();
+    hecha.connect_collapsed_notify(|hecha| {
+        if hecha.is_collapsed() {
+            hecha.add_css_class("plegada");
+        } else {
+            hecha.remove_css_class("plegada");
+        }
+    });
+    hecha
 }
 
 /// Pone el contenido de la ventana. Llamar una vez, con el servidor ya contestando.
@@ -109,129 +221,120 @@ pub fn montar(ventana: &adw::ApplicationWindow, cliente: Arc<Cliente>, con_escen
             panel.hacer(accion);
         }
     });
+    let marca = |trazo| icono(trazo, 15).upcast::<gtk::Widget>();
 
-    // Izquierda.
-    let lateral = desplazable("columna-lateral");
-    let marca = fila(8, &[etiqueta("✦", &["oro"]).upcast_ref(), etiqueta("ManAgents", &["marca"]).upcast_ref()]);
-    marca.add_css_class("con-marca");
-    let arriba = cabecera();
-    arriba.pack_start(&marca);
-    let suyas = acciones.clone();
-    arriba.pack_end(&boton_de_icono(trazos::MAS, &t("Proyecto nuevo"), move || suyas(Accion::Pendiente)));
-    let de_la_izquierda = adw::ToolbarView::builder().content(&lateral).build();
-    de_la_izquierda.add_top_bar(&arriba);
+    // La cabina.
+    let identidad = columna(0, &[]);
+    let del_proyecto = gtk::Box::builder().css_classes(["panel"]).overflow(gtk::Overflow::Hidden).build();
+    del_proyecto.append(&desplazable(&identidad, "del-proyecto"));
+    identidad.set_hexpand(true);
+    con_aire(&del_proyecto, [15, 15, 19, 19]);
+    let centro = Centro::nuevo(con_escena, &acciones);
+    con_aire(&centro.nodo, [15, 0, 19, 0]);
+    let notas = Caras::nuevas(&[
+        ("tareas", marca(trazos::HECHO), t("Tareas")),
+        ("bitacora", marca(trazos::LIBRO), t("Bitácora")),
+        ("ficha", marca(trazos::DOCUMENTO), t("Ficha")),
+    ]);
+    con_aire(&notas.nodo, [15, 19, 19, 15]);
+    let con_notas = partida(&centro.nodo, &notas.nodo, gtk::PackType::End, [DE_NOTAS, DE_NOTAS, 0.5]);
+    let con_identidad = partida(&con_notas, &del_proyecto, gtk::PackType::Start, [DE_IDENTIDAD, DE_IDENTIDAD, 0.5]);
 
-    // Centro: el proyecto, con su cielo por debajo de la cabecera, o la terminal.
-    let pagina = Pagina::nueva(con_escena, &acciones);
-    let del_proyecto = adw::ToolbarView::builder().content(&pagina.nodo).extend_content_to_top_edge(true).build();
-    let (barra_del_proyecto, barra_de_la_sesion) = (cabecera(), cabecera());
-    barra_del_proyecto.add_css_class("sobre-el-cielo");
-    del_proyecto.add_top_bar(&barra_del_proyecto);
-    let titulo = fila(12, &[]);
-    barra_de_la_sesion.pack_start(&titulo);
-    let terminales = gtk::Stack::builder().vexpand(true).build();
-    let de_la_sesion = adw::ToolbarView::builder().content(&terminales).css_classes(["de-la-sesion"]).build();
-    de_la_sesion.add_top_bar(&barra_de_la_sesion);
-    let centro = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(120).build();
-    centro.add_named(&del_proyecto, Some("proyecto"));
-    centro.add_named(&de_la_sesion, Some("sesion"));
+    // El modo sesión.
+    let titulo = fila(11, &[]);
+    titulo.set_hexpand(true);
+    let boton_de_cabecera = |trazo, rotulo: String, accion: Accion| {
+        let suyas = acciones.clone();
+        boton_de_icono(trazo, 16, &rotulo, &["de-cabecera"], move || suyas(accion.clone()))
+    };
+    let ensanchar = boton_de_cabecera(trazos::ENSANCHAR, t("Terminal a todo lo ancho"), Accion::Ensanchar);
+    let cerrar = boton_de_cabecera(trazos::ASPA, t("Cerrar la sesión"), Accion::CerrarLaVista);
+    let arriba = fila(2, &[titulo.upcast_ref(), ensanchar.upcast_ref(), cerrar.upcast_ref()]);
+    arriba.add_css_class("cabecera-de-terminal");
+    let terminales = gtk::Stack::builder().vexpand(true).css_classes(["de-terminal"]).build();
+    let de_la_terminal = columna(0, &[arriba.upcast_ref(), terminales.upcast_ref()]);
+    de_la_terminal.add_css_class("panel");
+    de_la_terminal.set_overflow(gtk::Overflow::Hidden);
+    con_aire(&de_la_terminal, [15, 0, 19, 19]);
+    let lado =
+        Caras::nuevas(&[("vivo", luz(6, VERDE, true).upcast(), t("En vivo")), ("tareas", marca(trazos::HECHO), t("Tareas"))]);
+    lado.nodo.first_child().unwrap().add_css_class("bajas");
+    con_aire(&lado.nodo, [15, 19, 19, 15]);
+    let con_lado = partida(&de_la_terminal, &lado.nodo, gtk::PackType::End, [370.0, 578.0, 0.286]);
+
+    let vistas = gtk::Stack::builder().vexpand(true).build();
+    vistas.add_named(&con_identidad, Some("cabina"));
+    vistas.add_named(&con_lado, Some("sesion"));
+    let cabecera = Cabecera::nueva(&acciones);
     let corte = adw::Banner::new(&Fallo::SinRespuesta.to_string());
-    let con_corte = columna(0, &[corte.upcast_ref(), centro.upcast_ref()]);
-    centro.set_vexpand(true);
+    let encima = columna(0, &[cabecera.nodo.upcast_ref(), corte.upcast_ref(), vistas.upcast_ref()]);
 
-    // Derecha.
-    let caras = gtk::Stack::builder().vexpand(true).build();
-    for (cual, rotulo) in [("vivo", t("En vivo")), ("tareas", t("Tareas")), ("bitacora", t("Bitácora")), ("ficha", t("Ficha"))] {
-        caras.add_titled(&desplazable("columna-de-notas"), Some(cual), &rotulo);
-    }
-    let selector = gtk::StackSwitcher::builder().stack(&caras).css_classes(["caras"]).valign(gtk::Align::Center).build();
-    let arriba = cabecera();
-    arriba.pack_start(&selector);
-    let de_la_derecha = adw::ToolbarView::builder().content(&caras).build();
-    de_la_derecha.add_top_bar(&arriba);
-
-    let derecha = adw::OverlaySplitView::builder()
-        .sidebar(&de_la_derecha)
-        .content(&con_corte)
-        .sidebar_position(gtk::PackType::End)
-        .min_sidebar_width(320.0)
-        .max_sidebar_width(400.0)
-        .sidebar_width_fraction(0.34)
-        .build();
-    let izquierda = adw::OverlaySplitView::builder()
-        .sidebar(&de_la_izquierda)
-        .content(&derecha)
-        .min_sidebar_width(230.0)
-        .max_sidebar_width(280.0)
-        .sidebar_width_fraction(0.19)
-        .build();
-    for barra in [&barra_del_proyecto, &barra_de_la_sesion] {
-        // Con la ventana estrecha, cada columna se saca con su botón.
-        for (columna, trazo, rotulo, al_final) in
-            [(&izquierda, trazos::MENU, t("Proyectos"), false), (&derecha, trazos::DOCUMENTO, t("Tareas"), true)]
-        {
-            let suya = columna.clone();
-            let sacar = boton_de_icono(trazo, &rotulo, move || suya.set_show_sidebar(!suya.shows_sidebar()));
-            columna.bind_property("collapsed", &sacar, "visible").sync_create().build();
-            if al_final {
-                barra.pack_end(&sacar);
-            } else {
-                barra.pack_start(&sacar);
-            }
-        }
-    }
-    let suyas = acciones.clone();
-    barra_de_la_sesion
-        .pack_end(&boton_de_icono(trazos::ENSANCHAR, &t("Ensanchar la terminal"), move || suyas(Accion::Ensanchar)));
-    let suyas = acciones.clone();
-    barra_de_la_sesion.pack_end(&boton_de_icono(trazos::FUERA, &t("Abrir en Konsole"), move || suyas(Accion::Pendiente)));
-
+    // Al fondo, la escena; mientras no se ve, el degradado de la web.
+    let paneles = [del_proyecto.clone().upcast(), centro.panel.clone().upcast(), notas.nodo.clone().upcast()];
+    let escena = con_escena.then(|| Escena::nueva(centro.visor.upcast_ref(), centro.leyenda.upcast_ref(), &paneles));
+    let todo = gtk::Overlay::builder().css_classes(["fondo"]).build();
+    let detras =
+        escena.as_ref().map_or_else(|| gtk::Box::default().upcast(), |escena| escena.nodo.clone().upcast::<gtk::Widget>());
+    let al_fondo = gtk::Box::default();
+    detras.set_hexpand(true);
+    al_fondo.append(&detras);
+    todo.set_child(Some(&al_fondo));
+    todo.add_overlay(&encima);
+    todo.set_measure_overlay(&encima, true);
     let avisos = adw::ToastOverlay::new();
-    avisos.set_child(Some(&izquierda));
+    avisos.set_child(Some(&todo));
     ventana.set_content(Some(&avisos));
     ventana.set_size_request(620, 440);
-    let estrecha = |hasta: f64| {
-        adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MaxWidth, hasta, adw::LengthUnit::Px)
+
+    // Con la ventana estrecha, las columnas se pliegan y cada una se saca con su botón de la cabecera.
+    let estrecha = |hasta: f64, plegadas: &[&adw::OverlaySplitView]| {
+        let hasta =
+            adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MaxWidth, hasta, adw::LengthUnit::Px);
+        let corte = adw::Breakpoint::new(hasta);
+        for plegada in plegadas {
+            corte.add_setter(*plegada, "collapsed", Some(&true.to_value()));
+        }
+        for sobra in cabecera.prescindibles.iter().filter(|_| plegadas.len() > 1) {
+            corte.add_setter(sobra, "visible", Some(&false.to_value()));
+        }
+        ventana.add_breakpoint(corte);
     };
-    let sin_notas = adw::Breakpoint::new(estrecha(1120.0));
-    sin_notas.add_setter(&derecha, "collapsed", Some(&true.to_value()));
-    let sin_nada = adw::Breakpoint::new(estrecha(860.0));
-    sin_nada.add_setter(&derecha, "collapsed", Some(&true.to_value()));
-    sin_nada.add_setter(&izquierda, "collapsed", Some(&true.to_value()));
-    ventana.add_breakpoint(sin_notas);
-    ventana.add_breakpoint(sin_nada);
+    estrecha(1310.0, &[&con_notas]);
+    estrecha(980.0, &[&con_notas, &con_lado]);
+    estrecha(900.0, &[&con_notas, &con_lado, &con_identidad]);
 
     let panel = Rc::new(Panel {
         cliente,
         ventana: ventana.clone(),
         avisos,
         corte,
-        izquierda,
-        derecha,
-        lateral,
+        cabecera,
+        escena,
+        vistas,
+        identidad,
         centro,
-        pagina,
+        notas,
+        con_identidad,
+        con_notas,
         titulo,
         terminales,
-        caras,
+        lado,
+        con_lado,
+        ensanchar,
         acciones: acciones.clone(),
         proyectos: RefCell::default(),
         costes: RefCell::default(),
+        cuotas: RefCell::default(),
         detalle: RefCell::default(),
         servicios: RefCell::default(),
         sesiones: RefCell::default(),
         vista: RefCell::new(Vista::Nada),
+        ultima: RefCell::default(),
         en_foto: Cell::new(false),
         pintado: RefCell::default(),
     });
     hueco.replace(Rc::downgrade(&panel));
-    let suyo = Rc::downgrade(&panel);
-    ventana.connect_default_height_notify(move |ventana| {
-        if let Some(panel) = suyo.upgrade() {
-            panel.pagina.plegar(ventana.default_height() < ALTO_CON_CIELO);
-        }
-    });
-    panel.pagina.plegar(ventana.default_height() < ALTO_CON_CIELO);
+    panel.atender_al_tamano();
     panel.escuchar();
     let suyo = panel.clone();
     glib::spawn_future_local(async move { suyo.empezar().await });
@@ -241,10 +344,68 @@ pub fn montar(ventana: &adw::ApplicationWindow, cliente: Arc<Cliente>, con_escen
     acciones
 }
 
-/// Por debajo de este alto de ventana, las sesiones importan más que el cielo.
-const ALTO_CON_CIELO: i32 = 760;
-
 impl Panel {
+    /// Los botones que sacan las columnas plegadas, y el cielo, que con poco alto deja su sitio a las sesiones.
+    fn atender_al_tamano(self: &Rc<Self>) {
+        for columna in [&self.con_identidad, &self.con_notas, &self.con_lado] {
+            let suyo = Rc::downgrade(self);
+            columna.connect_collapsed_notify(move |_| {
+                if let Some(panel) = suyo.upgrade() {
+                    panel.poner_botones_de_sacar();
+                    panel.poner_margenes();
+                }
+            });
+            let suyo = Rc::downgrade(self);
+            columna.connect_show_sidebar_notify(move |_| {
+                if let Some(panel) = suyo.upgrade() {
+                    panel.poner_margenes();
+                }
+            });
+        }
+        let suyo = Rc::downgrade(self);
+        self.cabecera.sacar_proyecto.connect_clicked(move |_| {
+            if let Some(panel) = suyo.upgrade() {
+                panel.con_identidad.set_show_sidebar(!panel.con_identidad.shows_sidebar());
+            }
+        });
+        let suyo = Rc::downgrade(self);
+        self.cabecera.sacar_notas.connect_clicked(move |_| {
+            if let Some(panel) = suyo.upgrade() {
+                let columna = if panel.en_sesion() { &panel.con_lado } else { &panel.con_notas };
+                columna.set_show_sidebar(!columna.shows_sidebar());
+            }
+        });
+        let suyo = Rc::downgrade(self);
+        let plegar = move |ventana: &adw::ApplicationWindow| {
+            if let Some(panel) = suyo.upgrade().filter(|panel| panel.escena.is_some()) {
+                panel.centro.plegar(ventana.default_height() < ALTO_CON_CIELO);
+            }
+        };
+        plegar(&self.ventana);
+        self.ventana.connect_default_height_notify(plegar);
+        self.poner_botones_de_sacar();
+    }
+
+    fn en_sesion(&self) -> bool {
+        matches!(*self.vista.borrow(), Vista::Terminal(_))
+    }
+
+    /// Cuando una columna no está a su lado, el centro guarda él la distancia al borde de la ventana.
+    fn poner_margenes(&self) {
+        let hueco = |columna: &adw::OverlaySplitView| if columna.is_collapsed() || !columna.shows_sidebar() { 19 } else { 0 };
+        self.centro.nodo.set_margin_end(hueco(&self.con_notas));
+        self.centro.nodo.set_margin_start(hueco(&self.con_identidad));
+        if let Some(terminal) = self.con_lado.content() {
+            terminal.set_margin_end(hueco(&self.con_lado));
+        }
+    }
+
+    fn poner_botones_de_sacar(&self) {
+        let en_sesion = self.en_sesion();
+        self.cabecera.sacar_proyecto.set_visible(!en_sesion && self.con_identidad.is_collapsed());
+        self.cabecera.sacar_notas.set_visible(if en_sesion { &self.con_lado } else { &self.con_notas }.is_collapsed());
+    }
+
     async fn empezar(self: Rc<Self>) {
         match pedir::<Proyectos>(&self.cliente, "/api/proyectos".into()).await {
             Err(fallo) => self.avisar(&fallo.to_string()),
@@ -254,11 +415,14 @@ impl Panel {
                 if let Ok(costes) = pedir(&self.cliente, "/api/coste".into()).await {
                     self.costes.replace(costes);
                 }
+                if let Ok(cuotas) = pedir(&self.cliente, "/api/cuota".into()).await {
+                    self.cuotas.replace(cuotas);
+                }
                 let en_nada = *self.vista.borrow() == Vista::Nada;
                 if let Some(primero) = primero.filter(|_| en_nada) {
                     self.hacer(Accion::VerProyecto(primero));
                 }
-                self.pintar_lateral();
+                self.pintar_barra();
             }
         }
     }
@@ -274,16 +438,36 @@ impl Panel {
             Accion::Nueva => self.abrir(None),
             Accion::Reanudar(id) => self.abrir(Some(id)),
             Accion::Cerrar(id) => self.cerrar(id),
-            Accion::Ensanchar => {
-                let ensanchada = self.izquierda.shows_sidebar() || self.derecha.shows_sidebar();
-                self.izquierda.set_show_sidebar(!ensanchada);
-                self.derecha.set_show_sidebar(!ensanchada);
-            }
-            Accion::VerCara(cual) => {
-                if self.caras.child_by_name(&cual).is_some_and(|cara| self.caras.page(&cara).is_visible()) {
-                    self.caras.set_visible_child_name(&cual);
+            Accion::VerSesiones => {
+                let ultima = self.ultima.borrow().clone();
+                let primera = || self.sesiones.borrow().first().map(|sesion| sesion.datos.id.clone());
+                if let Some(id) = ultima.or_else(primera) {
+                    self.ver(Vista::Terminal(id));
                 }
             }
+            Accion::Actualizar => {
+                let panel = self.clone();
+                glib::spawn_future_local(async move { panel.empezar().await });
+                self.cargar();
+            }
+            Accion::CerrarLaVista => {
+                let vista = self.vista.borrow().clone();
+                if let Vista::Terminal(id) = vista {
+                    self.cerrar(id);
+                }
+            }
+            Accion::Ensanchar => {
+                let ancha = self.con_lado.shows_sidebar();
+                self.con_lado.set_show_sidebar(!ancha);
+                let (trazo, rotulo) = if ancha {
+                    (trazos::ESTRECHAR, t("Mostrar la columna"))
+                } else {
+                    (trazos::ENSANCHAR, t("Terminal a todo lo ancho"))
+                };
+                self.ensanchar.set_child(Some(&icono(trazo, 16)));
+                self.ensanchar.set_tooltip_text(Some(&rotulo));
+            }
+            Accion::VerCara(cual) => if self.en_sesion() { &self.lado } else { &self.notas }.ver(&cual),
             Accion::Pendiente => self.avisar(&t("En esta maqueta, ese botón aún no hace nada.")),
         }
     }
@@ -299,28 +483,20 @@ impl Panel {
 
     fn ver(self: &Rc<Self>, vista: Vista) {
         self.vista.replace(vista.clone());
-        if self.izquierda.is_collapsed() {
-            self.izquierda.set_show_sidebar(false);
+        let en_sesion = self.en_sesion();
+        self.vistas.set_visible_child_name(if en_sesion { "sesion" } else { "cabina" });
+        if let Some(escena) = &self.escena {
+            escena.nodo.set_visible(!en_sesion);
         }
-        let en_sesion = matches!(vista, Vista::Terminal(_));
-        for (cual, toca) in [("vivo", en_sesion), ("bitacora", !en_sesion), ("ficha", !en_sesion)] {
-            self.caras.page(&self.caras.child_by_name(cual).unwrap()).set_visible(toca);
-        }
-        self.caras.set_visible_child_name(if en_sesion { "vivo" } else { "tareas" });
-        self.centro.set_visible_child_name(if en_sesion { "sesion" } else { "proyecto" });
-        if !en_sesion && !self.izquierda.is_collapsed() {
-            self.izquierda.set_show_sidebar(true);
-            if !self.derecha.is_collapsed() {
-                self.derecha.set_show_sidebar(true);
-            }
-        }
+        self.poner_botones_de_sacar();
         if let Vista::Terminal(id) = &vista {
+            self.ultima.replace(Some(id.clone()));
             self.terminales.set_visible_child_name(id);
             if let Some(sesion) = self.sesiones.borrow().iter().find(|s| s.datos.id == *id) {
                 sesion.terminal.enfocar();
             }
         }
-        self.pintar_lateral();
+        self.pintar_barra();
         self.pintar_vivo();
         self.cargar();
     }
@@ -440,14 +616,14 @@ impl Panel {
                 if let Some(sesion) = self.sesiones.borrow_mut().iter_mut().find(|s| s.datos.id == id) {
                     sesion.vivo = Some(vivo);
                 }
-                self.pintar_lateral();
+                self.pintar_barra();
                 self.pintar_vivo();
             }
             Aviso::Suceso(Suceso::Fin { id, codigo }) => {
                 if let Some(sesion) = self.sesiones.borrow_mut().iter_mut().find(|s| s.datos.id == id) {
                     (sesion.datos.viva, sesion.datos.codigo) = (false, codigo);
                 }
-                self.pintar_lateral();
+                self.pintar_barra();
             }
             Aviso::Suceso(Suceso::Baja { id }) => self.baja(&id),
             Aviso::Suceso(Suceso::AlDia) => {
@@ -455,7 +631,7 @@ impl Panel {
                 let idas: Vec<String> = self.sesiones.borrow().iter().filter(|s| !s.vista).map(|s| s.datos.id.clone()).collect();
                 idas.iter().for_each(|id| self.baja(id));
                 self.sesiones.borrow().iter().for_each(|sesion| sesion.terminal.repintada());
-                self.pintar_lateral();
+                self.pintar_barra();
             }
             Aviso::Suceso(Suceso::Otro) => {}
         }
@@ -493,7 +669,7 @@ impl Panel {
             sesion.terminal.repintar(filas, columnas);
         }
         drop(sesiones);
-        self.pintar_lateral();
+        self.pintar_barra();
     }
 
     fn baja(self: &Rc<Self>, id: &str) {
@@ -501,11 +677,12 @@ impl Panel {
         let Some(puesto) = puesto else { return };
         let ida = self.sesiones.borrow_mut().remove(puesto);
         self.terminales.remove(&ida.terminal.nodo);
+        self.ultima.borrow_mut().take_if(|ultima| *ultima == id);
         let se_veia = *self.vista.borrow() == Vista::Terminal(id.into());
         if se_veia {
             self.ver(Vista::Proyecto(ida.datos.proyecto));
         } else {
-            self.pintar_lateral();
+            self.pintar_barra();
             self.pintar_proyecto();
         }
     }
@@ -520,49 +697,79 @@ impl Panel {
         cambia
     }
 
-    fn pintar_lateral(self: &Rc<Self>) {
+    fn pintar_barra(self: &Rc<Self>) {
         let (sesiones, vista, proyectos) = (self.sesiones.borrow(), self.vista.borrow(), self.proyectos.borrow());
-        let visto = |s: &Sesion| format!("{:?}{:?}", s.datos, s.vivo.as_ref().map(|v| (v.trabajando, v.contexto)));
-        if self.cambia(0, format!("{vista:?}{}{:?}", proyectos.proyectos.len(), sesiones.iter().map(visto).collect::<Vec<_>>())) {
-            let abiertas = sesiones.iter().map(|sesion| (&sesion.datos, sesion.vivo.as_ref()));
-            self.lateral.set_child(Some(&lateral::lista(&proyectos.proyectos, abiertas, &vista, &self.acciones)));
+        let abiertas: Vec<&datos::Terminal> = sesiones.iter().map(|sesion| &sesion.datos).collect();
+        let cuotas = self.cuotas.borrow();
+        if !self.cambia(0, format!("{vista:?}{:?}{abiertas:?}{cuotas:?}", proyectos.proyectos)) {
+            return;
+        }
+        let activa = match &*vista {
+            Vista::Terminal(id) => sesiones.iter().find(|sesion| sesion.datos.id == *id),
+            _ => None,
+        };
+        if let Some(Sesion { datos: activa, .. }) = activa {
+            self.cabecera.pintar_sesiones(abiertas.into_iter(), &activa.id, &activa.proyecto);
+            let suya = activa.herramienta.as_deref().unwrap_or("claude-code");
+            self.cabecera.pintar_cuota(cuotas.herramientas.iter().find(|una| una.nombre == suya));
+            self.cabecera.pintar_acceso(0, false);
+        } else {
+            let elegido = if let Vista::Proyecto(nombre) = &*vista { Some(nombre.as_str()) } else { None };
+            self.cabecera.pintar_proyectos(&proyectos.proyectos, elegido);
+            self.cabecera.pintar_cuota(None);
+            self.cabecera.pintar_acceso(abiertas.len(), abiertas.iter().any(|sesion| sesion.viva));
         }
     }
 
     fn pintar_vivo(self: &Rc<Self>) {
         let Vista::Terminal(id) = &*self.vista.borrow() else { return };
         let sesiones = self.sesiones.borrow();
-        let Some(sesion) = sesiones.iter().find(|s| s.datos.id == *id) else { return };
-        let vivo = sesion.vivo.as_ref();
-        if self.cambia(1, format!("{:?}{vivo:?}", sesion.datos)) {
-            crate::proyecto::vaciar(&self.titulo);
-            let trabaja = sesion.datos.viva && vivo.is_some_and(|v| v.trabajando);
-            self.titulo.append(&luz(if sesion.datos.viva { VERDE } else { crate::piezas::TINTA_3 }, trabaja));
-            let nombre = recortada(&sesion.datos.titulo, &["titulo-de-sesion"]);
-            let lo_demas =
-                [Some(sesion.datos.proyecto.clone()), vivo.and_then(|v| v.modelo.clone()), vivo.and_then(|v| v.rama.clone())];
-            let datos = fila(14, &[]);
-            lo_demas
-                .into_iter()
-                .flatten()
-                .filter(|dato| !dato.is_empty())
-                .for_each(|dato| datos.append(&etiqueta(&dato, &["menor"])));
-            self.titulo.append(&columna(0, &[nombre.upcast_ref(), datos.upcast_ref()]));
-            self.cara("vivo").set_child(Some(&vivo::columna_viva(vivo)));
+        let Some(Sesion { datos, vivo, .. }) = sesiones.iter().find(|s| s.datos.id == *id) else { return };
+        if !self.cambia(1, format!("{datos:?}{vivo:?}")) {
+            return;
         }
-    }
-
-    fn cara(&self, cual: &str) -> gtk::ScrolledWindow {
-        self.caras.child_by_name(cual).and_downcast().unwrap()
+        vaciar(&self.titulo);
+        self.titulo.append(&luz(8, if datos.viva { VERDE } else { TINTA_3 }, datos.viva));
+        self.titulo.append(&recortada(&datos.titulo, &["texto", "gorda"]));
+        let proyecto = luz(6, color_de_proyecto(&datos.proyecto), true);
+        let proyecto = fila(6, &[proyecto.upcast_ref(), etiqueta(&datos.proyecto, &[]).upcast_ref()]);
+        proyecto.add_css_class("chip");
+        proyecto.set_valign(gtk::Align::Center);
+        self.titulo.append(&proyecto);
+        let modelo = vivo.as_ref().and_then(|v| v.modelo.clone());
+        let rama = vivo.as_ref().and_then(|v| v.rama.clone()).filter(|rama| !rama.is_empty());
+        let detalle: Vec<String> = modelo.into_iter().chain(rama.map(|rama| t_con("rama {rama}", &[("rama", &rama)]))).collect();
+        self.titulo.append(&recortada(&detalle.join(" · "), &["texto", "apagado"]));
+        self.titulo.append(&muelle());
+        self.lado.poner("vivo", &vivo::columna_viva(vivo.as_ref()));
     }
 
     fn pintar_notas(self: &Rc<Self>) {
         let detalle = self.detalle.borrow();
         let Some(detalle) = detalle.as_ref() else { return };
-        if self.cambia(2, format!("{detalle:?}")) {
-            self.cara("tareas").set_child(Some(&notas::tareas(detalle, &self.acciones)));
-            self.cara("bitacora").set_child(Some(&notas::bitacora(detalle)));
-            self.cara("ficha").set_child(Some(&notas::ficha(detalle)));
+        if !self.cambia(2, format!("{detalle:?}")) {
+            return;
+        }
+        let abiertas = detalle.tareas.iter().filter(|tarea| !tarea.hecha).count();
+        for caras in [&self.notas, &self.lado] {
+            caras.contar(abiertas);
+            caras.poner("tareas", &desplazable(&notas::tareas(detalle, &self.acciones), "notas"));
+        }
+        self.notas.poner("bitacora", &desplazable(&notas::bitacora(detalle), "notas"));
+        self.notas.poner("ficha", &desplazable(&notas::ficha(detalle), "notas"));
+        // Sin ficha no hay pestañas que valgan: se dice qué falta.
+        self.notas.nodo.first_child().unwrap().set_visible(detalle.tiene_ficha);
+        if !detalle.tiene_ficha {
+            let texto = t("Esta carpeta no tiene notas en la bóveda. Con su ficha aparecerán aquí sus tareas y su bitácora, y las sesiones nuevas arrancarán con un resumen.");
+            let falta = columna(
+                8,
+                &[
+                    etiqueta(&t("Sin ficha todavía"), &["h3"]).upcast_ref(),
+                    parrafo(&texto, &["texto", "secundario"]).upcast_ref(),
+                ],
+            );
+            self.notas.ver("tareas");
+            self.notas.poner("tareas", &desplazable(&falta, "del-proyecto"));
         }
     }
 
@@ -571,12 +778,18 @@ impl Panel {
         let Some(detalle) = detalle.as_ref() else { return };
         let abiertas: HashSet<String> =
             self.sesiones.borrow().iter().filter(|s| s.datos.viva).filter_map(|s| s.datos.sesion.clone()).collect();
-        self.pagina.pintar(&Contenido {
+        let (servicios, costes, aviso) = (self.servicios.borrow(), self.costes.borrow(), self.proyectos.borrow().aviso_contexto);
+        let contenido = Contenido {
             detalle,
-            servicios: &self.servicios.borrow().servicios,
-            coste: self.costes.borrow().proyectos.get(&detalle.nombre),
-            aviso: self.proyectos.borrow().aviso_contexto,
+            servicios: &servicios.servicios,
+            coste: costes.proyectos.get(&detalle.nombre),
+            aviso,
             abiertas: &abiertas,
-        });
+        };
+        identidad::pintar(&self.identidad, &contenido, &self.acciones);
+        self.centro.pintar(&contenido);
+        if let Some(escena) = &self.escena {
+            escena.poner(&detalle.nombre, &detalle.sesiones, aviso, &abiertas);
+        }
     }
 }

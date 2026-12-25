@@ -1,0 +1,352 @@
+//! El centro de la cabina: el hueco por el que se ve la escena, con su leyenda, y debajo las sesiones del proyecto.
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
+use std::rc::Rc;
+
+use adw::prelude::*;
+
+use crate::datos::{Coste, Detalle, Servicio, Sesion};
+use crate::idioma::{cifra, en_dolares, en_miles, t, t_con};
+use crate::piezas::{
+    boton, boton_con, boton_de_icono, color, columna, cuenta, etiqueta, fila, franja, icono, luz, medidor, muelle, parrafo,
+    pintar_redondo, recortada, trazos, vaciar, Lienzo, CORAL, ORO, TINTA_2, TINTA_3, VERDE,
+};
+use crate::tiempo::cuando;
+use crate::ventana::{Accion, Acciones};
+
+/// Todo lo que hace falta para pintar un proyecto.
+#[derive(Clone, Copy)]
+pub struct Contenido<'a> {
+    pub detalle: &'a Detalle,
+    pub servicios: &'a [Servicio],
+    pub coste: Option<&'a Coste>,
+    pub aviso: u64,
+    pub abiertas: &'a HashSet<String>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Orden {
+    Recientes,
+    Contexto,
+    Coste,
+}
+
+/// Las sesiones en el orden pedido. Las que no tienen el dato, al final.
+fn ordenar(sesiones: &[Sesion], orden: Orden) -> Vec<Sesion> {
+    let mut puestas = sesiones.to_vec();
+    match orden {
+        Orden::Recientes => puestas.sort_by(|a, b| b.fecha.cmp(&a.fecha)),
+        Orden::Contexto => puestas.sort_by_key(|sesion| std::cmp::Reverse(sesion.contexto)),
+        Orden::Coste => puestas.sort_by(|a, b| b.coste.unwrap_or(-1.0).total_cmp(&a.coste.unwrap_or(-1.0))),
+    }
+    puestas
+}
+
+/// El contexto que llena un medidor: el mayor de todas, y como poco dos umbrales.
+pub fn maximo_de(sesiones: &[Sesion], aviso: u64) -> f64 {
+    sesiones.iter().filter_map(|sesion| sesion.contexto).fold(2 * aviso, u64::max) as f64
+}
+
+/// Las filas de la rejilla se reparten el alto a partes iguales: con 14 y 13, el visor y la lista quedan como en la web.
+const FILAS: (i32, i32) = (14, 13);
+/// Desde este ancho, cada sesión va en una sola línea.
+const ANCHO_DE_UNA_LINEA: f64 = 768.0;
+
+pub struct Centro {
+    pub nodo: gtk::Grid,
+    pub visor: gtk::Overlay,
+    pub leyenda: gtk::Box,
+    pub panel: gtk::Box,
+    umbral: gtk::Label,
+    lista: Rc<Lista>,
+}
+
+/// La lista de sesiones, que se vuelve a pintar al cambiar de orden o de ancho.
+/// Las sesiones, el umbral de contexto y cuáles están abiertas en el panel.
+type Datos = (Vec<Sesion>, u64, HashSet<String>);
+
+struct Lista {
+    caja: gtk::Box,
+    cuantas: gtk::Box,
+    selector: gtk::Box,
+    orden: Cell<Orden>,
+    ancha: Cell<bool>,
+    datos: RefCell<Option<Datos>>,
+    acciones: Acciones,
+}
+
+fn leyenda() -> (gtk::Box, gtk::Label) {
+    let glifo = |dibujo: fn(&gtk::Snapshot)| {
+        let hecho = Lienzo::nuevo(26, 12, move |_, foto, _, _| dibujo(foto));
+        hecho.set_valign(gtk::Align::Center);
+        hecho
+    };
+    fn punto(foto: &gtk::Snapshot, x: f32, r: f32, tono: &str) {
+        pintar_redondo(foto, x - r, 6.0 - r, 2.0 * r, 2.0 * r, &color(tono));
+    }
+    let lejos = glifo(|foto| {
+        pintar_redondo(foto, 4.0, 5.5, 18.0, 1.0, &color(TINTA_3));
+        punto(foto, 4.0, 3.0, ORO);
+        punto(foto, 22.0, 2.2, TINTA_2);
+    });
+    let grande = glifo(|foto| {
+        punto(foto, 5.0, 2.0, VERDE);
+        punto(foto, 18.0, 5.0, VERDE);
+    });
+    let anillo = glifo(|foto| {
+        let trazo = gtk::gsk::Path::parse("M3 6a10 4.2 0 1 0 20 0a10 4.2 0 1 0 -20 0z").expect("un trazo mal escrito");
+        foto.append_stroke(&trazo, &gtk::gsk::Stroke::new(1.8), &color(ORO));
+    });
+    let hecha = columna(4, &[]);
+    let umbral = etiqueta("", &["chico", "secundario"]);
+    for (glifo, texto) in [
+        (lejos, etiqueta(&t("Más lejos del astro, más contexto"), &["chico", "secundario"])),
+        (grande, etiqueta(&t("Más grande, más coste"), &["chico", "secundario"])),
+        (anillo, umbral.clone()),
+    ] {
+        hecha.append(&fila(9, &[glifo.upcast_ref(), texto.upcast_ref()]));
+    }
+    hecha.add_css_class("leyenda");
+    hecha.set_halign(gtk::Align::Start);
+    hecha.set_valign(gtk::Align::End);
+    hecha.set_can_target(false);
+    (hecha, umbral)
+}
+
+impl Centro {
+    pub fn nuevo(con_escena: bool, acciones: &Acciones) -> Centro {
+        let (leyenda, umbral) = leyenda();
+        let girar = etiqueta(&t("Arrastra para girar"), &["menor", "girar"]);
+        girar.set_halign(gtk::Align::End);
+        girar.set_valign(gtk::Align::Start);
+        girar.set_can_target(false);
+        let hueco = gtk::Box::builder().hexpand(true).vexpand(true).build();
+        let visor = gtk::Overlay::builder().child(&hueco).visible(con_escena).css_classes(["visor"]).build();
+        visor.add_overlay(&leyenda);
+        visor.add_overlay(&girar);
+        visor.update_property(&[gtk::accessible::Property::Label(&t(
+            "Las sesiones del proyecto, en órbita según el contexto que arrastran",
+        ))]);
+
+        let selector = fila(0, &[]);
+        selector.add_css_class("selector");
+        selector.set_valign(gtk::Align::Center);
+        let lista = Rc::new(Lista {
+            caja: columna(2, &[]),
+            cuantas: fila(0, &[]),
+            selector: selector.clone(),
+            orden: Cell::new(Orden::Recientes),
+            ancha: Cell::new(false),
+            datos: RefCell::default(),
+            acciones: acciones.clone(),
+        });
+        let mut primero: Option<gtk::ToggleButton> = None;
+        for (cual, rotulo) in [(Orden::Recientes, t("Recientes")), (Orden::Contexto, t("Contexto")), (Orden::Coste, t("Coste"))] {
+            let uno = gtk::ToggleButton::builder().label(rotulo).active(primero.is_none()).build();
+            uno.set_group(primero.as_ref());
+            let suya = Rc::downgrade(&lista);
+            uno.connect_toggled(move |uno| {
+                if let Some(lista) = suya.upgrade().filter(|_| uno.is_active()) {
+                    lista.orden.set(cual);
+                    lista.pintar();
+                }
+            });
+            selector.append(&uno);
+            primero.get_or_insert(uno);
+        }
+        let titulo = etiqueta(&t("Sesiones"), &["texto", "gorda"]);
+        let cabecera = fila(9, &[titulo.upcast_ref(), lista.cuantas.upcast_ref(), muelle().upcast_ref(), selector.upcast_ref()]);
+        cabecera.add_css_class("cabecera-de-panel");
+        lista.caja.add_css_class("lista-de-sesiones");
+        let desplaza = gtk::ScrolledWindow::builder()
+            .child(&lista.caja)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .vexpand(true)
+            .min_content_height(90)
+            .build();
+        let dentro = columna(0, &[cabecera.upcast_ref(), desplaza.upcast_ref()]);
+        let mide = adw::BreakpointBin::builder().child(&dentro).width_request(380).height_request(150).build();
+        let ancha = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+            adw::BreakpointConditionLengthType::MinWidth,
+            ANCHO_DE_UNA_LINEA,
+            adw::LengthUnit::Px,
+        ));
+        for (llega, valor) in [(true, true), (false, false)] {
+            let suya = Rc::downgrade(&lista);
+            let cambiar = move |_: &adw::Breakpoint| {
+                // Se avisa a mitad de repartir el sitio: repintar entonces dejaría la lista a medias.
+                let suya = suya.clone();
+                gtk::glib::idle_add_local_once(move || {
+                    if let Some(lista) = suya.upgrade() {
+                        lista.ancha.set(valor);
+                        lista.pintar();
+                    }
+                });
+            };
+            if llega {
+                ancha.connect_apply(cambiar);
+            } else {
+                ancha.connect_unapply(cambiar);
+            }
+        }
+        mide.add_breakpoint(ancha);
+        let panel = gtk::Box::builder().css_classes(["panel"]).overflow(gtk::Overflow::Hidden).build();
+        mide.set_hexpand(true);
+        panel.append(&mide);
+
+        let nodo = gtk::Grid::builder().row_homogeneous(true).hexpand(true).vexpand(true).build();
+        if con_escena {
+            nodo.attach(&visor, 0, 0, 1, FILAS.0);
+            panel.set_margin_top(8);
+            visor.set_margin_bottom(7);
+        }
+        nodo.attach(&panel, 0, FILAS.0, 1, FILAS.1);
+        Centro { nodo, visor, leyenda, panel, umbral, lista }
+    }
+
+    /// Con poco alto, las sesiones importan más que el cielo.
+    pub fn plegar(&self, plegado: bool) {
+        self.visor.set_visible(!plegado);
+    }
+
+    pub fn pintar(&self, contenido: &Contenido) {
+        let Contenido { detalle, aviso, abiertas, .. } = *contenido;
+        self.umbral.set_label(&t_con("Anillo dorado: {tokens} tokens", &[("tokens", &en_miles(aviso))]));
+        self.lista.datos.replace(Some((detalle.sesiones.clone(), aviso, abiertas.clone())));
+        self.lista.pintar();
+    }
+}
+
+impl Lista {
+    fn pintar(&self) {
+        let datos = self.datos.borrow();
+        let Some((sesiones, aviso, abiertas)) = datos.as_ref() else { return };
+        vaciar(&self.caja);
+        vaciar(&self.cuantas);
+        self.selector.set_visible(sesiones.len() > 1);
+        if sesiones.is_empty() {
+            let texto = t("Aún no hay sesiones en esta carpeta. La primera la abre el botón «Nueva sesión».");
+            self.caja.append(&parrafo(&texto, &["texto", "secundario", "vacio"]));
+            return;
+        }
+        self.cuantas.append(&cuenta(sesiones.len()));
+        let maximo = maximo_de(sesiones, *aviso);
+        for sesion in ordenar(sesiones, self.orden.get()) {
+            self.caja.append(&self.una(&sesion, *aviso, maximo, abiertas));
+        }
+    }
+
+    fn una(&self, sesion: &Sesion, aviso: u64, maximo: f64, abiertas: &HashSet<String>) -> gtk::Widget {
+        let (ancha, pesada) = (self.ancha.get(), sesion.contexto.is_some_and(|n| n >= aviso));
+        let tono = if pesada {
+            CORAL
+        } else if sesion.contexto.is_some() {
+            VERDE
+        } else {
+            TINTA_3
+        };
+        let titulo = recortada(&sesion.nombre(), &["texto", "negrita"]);
+        let datos = fila(
+            11,
+            &[fila(4, &[icono(trazos::RELOJ, 12).upcast_ref(), etiqueta(&cuando(&sesion.fecha), &[]).upcast_ref()]).upcast_ref()],
+        );
+        if sesion.herramienta != "claude-code" {
+            let suya = etiqueta(crate::cabecera::nombre_de_herramienta(&sesion.herramienta), &["de-herramienta"]);
+            datos.append(&suya);
+        }
+        if !sesion.rama.is_empty() {
+            datos.append(&fila(4, &[icono(trazos::RAMA, 12).upcast_ref(), recortada(&sesion.rama, &["mono"]).upcast_ref()]));
+        }
+        datos.add_css_class("menor");
+        let textos = columna(2, &[titulo.upcast_ref(), datos.upcast_ref()]);
+        textos.set_hexpand(true);
+        textos.set_valign(gtk::Align::Center);
+
+        let tokens = etiqueta(&sesion.contexto.map_or("—".into(), en_miles), &["texto", "gorda", "cifras"]);
+        if pesada {
+            tokens.add_css_class("coral");
+        }
+        tokens.set_width_request(46);
+        tokens.set_xalign(1.0);
+        let barra = medidor(sesion.contexto.unwrap_or(0) as f64 / maximo, aviso as f64 / maximo, pesada);
+        let contexto = fila(9, &[barra.upcast_ref(), tokens.upcast_ref()]);
+        contexto.set_tooltip_text(Some(&match sesion.contexto {
+            None => t("Sin turnos"),
+            Some(n) => t_con("{n} tokens de contexto", &[("n", &cifra(n))]),
+        }));
+        let coste = etiqueta(&sesion.coste.map_or(String::new(), en_dolares), &["texto", "secundario", "cifras"]);
+        coste.set_width_request(if ancha { 88 } else { 77 });
+        coste.set_xalign(1.0);
+
+        let rejilla = gtk::Grid::builder().column_spacing(13).row_spacing(5).hexpand(true).build();
+        let franja = franja(tono, sesion.contexto.is_some());
+        if ancha {
+            contexto.set_width_request(208);
+            contexto.set_hexpand(false);
+            contexto.set_valign(gtk::Align::Center);
+            rejilla.attach(&franja, 0, 0, 1, 1);
+            rejilla.attach(&textos, 1, 0, 1, 1);
+            rejilla.attach(&contexto, 2, 0, 1, 1);
+            rejilla.attach(&coste, 3, 0, 1, 1);
+        } else {
+            rejilla.attach(&franja, 0, 0, 1, 2);
+            rejilla.attach(&textos, 1, 0, 1, 1);
+            rejilla.attach(&coste, 2, 0, 1, 1);
+            rejilla.attach(&contexto, 1, 1, 2, 1);
+        }
+        let botones = botones_de_reanudar(sesion, abiertas, &self.acciones);
+        if !abiertas.contains(&sesion.id) {
+            let suyas = self.acciones.clone();
+            let rotulo = t("Borrar esta conversación");
+            botones
+                .append(&boton_de_icono(trazos::PAPELERA, 13, &rotulo, &["boton", "de-icono"], move || suyas(Accion::Pendiente)));
+        }
+        botones.set_valign(gtk::Align::Center);
+        let hecha = fila(12, &[rejilla.upcast_ref(), botones.upcast_ref()]);
+        hecha.set_vexpand(false); // la franja crece con su fila, no con la lista
+        hecha.add_css_class("sesion");
+        hecha.upcast()
+    }
+}
+
+/// «Reanudar» y su Konsole o, si ya está abierta en el panel, «Volver».
+pub fn botones_de_reanudar(sesion: &Sesion, abiertas: &HashSet<String>, acciones: &Acciones) -> gtk::Box {
+    let (suyas, id) = (acciones.clone(), sesion.id.clone());
+    let ir = move || suyas(Accion::Reanudar(id.clone()));
+    if abiertas.contains(&sesion.id) {
+        let dentro = fila(6, &[luz(6, VERDE, true).upcast_ref(), etiqueta(&t("Volver"), &[]).upcast_ref()]);
+        let volver = boton_con(&dentro, &["boton", "abierta"], ir);
+        volver.set_tooltip_text(Some(&t("Esta sesión está abierta en el panel")));
+        return fila(5, &[volver.upcast_ref()]);
+    }
+    let suyas = acciones.clone();
+    let rotulo = t("Reanudar en Konsole");
+    let fuera = boton_de_icono(trazos::FUERA, 13, &rotulo, &["boton", "de-icono"], move || suyas(Accion::Pendiente));
+    fila(5, &[boton(Some(trazos::REPRODUCIR), &t("Reanudar"), &["boton"], ir).upcast_ref(), fuera.upcast_ref()])
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn las_sesiones_se_ordenan_y_las_que_no_tienen_el_dato_van_al_final() {
+        let una = |id: &str, fecha: &str, contexto, coste| Sesion {
+            id: id.into(),
+            titulo: id.into(),
+            fecha: fecha.into(),
+            contexto,
+            coste,
+            rama: String::new(),
+            herramienta: "claude-code".into(),
+        };
+        let sesiones = [
+            una("a", "2026-12-01", None, Some(0.0)),
+            una("b", "2026-12-03", Some(10), None),
+            una("c", "2026-12-02", Some(90), Some(5.0)),
+        ];
+        let en = |orden| ordenar(&sesiones, orden).into_iter().map(|s| s.id).collect::<String>();
+        assert_eq!([en(Orden::Recientes), en(Orden::Contexto), en(Orden::Coste)], ["bca", "cba", "cab"]);
+    }
+}

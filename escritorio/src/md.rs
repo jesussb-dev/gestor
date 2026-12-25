@@ -33,7 +33,7 @@ pub fn en_linea(texto: &str) -> String {
     while let Some(primero) = resto.chars().next() {
         let hallado = match primero {
             '`' => entre(resto, "`", "`", &[])
-                .map(|(dentro, sigue)| (format!("<span font_family=\"JetBrains Mono, JetBrainsMono Nerd Font, Noto Sans Mono, monospace\" size=\"90%\" color=\"#c4cdf0\">{}</span>", glib::markup_escape_text(dentro)), sigue)),
+                .map(|(dentro, sigue)| (format!("<span font_family=\"JetBrains Mono, JetBrainsMono Nerd Font, Noto Sans Mono, monospace\" size=\"10.5pt\" color=\"#b6bfe0\">{}</span>", glib::markup_escape_text(dentro)), sigue)),
             '*' => entre(resto, "**", "**", &['*'])
                 .map(|(dentro, sigue)| (format!("<b>{}</b>", glib::markup_escape_text(dentro)), sigue))
                 .or_else(|| {

@@ -49,15 +49,15 @@ impl Terminal {
     ) -> Terminal {
         let nodo = vte::Terminal::builder().hexpand(true).vexpand(true).scrollback_lines(10_000).allow_hyperlink(true).build();
         let paleta = PALETA.map(color);
-        nodo.set_colors(Some(&color("#eef1ff")), Some(&color("#050816")), &paleta.iter().collect::<Vec<_>>());
+        nodo.set_colors(Some(&color("#eef1ff")), Some(&color("#030511")), &paleta.iter().collect::<Vec<_>>());
         nodo.set_color_cursor(Some(&color("#f2c14e")));
-        nodo.set_color_cursor_foreground(Some(&color("#050816")));
+        nodo.set_color_cursor_foreground(Some(&color("#030511")));
         nodo.set_color_highlight(Some(&color("#33406f")));
         let mut fuente =
             pango::FontDescription::from_string("JetBrains Mono, JetBrainsMono Nerd Font Mono, Noto Sans Mono, monospace Medium");
         fuente.set_absolute_size(15.0 * pango::SCALE as f64);
         nodo.set_font(Some(&fuente));
-        nodo.set_cell_height_scale(1.12);
+        nodo.set_cell_height_scale(1.15);
         nodo.set_size(columnas, filas);
         nodo.add_css_class("terminal");
 

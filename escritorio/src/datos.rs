@@ -1,5 +1,6 @@
 //! Lo que contesta la API, con los nombres que le pone `managents/servidor.py`.
 
+use crate::idioma::t;
 use serde::Deserialize;
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -48,6 +49,17 @@ pub struct Sesion {
     pub coste: Option<f64>,
     pub rama: String,
     pub herramienta: String,
+}
+
+impl Sesion {
+    /// Una sesión recién abierta aún no tiene título.
+    pub fn nombre(&self) -> String {
+        if self.titulo.is_empty() {
+            t("Sin título")
+        } else {
+            self.titulo.clone()
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -103,6 +115,38 @@ pub struct Costes {
 pub struct Coste {
     pub coste: f64,
     pub sin_precio: bool,
+    /// Por mes, «2026-12».
+    pub por_mes: std::collections::BTreeMap<String, DelMes>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct DelMes {
+    pub coste: f64,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Cuotas {
+    pub herramientas: Vec<CuotaDe>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CuotaDe {
+    pub nombre: String,
+    pub cuota: Option<Cuota>,
+}
+
+/// Lo gastado de cada ventana de la cuota. La que no se sabe, o ya se ha reiniciado, falta.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Cuota {
+    pub cinco_horas: Option<Ventana>,
+    pub semanal: Option<Ventana>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Ventana {
+    pub porcentaje: f64,
+    /// En segundos de reloj.
+    pub reinicia: f64,
 }
 
 /// Una terminal que el servidor tiene abierta.
