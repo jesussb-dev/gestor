@@ -365,6 +365,7 @@
   "Carpeta sin ficha en la bóveda": "Folder with no overview in the vault",
   "tarea abierta": "open task",
   "tareas abiertas": "open tasks",
+  "Se borra solo la última: aquí quedará la de antes de su /clear.": "Only the latest one is deleted: the one before its /clear will stay here.",
   "{n} sesiones con /clear": "{n} sessions with /clear",
   "sin ficha": "no overview",
   "Proyecto nuevo": "New project",

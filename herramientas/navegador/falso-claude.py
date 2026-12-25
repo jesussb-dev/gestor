@@ -3,7 +3,8 @@
 
 Pinta con colores, cuenta lo que recibe y sale con «q». Con «v» hace como que trabaja: lanza los
 ganchos de sus ajustes (`--settings`) igual que Claude Code y escribe una transcripción de mentira,
-para ver «En vivo» sin gastar un turno de verdad; deja un fichero a medio escribir, que «w» acaba.
+para ver «En vivo» sin gastar un turno de verdad; deja un fichero a medio escribir, que «w» acaba. Con «c»
+hace un `/clear`: sesión nueva, que apunta de cuál viene al escribir su transcripción (con «v»).
 """
 import itertools
 import json
@@ -13,6 +14,7 @@ import subprocess
 import sys
 import time
 import tty
+import uuid
 
 # Sesiones en segundo plano de mentira: las de `MANAGENTS_FALSO_AGENTES` (un JSON como el de
 # `claude agents --json`), que `rm` quita de la lista y `stop` deja paradas. Sin él, no hay ninguna.
@@ -48,6 +50,7 @@ SESION = argumento("--session-id") or argumento("--resume") or "33333333-3333-43
 TRANSCRIPCIONES = os.environ.get("MANAGENTS_FALSO_TRANSCRIPCIONES")
 SKILLS = ["bitacora", "code-review", "superpowers:brainstorming", "frontend-design"] + [f"skill-{n}" for n in range(37)]
 numeros = itertools.count(1)
+origen = None  # la sesión de la que se viene con `/clear`, hasta que quede apuntada
 
 
 def gancho(suceso, **mas):
@@ -67,9 +70,20 @@ def gancho(suceso, **mas):
 def transcribir(*entradas):
     if not TRANSCRIPCIONES:
         return
+    global origen
     with open(os.path.join(TRANSCRIPCIONES, f"{SESION}.jsonl"), "a", encoding="utf-8") as fichero:
+        if origen:
+            fichero.write(json.dumps({"type": "derived-from", "sessionId": SESION, "sessions": [{"id": origen, "via": "clear"}]}) + "\n")
+            origen = None
         for entrada in entradas:
             fichero.write(json.dumps(entrada, ensure_ascii=False) + "\n")
+
+
+def limpiar():
+    global SESION, origen
+    origen, SESION = SESION, str(uuid.uuid4())
+    gancho("SessionStart", source="clear")
+    decir(f"(clear) {SESION}")
 
 
 def turno(contexto):
@@ -150,6 +164,8 @@ while True:
         turno(86_900)
         gancho("Stop")
         decir("\x1b[32m●\x1b[0m Hecho.")
+    if b"c" in datos:
+        limpiar()
     if b"q" in datos:
         os.write(1, b"adios\r\n")
         sys.exit(3)

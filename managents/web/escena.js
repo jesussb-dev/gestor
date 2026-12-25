@@ -1017,7 +1017,10 @@ export function crearEscena({ lienzo, visor, capa, leyenda, reducido = false }) 
     estela.uCola.value.copy(colorDeCola(medio));
   }
 
-  function crearCuerpo(sesion, orden) {
+  // Cuándo sale cada planeta: de uno en uno, pero todos en 0,6 s sean 5 o 50. Hasta que sale no se puede apuntar.
+  const esperaDe = (orden, cuantos) => (reducido ? 0 : 0.35 + orden * Math.min(0.07, 0.6 / cuantos));
+
+  function crearCuerpo(sesion, orden, cuantos) {
     const semilla = semillaDe(sesion.id);
     const conAnillos = (sesion.coste || 0) >= COSTE_CON_ANILLOS;
     const tipo = sesion.contexto == null ? 2 : conAnillos ? 0 : semilla % 3;
@@ -1087,7 +1090,7 @@ export function crearEscena({ lienzo, visor, capa, leyenda, reducido = false }) 
       tamano: tamanoDe(sesion.coste),
       escala: 0,
       escalaObjetivo: 1,
-      espera: reducido ? 0 : 0.5 + orden * 0.07,
+      espera: esperaDe(orden, cuantos),
       realce: 0,
       atenuado: 0,
       muere: false,
@@ -1119,12 +1122,24 @@ export function crearEscena({ lienzo, visor, capa, leyenda, reducido = false }) 
   ficha.append(fichaTitulo, fichaDatos, fichaCoste);
   capa.append(ficha);
 
+  function matar(cuerpo) {
+    cuerpo.muere = true;
+    cuerpo.escalaObjetivo = 0;
+    cuerpo.cifra.remove();
+  }
+
   // ----- Lo que se pide desde fuera -----
-  api.mostrar = ({ proyecto, sesiones, umbral }) => {
+  // Se ha elegido otro proyecto: el sistema de este se va ya, sin esperar a los datos del otro.
+  api.despedir = () => {
+    proyectoActual = null;
+    cuerpos.forEach(matar);
+  };
+  // `planetas`: uno por hilo de sesiones; con `/clear` sigue siendo el mismo y cambia lo que enseña.
+  api.mostrar = ({ proyecto, planetas, umbral }) => {
     const cambiaProyecto = proyecto !== proyectoActual;
     proyectoActual = proyecto;
     aviso = umbral;
-    maximo = Math.max(2 * umbral, ...sesiones.map((sesion) => sesion.contexto || 0));
+    maximo = Math.max(2 * umbral, ...planetas.map((sesion) => sesion.contexto || 0));
     trazarGuias();
     colorAstroObjetivo.set(colorDeProyecto(proyecto));
 
@@ -1132,12 +1147,12 @@ export function crearEscena({ lienzo, visor, capa, leyenda, reducido = false }) 
     const muriendo = cuerpos.filter((cuerpo) => cuerpo.muere);
     const porId = new Map(cambiaProyecto ? [] : vivos.map((cuerpo) => [cuerpo.id, cuerpo]));
     const siguientes = [];
-    sesiones.forEach((sesion, orden) => {
+    planetas.forEach((sesion, orden) => {
       const existente = porId.get(sesion.id);
       // Si al refrescar cambia de tener anillos a no tenerlos (o al revés), se rehace.
       const mismaForma = existente && Boolean(existente.anillos) === ((sesion.coste || 0) >= COSTE_CON_ANILLOS);
       if (!mismaForma) {
-        siguientes.push(crearCuerpo(sesion, orden));
+        siguientes.push(crearCuerpo(sesion, orden, planetas.length));
         return;
       }
       porId.delete(sesion.id);
@@ -1151,11 +1166,7 @@ export function crearEscena({ lienzo, visor, capa, leyenda, reducido = false }) 
       siguientes.push(existente);
     });
     const salientes = cambiaProyecto ? vivos : [...porId.values()];
-    for (const cuerpo of salientes) {
-      cuerpo.muere = true;
-      cuerpo.escalaObjetivo = 0;
-      cuerpo.cifra.remove();
-    }
+    salientes.forEach(matar);
     cuerpos = [...siguientes, ...salientes, ...muriendo];
     if (cambiaProyecto) {
       elegida = null;
@@ -2040,7 +2051,10 @@ export function crearEscena({ lienzo, visor, capa, leyenda, reducido = false }) 
       fichaDatos.textContent = sesion.contexto == null ? t('Sin turnos') : pesada
         ? t('{tokens} de contexto, pasa del umbral', { tokens: enMiles(sesion.contexto) })
         : t('{tokens} de contexto', { tokens: enMiles(sesion.contexto) });
-      fichaCoste.textContent = sesion.coste == null ? '' : enDolares(sesion.coste);
+      fichaCoste.textContent = [
+        sesion.coste != null && enDolares(sesion.coste),
+        sesion.sesiones > 1 && t('{n} sesiones con /clear', { n: sesion.sesiones }),
+      ].filter(Boolean).join(' · ');
       ficha.classList.toggle('pesada', pesada);
       const separacion = conFicha.id === fijada && aroDeFijacion
         ? aroDeFijacion + 22

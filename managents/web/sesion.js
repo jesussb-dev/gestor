@@ -52,13 +52,14 @@ const esperar = (ms) => new Promise((resolver) => { setTimeout(resolver, ms); })
 // alCambiar(): tras cada alta, fin o baja · alQuedarVacio(): al quitarse la última
 // alPerderLlave(): el flujo responde 403 · alVolver(): «← Cabina» · nueva(boton): «+»
 // escena: la escena 3D (o null sin WebGL), que en este modo enseña la órbita de la sesión
+// planetaDe(sesion): el planeta de una sesión de la lista; nada, si aún no está en ella
 // tareas: { nodo }, la cara de las tareas, que pinta app.js · alVerTareas(): se va a ver (o la
 // sesión acaba un turno con ella a la vista): toca leerlas otra vez · alDejarDeBuscar(): se ha
 // pulsado una pestaña de la columna con una búsqueda puesta · alCambiarDeSesion(datos): la
 // sesión que se ve es otra, o de otro proyecto · alAcabarTurno(): una sesión acaba un turno (lo
 // gastado ha cambiado)
 export function crearModoSesion({
-  llave, api, avisar, fallo, guardado, clases, escena, alCambiar, alQuedarVacio, alPerderLlave, alVolver, nueva,
+  llave, api, avisar, fallo, guardado, clases, escena, planetaDe, alCambiar, alQuedarVacio, alPerderLlave, alVolver, nueva,
   tareas, alVerTareas, alDejarDeBuscar, alCambiarDeSesion, alAcabarTurno,
 }) {
   const terminales = new Map(); // id → entrada, en el orden en que se abrieron
@@ -132,6 +133,13 @@ export function crearModoSesion({
     botonCierre.setAttribute('aria-label', rotulo);
   }
 
+  // Con `/clear` la sesión es otra pero el planeta sigue: hasta que la nueva sale en la lista, vale el de antes.
+  function planetaSuyo(entrada) {
+    const { sesion } = entrada.datos;
+    if (sesion) entrada.planeta = planetaDe(sesion) || planetaDe(entrada.planeta) || entrada.planeta || sesion;
+    return entrada.planeta;
+  }
+
   // «En vivo» de la sesión que se ve: la columna, el modelo y la rama de la cabecera, y la órbita.
   function pintarVivo() {
     const actual = terminales.get(activa);
@@ -143,7 +151,7 @@ export function crearModoSesion({
     if (!dentro) escena.orbitar(null);
     else if (actual) {
       escena.orbitar({ ancla: columna.ancla, capa: columna.capa }, {
-        id: actual.datos.sesion || actual.id,
+        id: planetaSuyo(actual) || actual.id,
         contexto: vivo ? vivo.contexto : null,
         aviso: vivo ? vivo.aviso : 150000,
         archivos: vivo ? vivo.archivos.lista : [],
@@ -289,7 +297,7 @@ export function crearModoSesion({
   // ---------- Altas y bajas ----------
 
   function crear(datos) {
-    const entrada = { id: datos.id, datos, vivo: null, cola: [], enviando: false, tamano: null, midiendo: false, confirmando: null, terminal: null };
+    const entrada = { id: datos.id, datos, vivo: null, cola: [], enviando: false, tamano: null, midiendo: false, confirmando: null, terminal: null, planeta: null };
     entrada.terminal = crearTerminal({
       filas: datos.filas,
       columnas: datos.columnas,
@@ -300,6 +308,7 @@ export function crearModoSesion({
     entrada.terminal.nodo.hidden = true;
     hueco.append(entrada.terminal.nodo);
     terminales.set(datos.id, entrada);
+    planetaSuyo(entrada);
     return entrada;
   }
 
@@ -437,7 +446,10 @@ export function crearModoSesion({
       // Tras un `/clear` la sesión de Claude Code es otra: la terminal pasa a ser la de esa.
       const sesion = suceso.vivo.sesion;
       const otra = Boolean(sesion) && sesion !== entrada.datos.sesion;
-      if (otra) entrada.datos = { ...entrada.datos, sesion };
+      if (otra) {
+        planetaSuyo(entrada);
+        entrada.datos = { ...entrada.datos, sesion };
+      }
       if (suceso.id === activa) pintarVivo();
       if (otra) alCambiar();
       // Al acabar un turno la sesión puede haber tocado las tareas: si se están viendo, se releen.
@@ -556,6 +568,9 @@ export function crearModoSesion({
     pestanas,
     listo,
     abiertas: () => [...terminales.values()].map((entrada) => entrada.datos),
+    // Los planetas que tienen una terminal viva, y la sesión que hay en ella.
+    planetasAbiertos: () => new Map([...terminales.values()].filter((entrada) => entrada.datos.viva && entrada.datos.sesion)
+      .map((entrada) => [planetaSuyo(entrada), entrada.datos.sesion])),
     mostrar,
     entrar,
     salir,
