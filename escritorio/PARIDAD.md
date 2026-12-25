@@ -66,8 +66,9 @@ Cambia a propósito:
 
 ## Escena
 
-- [ ] Astro, planetas por contexto, coste y color; umbral, halo de abierta, fijación de la elegida y leyenda
-- [ ] Girar arrastrando, doble clic para volver, elegir en la escena o en la lista
+- [x] Astro, planetas por contexto, coste y color; umbral, halo de abierta, fijación de la elegida y leyenda
+- [x] Girar arrastrando, doble clic para volver, elegir en la escena o en la lista
+- [ ] Que la cámara libre también la leyenda con la fijación del elegido, que abulta más que su planeta
 - [ ] Órbita en vivo: aro, umbral, 12 lunas, 6 rombos y rótulos
 - [ ] Apagarla; sin gráfica, medidor plano; quieta con «reducir movimiento» y si la ventana no se ve
 - [ ] Baja sola de resolución si el equipo va justo

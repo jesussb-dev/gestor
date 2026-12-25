@@ -109,8 +109,10 @@ overlay-split-view .sidebar-pane, overlay-split-view .content-pane { background:
 .selector button:hover { color: #eef1ff; }
 .selector button:checked { background: alpha(#a8b8ff, 0.18); color: #eef1ff; }
 .lista-de-sesiones { padding: 6px 9px 11px; }
-.sesion { padding: 8px 9px 8px 10px; border-radius: 12px; }
-.sesion:hover { background: alpha(#a8b8ff, 0.06); }
+.sesion { padding: 7px 8px 7px 9px; border: 1px solid transparent; border-radius: 12px; }
+button.elegir-sesion { background: none; border: none; box-shadow: none; border-radius: 9px; padding: 0; min-height: 0; color: inherit; font-weight: inherit; }
+.sesion.elegida { border-color: alpha(#f2c14e, 0.45); background: alpha(#f2c14e, 0.08); }
+.sesion:hover:not(.elegida), .sesion.sobre:not(.elegida) { background: alpha(#a8b8ff, 0.06); }
 
 /* «Abrir con» */
 .abrir-con { border: 1px solid alpha(#a8b8ff, 0.15); background: alpha(#a8b8ff, 0.05); border-radius: 8px; padding: 2px; }

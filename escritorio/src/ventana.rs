@@ -106,7 +106,7 @@ struct Panel {
     /// Lo que se ve mientras la herramienta instala lo de sus plugins.
     carga: gtk::Box,
     cabecera: Cabecera,
-    escena: Option<Escena>,
+    escena: Option<Rc<Escena>>,
     vistas: gtk::Stack,
     // La cabina.
     identidad: gtk::Box,
@@ -344,7 +344,10 @@ pub fn montar(ventana: &adw::ApplicationWindow, cliente: Arc<Cliente>, opciones:
 
     // Al fondo, la escena; mientras no se ve, el degradado de la web.
     let paneles = [del_proyecto.clone().upcast(), centro.panel.clone().upcast(), notas.nodo.clone().upcast()];
-    let escena = con_escena.then(|| Escena::nueva(centro.visor.upcast_ref(), centro.leyenda.upcast_ref(), &paneles));
+    let escena = con_escena.then(|| Rc::new(Escena::nueva(centro.visor.upcast_ref(), centro.leyenda.upcast_ref(), &paneles)));
+    if let Some(escena) = &escena {
+        centro.unir(escena);
+    }
     let todo = gtk::Overlay::builder().css_classes(["fondo"]).build();
     let detras =
         escena.as_ref().map_or_else(|| gtk::Box::default().upcast(), |escena| escena.nodo.clone().upcast::<gtk::Widget>());
@@ -685,6 +688,9 @@ impl Panel {
         self.vistas.set_visible_child_name(if en_sesion { "sesion" } else { "cabina" });
         if let Some(escena) = &self.escena {
             escena.nodo.set_visible(!en_sesion);
+            if let Vista::Proyecto(nombre) = &vista {
+                escena.esperar_a(nombre);
+            }
         }
         self.poner_botones_de_sacar();
         if let Vista::Terminal(id) = &vista {
@@ -718,7 +724,15 @@ impl Panel {
                 return;
             }
             match detalle {
-                Err(fallo) => return panel.avisar(&fallo.to_string()),
+                Err(fallo) => {
+                    panel.avisar(&fallo.to_string());
+                    // Sigue a la vista el de antes: que su pestaña lo diga y se pueda volver a pulsar el que ha fallado.
+                    let previo = panel.detalle.borrow().as_ref().map(|detalle| detalle.nombre.clone());
+                    if let Some(previo) = previo.filter(|previo| *previo != nombre && !panel.en_sesion()) {
+                        panel.ver(Vista::Proyecto(previo));
+                    }
+                    return panel.pintar_proyecto();
+                }
                 Ok(detalle) => {
                     let otro = panel.detalle.borrow().as_ref().is_none_or(|previo| previo.nombre != detalle.nombre);
                     panel.detalle.replace(Some(detalle));
@@ -1323,7 +1337,9 @@ impl Panel {
         };
         identidad::pintar(&self.identidad, &contenido, &self.acciones);
         self.centro.pintar(&contenido);
-        if let Some(escena) = &self.escena {
+        // Mientras llegan los datos del que se acaba de elegir, aquí sigue el de antes: su sistema ya se ha ido.
+        let se_mira = self.proyecto().as_ref() == Some(&detalle.nombre);
+        if let Some(escena) = self.escena.as_ref().filter(|_| se_mira) {
             escena.poner(&detalle.nombre, &detalle.sesiones, aviso, &abiertas);
         }
     }
