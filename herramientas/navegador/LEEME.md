@@ -156,6 +156,17 @@ node herramientas/navegador/leyenda.mjs $T                          # todos; cap
 node herramientas/navegador/leyenda.mjs $T 1366x768x16,400x850x24   # solo estos: ancho x alto x letra
 ```
 
+## Las tarjetas de cifras
+
+Igual, en cualquiera de los dos idiomas (en inglés las palabras son más largas). Recorre todos los proyectos a
+diecisiete tamaños de ventana y de letra y falla si algo se sale del hueco de su tarjeta o pisa a otro. Va sin la
+escena, así que vale cualquier Chrome y tarda menos de veinte segundos:
+
+```bash
+node herramientas/navegador/indicadores.mjs $T                      # todos; capturas en $T
+node herramientas/navegador/indicadores.mjs $T 400x850x24           # solo este: ancho x alto x letra
+```
+
 ## Rehacer las animaciones del README
 
 Sobre la demostración, así que no sale nada de nadie. `demo-con-agente.py` es `managents --demo` con un agente
