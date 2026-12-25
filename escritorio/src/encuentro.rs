@@ -5,6 +5,7 @@ use std::fs::{self, File};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use gtk::glib;
@@ -50,6 +51,10 @@ pub fn conectar(fichero: &Path) -> Option<Servidor> {
     Some(Servidor { cliente, apuntado })
 }
 
+/// El proceso de ManAgents que ha arrancado esta ventana; 0 si ya había uno. Se sabe antes de que conteste: la ventana se
+/// puede cerrar mientras arranca.
+pub static LANZADO: AtomicU32 = AtomicU32::new(0);
+
 pub fn conectar_o_arrancar(opciones: &Opciones) -> Result<Servidor, String> {
     let fichero = opciones.fichero();
     if let Some(servidor) = conectar(&fichero) {
@@ -73,6 +78,7 @@ pub fn conectar_o_arrancar(opciones: &Opciones) -> Result<Servidor, String> {
         t_con("No se pudo arrancar «{orden}»: {error}", &[("orden", &orden.to_string_lossy()), ("error", &error)])
     })?;
 
+    LANZADO.store(proceso.id(), Ordering::Relaxed);
     let limite = Instant::now() + ESPERA;
     loop {
         // Antes de volver a mirar si contesta: si acaba porque otro se apuntó primero, se usa ese.

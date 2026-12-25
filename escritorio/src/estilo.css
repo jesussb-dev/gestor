@@ -1,0 +1,155 @@
+/* Los colores, los tamaños y los huecos son los de la web (`estilos/entrada.css` y las clases de `managents/web/app.js`).
+   La letra va un 8 % mayor que el número de allí porque la hoja de la web la agranda eso (`size-adjust`). */
+:root {
+  --window-bg-color: #050816; --window-fg-color: #eef1ff;
+  --view-bg-color: #050816; --view-fg-color: #eef1ff;
+  --headerbar-bg-color: transparent; --headerbar-fg-color: #eef1ff; --headerbar-shade-color: transparent;
+  --sidebar-bg-color: transparent; --sidebar-fg-color: #eef1ff; --sidebar-border-color: transparent; --sidebar-shade-color: transparent;
+  --dialog-bg-color: #111836; --dialog-fg-color: #eef1ff;
+  --popover-bg-color: #141c3d; --popover-fg-color: #eef1ff;
+  --accent-bg-color: #f2c14e; --accent-fg-color: #1d1602; --accent-color: #f2c14e;
+  --destructive-bg-color: #c43c1e; --destructive-color: #ff8f75;
+}
+/* El fichero variable de Outfit se presenta con el nombre de su peso más fino; el peso lo pone cada regla. */
+window, dialog, tooltip { font-family: "Outfit Thin", "Outfit", "Noto Sans", sans-serif; font-size: 17.3px; font-weight: 400; }
+.fondo {
+  background-color: #050816;
+  background-image:
+    radial-gradient(1120px 800px at 75% -10%, #1b2360 0%, alpha(#1b2360, 0) 60%),
+    radial-gradient(960px 720px at -5% 105%, #0f2a4a 0%, alpha(#0f2a4a, 0) 55%);
+}
+
+/* Texto */
+.texto { font-size: 17.3px; line-height: 22px; }
+.mediano { font-size: 17.3px; line-height: 23px; }
+.chico, .menor { font-size: 15.1px; line-height: 20px; }
+.menor, .apagado { color: #7f8ab2; }
+.secundario { color: #b6bfe0; }
+.media { font-weight: 500; } .negrita { font-weight: 600; } .gorda { font-weight: 700; }
+.cifras { font-feature-settings: "tnum"; }
+.mono { font-family: "JetBrains Mono", "JetBrainsMono Nerd Font", "Noto Sans Mono", monospace; font-size: 14px; font-weight: 400; line-height: 19px; }
+.oro { color: #f2c14e; } .verde { color: #5cc8b8; } .coral { color: #ff6b4a; } .enlace { color: #a9c4ff; } .violeta, .semana { color: #9b8cff; }
+.enlazado { border-bottom: 1px solid alpha(currentColor, 0.45); }
+.subrayado { text-decoration: underline; text-decoration-color: alpha(#a9c4ff, 0.5); }
+.cuenta { font-size: 15.1px; line-height: 20px; font-weight: 600; font-feature-settings: "tnum"; color: #b6bfe0; background: alpha(#a8b8ff, 0.14); border-radius: 99px; padding: 0 8px; }
+
+/* Paneles, tarjetas y fichas */
+.panel { background: alpha(#0b1026, 0.78); border: 1px solid alpha(#a8b8ff, 0.15); border-radius: 16px; }
+.tarjeta { background: alpha(#a8b8ff, 0.04); border: 1px solid alpha(#a8b8ff, 0.12); border-radius: 12px; padding: 13px; }
+.chip { font-size: 15.1px; color: #b6bfe0; background: alpha(#a8b8ff, 0.05); border: 1px solid alpha(#a8b8ff, 0.2); border-radius: 99px; padding: 2px 9px; }
+.chip.activo { color: #5cc8b8; background: alpha(#5cc8b8, 0.08); border-color: alpha(#5cc8b8, 0.5); }
+.chip.usada { color: #eef1ff; background: alpha(#9b8cff, 0.12); border-color: alpha(#9b8cff, 0.45); }
+.chip.ahora { color: #eef1ff; background: alpha(#5cc8b8, 0.14); border-color: #5cc8b8; }
+.chip.sin-usar { color: #7f8ab2; background: none; border-color: alpha(#a8b8ff, 0.15); }
+.de-herramienta { color: #9b8cff; }
+
+/* Botones */
+button { transition: color 150ms, background 150ms, border-color 150ms; }
+button.boton { color: #eef1ff; background: alpha(#a8b8ff, 0.08); border: 1px solid alpha(#a8b8ff, 0.3); border-radius: 8px; padding: 3px 11px; min-height: 21px; font-size: 15.1px; font-weight: 400; box-shadow: none; }
+button.boton:hover { color: #f2c14e; border-color: #f2c14e; }
+button.boton.de-icono { padding: 5px; min-width: 14px; min-height: 14px; color: #b6bfe0; }
+button.boton.de-icono:hover { color: #f2c14e; }
+button.boton.abierta { border-color: alpha(#5cc8b8, 0.5); }
+button.suelto { background: none; border: none; box-shadow: none; padding: 0; min-height: 0; min-width: 0; border-radius: 4px; font-size: 15.1px; font-weight: 400; color: #7f8ab2; }
+button.suelto:hover { color: #eef1ff; }
+button.suelto.enlace { color: #a9c4ff; } button.suelto.texto { font-size: 17.3px; }
+button.suelto.peligro:hover { color: #ff6b4a; }
+button.principal {
+  background: linear-gradient(to bottom, #ffd873, #f2c14e); color: #1d1602; border: none; border-radius: 12px; padding: 11px 15px; min-height: 28px;
+  font-size: 19.4px; font-weight: 700; box-shadow: 0 0 0 1px alpha(#f2c14e, 0.4), 0 12px 36px -10px alpha(#f2c14e, 0.65);
+}
+button.principal:hover { background: linear-gradient(to bottom, #ffe08a, #f7cb60); }
+button:focus-visible, checkbutton:focus-visible > check { outline: 2px solid #f2c14e; outline-offset: 2px; }
+
+/* Cabecera */
+.cabecera { background: linear-gradient(to bottom, alpha(#030511, 0.95), alpha(#030511, 0.55)); border-bottom: 1px solid alpha(#a8b8ff, 0.15); padding: 0 19px; min-height: 56px; }
+.marca { font-size: 26px; font-weight: 500; letter-spacing: 0.6px; }
+.ficha-de-barra, button.ficha-de-barra { background: none; border: 1px solid transparent; border-radius: 99px; box-shadow: none; padding: 3px 6px 3px 11px; min-height: 25px; font-size: 17.3px; font-weight: 600; color: #b6bfe0; }
+.ficha-de-barra:hover { background: alpha(#a8b8ff, 0.08); color: #eef1ff; }
+.ficha-de-barra.elegida { border-color: alpha(#f2c14e, 0.55); background: alpha(#f2c14e, 0.12); color: #eef1ff; }
+.ficha-de-barra .cuenta { min-width: 11px; padding: 0 6px; }
+.ficha-de-barra.elegida .cuenta { background: #f2c14e; color: #1d1602; }
+.sin-ficha { font-size: 15.1px; font-weight: 400; color: #7f8ab2; border: 1px dashed alpha(#a8b8ff, 0.3); border-radius: 99px; padding: 0 8px; }
+.ficha-de-barra.de-sesion { padding: 0 4px 0 0; }
+button.elegir, button.cierre { background: none; border: none; box-shadow: none; color: inherit; font-size: 17.3px; font-weight: 600; border-radius: 99px; }
+button.elegir { padding: 3px 4px 3px 11px; min-height: 25px; }
+button.cierre { padding: 4px; min-width: 14px; min-height: 14px; color: #7f8ab2; }
+button.cierre:hover { background: alpha(#a8b8ff, 0.15); color: #eef1ff; }
+button.volver { background: #030511; border: 1px solid alpha(#a8b8ff, 0.3); border-radius: 99px; box-shadow: none; padding: 3px 11px 3px 8px; min-height: 25px; font-size: 17.3px; font-weight: 600; color: #eef1ff; }
+button.volver:hover, button.de-puntos:hover { border-color: #f2c14e; color: #f2c14e; }
+button.de-puntos { background: #030511; border: 1px dashed alpha(#a8b8ff, 0.3); border-radius: 99px; box-shadow: none; padding: 0; min-width: 24px; min-height: 24px; color: #b6bfe0; }
+button.buscador { background: alpha(#a8b8ff, 0.05); border: 1px solid alpha(#a8b8ff, 0.15); border-radius: 99px; box-shadow: none; padding: 5px 11px; min-height: 26px; font-size: 17.3px; font-weight: 400; color: #7f8ab2; }
+button.redondo { background: alpha(#a8b8ff, 0.05); border: 1px solid alpha(#a8b8ff, 0.15); border-radius: 99px; box-shadow: none; padding: 0; min-width: 32px; min-height: 32px; color: #b6bfe0; }
+button.redondo:hover, button.buscador:hover { border-color: alpha(#a8b8ff, 0.4); color: #eef1ff; }
+.idioma { font-size: 15.1px; font-weight: 600; }
+button.acceso { background: alpha(#5cc8b8, 0.08); border: 1px solid alpha(#5cc8b8, 0.45); border-radius: 99px; box-shadow: none; padding: 5px 13px 5px 11px; min-height: 26px; font-size: 17.3px; font-weight: 600; color: #eef1ff; }
+button.acceso:hover { border-color: #5cc8b8; background: alpha(#5cc8b8, 0.15); }
+.cuota { font-size: 15.1px; border: 1px solid; border-radius: 99px; padding: 3px 11px; }
+.cuota.cinco { border-color: alpha(#f2c14e, 0.4); background: alpha(#f2c14e, 0.08); } .cinco > .cinco { color: #f2c14e; }
+.cuota.semana { color: #eef1ff; border-color: alpha(#9b8cff, 0.4); background: alpha(#9b8cff, 0.08); }
+.cuota.alta { border-color: alpha(#ff6b4a, 0.5); background: alpha(#ff6b4a, 0.1); }
+windowcontrols { margin-left: 4px; }
+
+/* Columnas */
+overlay-split-view .sidebar-pane, overlay-split-view .content-pane { background: none; border: none; box-shadow: none; }
+.plegada > .sidebar-pane { background: alpha(#050816, 0.96); }
+.del-proyecto { padding: 22px 24px 26px; }
+.sin-notas { padding: 18px; }
+.nombre-de-proyecto { font-size: 51.8px; font-weight: 300; letter-spacing: -1.2px; line-height: 50px; }
+.seguir { background: linear-gradient(135deg, alpha(#f2c14e, 0.14), alpha(#f2c14e, 0.04) 50%, alpha(#f2c14e, 0)); border: 1px solid alpha(#f2c14e, 0.3); border-radius: 12px; padding: 15px; }
+.numero { font-size: 32.4px; font-weight: 400; line-height: 32px; font-feature-settings: "tnum"; }
+.pie-de-proyecto { border-top: 1px solid alpha(#a8b8ff, 0.15); padding-top: 12px; }
+.leyenda { background: alpha(#030511, 0.6); border: 1px solid alpha(#a8b8ff, 0.1); border-radius: 12px; padding: 8px 11px; margin: 0 0 4px 4px; }
+.girar { margin: 4px 8px 0 0; }
+
+/* Sesiones */
+.cabecera-de-panel { border-bottom: 1px solid alpha(#a8b8ff, 0.15); padding: 11px 19px; min-height: 33px; }
+.selector { background: alpha(#a8b8ff, 0.05); border: 1px solid alpha(#a8b8ff, 0.15); border-radius: 8px; padding: 2px; }
+.selector button { background: none; box-shadow: none; border-radius: 6px; padding: 3px 9px; min-height: 21px; min-width: 0; font-size: 15.1px; font-weight: 500; color: #7f8ab2; }
+.selector button:hover { color: #eef1ff; }
+.selector button:checked { background: alpha(#a8b8ff, 0.18); color: #eef1ff; }
+.lista-de-sesiones { padding: 6px 9px 11px; }
+.sesion { padding: 8px 9px 8px 10px; border-radius: 12px; }
+.sesion:hover { background: alpha(#a8b8ff, 0.06); }
+
+/* Modo sesión */
+.cabecera-de-terminal { border-bottom: 1px solid alpha(#a8b8ff, 0.15); padding: 7px 9px 7px 19px; min-height: 27px; }
+.de-terminal { background: #030511; }
+.terminal { padding: 9px 12px; }
+button.de-cabecera { background: none; border: none; box-shadow: none; border-radius: 8px; padding: 5px; min-width: 16px; min-height: 16px; color: #7f8ab2; }
+button.de-cabecera:hover { background: alpha(#a8b8ff, 0.12); color: #eef1ff; }
+.tecla { font-family: "JetBrains Mono", "JetBrainsMono Nerd Font", monospace; border: 1px solid alpha(#a8b8ff, 0.3); border-radius: 6px; padding: 0 5px; }
+.cuerpo-vivo { padding: 11px 15px 15px; border-top: 1px solid alpha(#a8b8ff, 0.12); }
+.rotulo { font-size: 15.1px; font-weight: 600; letter-spacing: 2px; color: #7f8ab2; }
+.linea { border: 1px solid transparent; border-radius: 8px; padding: 3px 7px; min-height: 20px; }
+.linea.ahora { background: alpha(#f2c14e, 0.1); border-color: alpha(#f2c14e, 0.4); }
+
+/* Notas */
+.pestanas { border-bottom: 1px solid alpha(#a8b8ff, 0.15); padding: 8px 11px 0; }
+.pestanas.bajas { padding: 0 8px; }
+.pestanas button { background: none; border: none; box-shadow: none; border-radius: 0; border-bottom: 2px solid transparent; padding: 8px 11px 9px; min-height: 24px; margin-bottom: -1px; font-size: 17.3px; font-weight: 600; color: #7f8ab2; }
+.pestanas button:hover { color: #eef1ff; }
+.pestanas button:checked { border-bottom-color: #f2c14e; color: #eef1ff; }
+.notas { padding: 15px 15px 19px; }
+.aclaracion { padding: 0 8px; }
+.titulo-de-grupo { padding: 0 8px; margin-bottom: 4px; }
+.grupo { font-size: 19.9px; font-weight: 600; }
+.titulo-de-grupo:not(:first-child) { margin-top: 26px; }
+/* El texto ya trae aire en su línea y el botón no: con esto queda lo mismo encima y debajo de cada raya. */
+.tarea { padding: 11px 8px 12px; }
+.tarea .lanzar { margin-bottom: 2px; }
+.tarea.con-raya { border-top: 1px solid alpha(#a8b8ff, 0.14); }
+.hecha { color: #7f8ab2; text-decoration: line-through; }
+.turno { min-width: 19px; min-height: 19px; border-radius: 99px; background: alpha(#f2c14e, 0.15); border: 1px solid alpha(#f2c14e, 0.4); color: #f2c14e; font-size: 15.1px; line-height: 19px; font-weight: 700; margin-top: 1px; }
+.casilla { padding: 0; min-width: 0; min-height: 0; margin-top: 2px; }
+.casilla check { min-width: 15px; min-height: 15px; padding: 0; margin: 0; border: 1.5px solid #7f8ab2; border-radius: 6px; background: none; box-shadow: none; color: #050816; }
+.casilla check:checked { background: #5cc8b8; border-color: #5cc8b8; box-shadow: 0 0 10px alpha(#5cc8b8, 0.5); }
+.pie { margin-top: 19px; padding: 0 8px; }
+.pie .cuenta { padding: 0 6px; }
+.h3 { font-size: 25px; font-weight: 500; }
+.h4 { font-size: 17.3px; font-weight: 600; }
+.bloque-de-codigo { background: alpha(#030510, 0.65); border: 1px solid alpha(#a8b8ff, 0.16); border-radius: 12px; }
+.codigo { font-family: "JetBrains Mono", "JetBrainsMono Nerd Font", "Noto Sans Mono", monospace; font-size: 14px; line-height: 20px; color: #eef1ff; padding: 12px 16px; }
+.tabla > label { padding: 7px 14px 7px 0; border-bottom: 1px solid alpha(#a8b8ff, 0.16); }
+.vacio { padding: 11px; }
+.inicio { padding: 32px; }

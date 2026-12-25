@@ -1,8 +1,9 @@
 //! Lo que contesta la API, con los nombres que le pone `managents/servidor.py`.
 
+use crate::idioma::t;
 use serde::Deserialize;
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 pub struct Proyectos {
     pub proyectos: Vec<Proyecto>,
     pub aviso_contexto: u64,
@@ -20,6 +21,134 @@ pub struct Proyecto {
     pub sesiones: u32,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+pub struct Detalle {
+    pub nombre: String,
+    pub resumen: String,
+    pub estado: String,
+    pub ruta: String,
+    pub existe: bool,
+    pub tiene_ficha: bool,
+    pub servicios: u32,
+    pub sesiones: Vec<Sesion>,
+    pub tareas: Vec<Tarea>,
+    pub archivadas: u32,
+    pub ficha: String,
+    pub bitacora: Vec<Entrada>,
+    pub arranque: Option<Arranque>,
+    pub seguir_por: Option<SeguirPor>,
+    pub actualizada: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Sesion {
+    pub id: String,
+    pub titulo: String,
+    pub fecha: String,
+    pub contexto: Option<u64>,
+    pub coste: Option<f64>,
+    pub rama: String,
+    pub herramienta: String,
+}
+
+impl Sesion {
+    /// Una sesión recién abierta aún no tiene título.
+    pub fn nombre(&self) -> String {
+        if self.titulo.is_empty() {
+            t("Sin título")
+        } else {
+            self.titulo.clone()
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Tarea {
+    pub linea: u32,
+    pub ambito: String,
+    pub texto: String,
+    pub hecha: bool,
+    pub auto: bool,
+    pub revisar: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Entrada {
+    pub titulo: String,
+    pub cuerpo: String,
+}
+
+/// Lo que ocupa el resumen con el que arranca una sesión nueva, frente a su tope.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Arranque {
+    pub caracteres: u64,
+    pub tokens: u64,
+    pub tope: u64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct SeguirPor {
+    pub texto: String,
+    pub entrada: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Servicios {
+    pub servicios: Vec<Servicio>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Servicio {
+    pub id: String,
+    pub nombre: String,
+    pub puerto: Option<u16>,
+    pub estado: String,
+    pub detalle: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Costes {
+    pub proyectos: std::collections::BTreeMap<String, Coste>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Coste {
+    pub coste: f64,
+    pub sin_precio: bool,
+    /// Por mes, «2026-12».
+    pub por_mes: std::collections::BTreeMap<String, DelMes>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct DelMes {
+    pub coste: f64,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Cuotas {
+    pub herramientas: Vec<CuotaDe>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CuotaDe {
+    pub nombre: String,
+    pub cuota: Option<Cuota>,
+}
+
+/// Lo gastado de cada ventana de la cuota. La que no se sabe, o ya se ha reiniciado, falta.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Cuota {
+    pub cinco_horas: Option<Ventana>,
+    pub semanal: Option<Ventana>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Ventana {
+    pub porcentaje: f64,
+    /// En segundos de reloj.
+    pub reinicia: f64,
+}
+
 /// Una terminal que el servidor tiene abierta.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Terminal {
@@ -33,4 +162,56 @@ pub struct Terminal {
     pub codigo: Option<i32>,
     pub filas: i64,
     pub columnas: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Abierta {
+    pub terminal: Option<Terminal>,
+}
+
+/// «En vivo»: lo que está usando una sesión (`managents/vivo.py`).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Vivo {
+    pub sesion: Option<String>,
+    pub trabajando: bool,
+    pub contexto: Option<u64>,
+    pub aviso: u64,
+    pub aumento: Option<i64>,
+    pub modelo: Option<String>,
+    pub rama: Option<String>,
+    /// `None`: la herramienta no avisa de sus skills.
+    pub skills: Option<Skills>,
+    pub archivos: Archivos,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Skills {
+    pub usadas: Vec<Skill>,
+    pub otras: Vec<String>,
+    pub cargadas: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Skill {
+    pub nombre: String,
+    pub veces: u32,
+    pub ahora: bool,
+    pub ultimo: f64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+pub struct Archivos {
+    pub lista: Vec<Archivo>,
+    pub editados: usize,
+    pub leidos: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Archivo {
+    pub ruta: String,
+    pub estado: String,
+    pub veces: u32,
+    pub ahora: bool,
+    pub accion: Option<String>,
+    pub ultimo: f64,
 }

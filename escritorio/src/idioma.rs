@@ -103,6 +103,14 @@ pub fn en_miles(tokens: u64) -> String {
     }
 }
 
+/// En la órbita hay sitio para uno: «37,5k», y «150k» desde cien mil.
+pub fn en_miles_con_decimal(tokens: u64) -> String {
+    match tokens {
+        1000..100_000 => format!("{}k", con_decimales(tokens as f64 / 1000.0, 1)),
+        _ => en_miles(tokens),
+    }
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -118,5 +126,6 @@ mod pruebas {
         assert_eq!((cifra(1234), cifra(1_234_567)), ("1234".into(), "1.234.567".into()));
         assert_eq!((en_dolares(1234.5), en_dolares(0.0)), ("1234,50 $".into(), "0,00 $".into()));
         assert_eq!([en_miles(999), en_miles(1000), en_miles(9999), en_miles(96_400)], ["999", "1,0k", "10,0k", "96k"]);
+        assert_eq!([999, 37_512, 150_400].map(en_miles_con_decimal), ["999", "37,5k", "150k"]);
     }
 }

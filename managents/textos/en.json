@@ -750,5 +750,9 @@
   "Para apagarla": "To turn it off",
   "Solo en este proyecto y desde tu terminal:": "In this project only, and from your terminal:",
   "Encender {regla}": "Turn on {regla}",
-  "Encender": "Turn on"
+  "Encender": "Turn on",
+  "En esta maqueta, ese botón aún no hace nada.": "In this mock-up, that button does nothing yet.",
+  "La conversación se guarda y se puede reanudar.": "The conversation is saved and can be resumed.",
+  "sin carpeta": "no folder",
+  "¿Cerrar «{titulo}»?": "Close “{titulo}”?"
 }
