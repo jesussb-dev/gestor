@@ -1,0 +1,94 @@
+/* Los colores son los de la web (managents/web/estilos/entrada.css). El texto secundario es más claro que allí: con el de
+   la web se leía mal. Nada por debajo de 14 px. */
+:root {
+  --window-bg-color: #050816; --window-fg-color: #eef1ff;
+  --view-bg-color: #050816; --view-fg-color: #eef1ff;
+  --headerbar-bg-color: transparent; --headerbar-fg-color: #eef1ff; --headerbar-shade-color: transparent;
+  --sidebar-bg-color: #080d20; --sidebar-fg-color: #eef1ff; --sidebar-border-color: alpha(#a8b8ff, 0.10); --sidebar-backdrop-color: #080d20;
+  --secondary-sidebar-bg-color: #080d20; --secondary-sidebar-fg-color: #eef1ff;
+  --dialog-bg-color: #111836; --dialog-fg-color: #eef1ff;
+  --popover-bg-color: #141c3d; --popover-fg-color: #eef1ff;
+  --accent-bg-color: #f2c14e; --accent-fg-color: #1d1602; --accent-color: #f2c14e;
+  --destructive-bg-color: #c43c1e; --destructive-color: #ff8f75;
+}
+/* El fichero variable de Outfit se presenta con el nombre de su peso más fino; el peso lo pone cada regla. */
+window, dialog, tooltip { font-family: "Outfit Thin", "Outfit", "Noto Sans", sans-serif; font-size: 16px; font-weight: 400; }
+headerbar { min-height: 46px; }
+overlay-split-view > .sidebar-pane { background: #080d20; }
+
+.menor { font-size: 15px; color: #98a4ce; }
+.secundario { font-size: 16px; color: #c4cdf0; line-height: 1.4; }
+.cifras { font-feature-settings: "tnum"; }
+.oro { color: #f2c14e; } .verde { color: #5cc8b8; } .coral { color: #ff8f75; } .enlace { color: #a9c4ff; } .violeta { color: #b3a7ff; }
+.vacio { padding: 14px 32px; color: #98a4ce; }
+.h2 { font-size: 17px; font-weight: 600; }
+.h3 { font-size: 18px; font-weight: 600; margin-top: 10px; }
+.h4 { font-size: 16px; font-weight: 600; margin-top: 6px; }
+.campo { font-size: 14px; font-weight: 600; }
+.grupo { font-size: 16px; font-weight: 600; }
+.cuenta { font-size: 14px; color: #98a4ce; font-feature-settings: "tnum"; }
+.marca { font-size: 18px; font-weight: 600; }
+.con-marca, .caras { margin-left: 8px; }
+
+/* Botones */
+button.principal { background: #f2c14e; color: #1d1602; font-weight: 600; font-size: 17px; border-radius: 12px; padding: 9px 20px 9px 16px; }
+button.principal:hover { background: #ffd873; }
+button.discreto { background: alpha(#a8b8ff, 0.09); color: #eef1ff; font-weight: 500; font-size: 15px; border-radius: 9px; padding: 4px 12px; min-height: 24px; }
+button.discreto:hover { background: alpha(#a8b8ff, 0.18); }
+button.abierta { color: #7fded0; background: alpha(#5cc8b8, 0.14); }
+button.solo-icono { color: #98a4ce; padding: 6px; min-width: 20px; min-height: 20px; border-radius: 9px; }
+button.solo-icono:hover { color: #eef1ff; background: alpha(#a8b8ff, 0.12); }
+
+/* Izquierda */
+.lateral { padding: 4px 10px 16px; }
+button.proyecto { padding: 7px 10px 7px 6px; border-radius: 10px; font-weight: 500; }
+button.proyecto .nombre { font-size: 17px; }
+button.proyecto.elegido { background: alpha(#a8b8ff, 0.13); }
+.fila-de-sesion { margin-left: 14px; border-radius: 10px; }
+.fila-de-sesion.elegido { background: alpha(#a8b8ff, 0.13); }
+button.sesion-abierta { padding: 5px 4px 5px 10px; border-radius: 10px; font-weight: 400; }
+.titulo-de-sesion { font-size: 16px; font-weight: 500; }
+
+/* Centro */
+.sobre-el-cielo { background: none; }
+.identidad { padding: 40px 24px 14px 32px; }
+.nombre-de-proyecto { font-size: 44px; font-weight: 600; letter-spacing: -0.8px; }
+.resumen { font-size: 17px; color: #d7def8; }
+.botones { margin: 16px 0 18px; }
+.seguir-por { font-size: 16px; color: #eef1ff; }
+.cabecera-de-sesiones { padding: 6px 28px 8px 32px; }
+.selector button { font-size: 15px; font-weight: 500; padding: 3px 11px; min-height: 24px; border-radius: 9px; color: #98a4ce; }
+.selector button:checked { background: alpha(#a8b8ff, 0.14); color: #eef1ff; }
+.sesion { padding: 8px 14px 8px 12px; margin: 0 14px 0 20px; border-radius: 12px; }
+.sesion:hover { background: alpha(#a8b8ff, 0.06); }
+.de-fila { min-width: 74px; }
+.total { padding: 10px 34px 14px 32px; }
+.suma { font-size: 16px; font-weight: 600; }
+.muelle-de-abajo { background: #080d20; border-top: 1px solid alpha(#a8b8ff, 0.10); padding: 12px 28px 14px 32px; border-spacing: 32px; }
+
+/* Sesión */
+.de-la-sesion, .caja-de-terminal { background: #050816; }
+.terminal { padding: 6px 8px 8px 14px; }
+
+/* Derecha */
+.caras button { font-size: 16px; font-weight: 500; padding: 4px 12px; min-height: 26px; border-radius: 9px; background: none; color: #98a4ce; box-shadow: none; }
+.caras button:checked { color: #eef1ff; background: alpha(#a8b8ff, 0.14); }
+.columna-de-notas > viewport > * { padding: 8px 20px 28px 20px; }
+.titulo-de-grupo { margin-top: 18px; margin-bottom: 4px; }
+.aclaracion { margin-top: 4px; }
+.tarea { padding: 9px 0; }
+.titulo-de-tarea { font-size: 16px; font-weight: 500; }
+.hecha { font-size: 16px; color: #98a4ce; text-decoration: line-through; }
+.turno { font-size: 14px; color: #f2c14e; font-weight: 600; padding-top: 2px; font-feature-settings: "tnum"; }
+.marca-oro { font-size: 14px; color: #f2c14e; border: 1px solid alpha(#f2c14e, 0.5); border-radius: 99px; padding: 0 8px; }
+.pie { margin-top: 18px; }
+.entrada { margin-top: 12px; margin-bottom: 14px; }
+.titulo-de-entrada { font-size: 18px; font-weight: 600; }
+.bloque-de-codigo { background: #0d1431; border-radius: 10px; }
+.codigo { font-family: "JetBrains Mono", "JetBrainsMono Nerd Font", "Noto Sans Mono", monospace; font-size: 14px; color: #d7def8; padding: 10px 14px; }
+.archivo { font-size: 16px; }
+.linea { padding: 3px 8px 3px 4px; border-radius: 8px; }
+.linea.ahora { background: alpha(#f2c14e, 0.10); }
+.otras { margin-top: 6px; }
+checkbutton check { min-width: 16px; min-height: 16px; }
+.inicio { padding: 32px; }

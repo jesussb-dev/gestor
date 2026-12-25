@@ -448,6 +448,14 @@ se conecta al que esté en marcha o arranca uno con `managents --escritorio`, as
 mismas sesiones. Se compila en `escritorio/` con Rust, GTK 4.14, libadwaita 1.5 y VTE 0.76 (las versiones de Ubuntu 24.04)
 o posteriores.
 
+- La ventana está en `ventana.rs`; cada columna, en su fichero: `lateral.rs`, `proyecto.rs`, `notas.rs` y `vivo.rs`.
+- La escena es un solo sombreador (`escena.glsl`) con los colores y las distancias de la web. Se elige al abrir quién pinta:
+  OpenGL con escena, el procesador con `--sin-escena`, que gasta bastante menos memoria.
+- VTE contesta a las consultas que lleva la salida guardada de una sesión. `terminal.rs` tira esas respuestas hasta que ha
+  leído la foto entera: si no, le llegarían a la herramienta como tecleadas.
+- `managents-escritorio --demo` abre la demostración y la para al cerrar la ventana. Las pruebas que necesitan pantalla
+  van aparte: `cargo test -- --ignored`.
+
 **Demostración.** `managents --demo` monta en una carpeta temporal una bóveda, sesiones, costes y cuota
 inventados. En lugar de Claude Code abre un programa que simula un turno, así que no gasta tokens ni
 toca los datos reales. Usa el `config.json` de ejemplo cargado como uno de verdad: si deja de ser válido,

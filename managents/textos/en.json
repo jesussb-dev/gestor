@@ -748,5 +748,15 @@
   "Para apagarla": "To turn it off",
   "Solo en este proyecto y desde tu terminal:": "In this project only, and from your terminal:",
   "Encender {regla}": "Turn on {regla}",
-  "Encender": "Turn on"
+  "Encender": "Turn on",
+  "En esta maqueta, ese botón aún no hace nada.": "In this mock-up, that button does nothing yet.",
+  "Ensanchar la terminal": "Widen the terminal",
+  "Este proyecto no tiene servicios definidos.": "This project has no services defined.",
+  "La conversación se guarda y se puede reanudar.": "The conversation is saved and can be resumed.",
+  "Ninguno en marcha.": "None running.",
+  "Tareas que puede tomar: {n}": "Tasks it can take: {n}",
+  "esperándote": "waiting for you",
+  "sin carpeta": "no folder",
+  "trabajando": "working",
+  "¿Cerrar «{titulo}»?": "Close “{titulo}”?"
 }

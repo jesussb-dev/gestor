@@ -3,6 +3,16 @@
 
 pub mod datos;
 pub mod encuentro;
+pub mod escena;
 pub mod flujo;
 pub mod http;
 pub mod idioma;
+pub mod lateral;
+pub mod md;
+pub mod notas;
+pub mod piezas;
+pub mod proyecto;
+pub mod terminal;
+pub mod tiempo;
+pub mod ventana;
+pub mod vivo;
