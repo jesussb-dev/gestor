@@ -139,7 +139,7 @@
   .cifra-cuerpo.abierta { color: var(--color-verde); font-weight: 600; }
 
   .ficha-cuerpo strong { overflow: hidden; text-overflow: ellipsis; font-size: 1rem; }
-  .ficha-cuerpo span { color: var(--color-verde); font-size: 0.875rem; }
+  .ficha-cuerpo span { color: var(--color-verde); font-size: 0.875rem; white-space: normal; }
   .ficha-cuerpo.pesada span { color: var(--color-coral); }
   .ficha-cuerpo span.coste { color: var(--color-tinta-3); }
 

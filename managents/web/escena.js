@@ -1111,6 +1111,7 @@ export function crearEscena({ lienzo, visor, capa, leyenda, reducido = false }) 
   const ficha = document.createElement('div');
   ficha.className = 'ficha-cuerpo';
   ficha.hidden = true;
+  let topeDeFicha = '';
   const fichaTitulo = document.createElement('strong');
   const fichaDatos = document.createElement('span');
   const fichaCoste = document.createElement('span');
@@ -2044,6 +2045,9 @@ export function crearEscena({ lienzo, visor, capa, leyenda, reducido = false }) 
       const separacion = conFicha.id === fijada && aroDeFijacion
         ? aroDeFijacion + 22
         : conFicha.pantalla.radio * (conFicha.anillos ? 2.3 : 1) + 14;
+      // Con la letra grande y poco ancho, los 21rem no caben en el visor.
+      const tope = `min(21rem, ${Math.floor(caja.ancho) - 8}px)`;
+      if (tope !== topeDeFicha) ficha.style.maxWidth = topeDeFicha = tope;
       // A la derecha del planeta, a la izquierda, debajo o encima: el primer sitio donde quepa entera sin pisar
       // la leyenda; si no lo hay, el primero donde quepa. Nunca fuera del visor.
       const { offsetWidth: anchoDeFicha, offsetHeight: altoDeFicha } = ficha;
