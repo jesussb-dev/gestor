@@ -53,6 +53,85 @@ function sinWebgl() {
   return ES_FIREFOX;
 }
 
+// Los caracteres de bloque (█ ▛ ▝ ▎…) dibujados como rectángulos cuando xterm pinta sin WebGL.
+//
+// Sin WebGL, xterm los escribe con la letra. La terminal rara vez empieza en un píxel entero y el
+// bloque de la letra es algo más bajo que la celda: cada borde queda a medio píxel y entre celda y
+// celda se ve el fondo (la mascota de Claude Code salía cuadriculada). El navegador sí lleva a
+// píxeles enteros los bordes de un fondo, así que ahí no quedan juntas.
+
+// De cada carácter, sus rectángulos en octavos de celda: [izquierda, arriba, derecha, abajo].
+const FORMAS = {
+  '█': [[0, 0, 8, 8]],
+  '▀': [[0, 0, 8, 4]], '▔': [[0, 0, 8, 1]], '▐': [[4, 0, 8, 8]], '▕': [[7, 0, 8, 8]],
+  '▖': [[0, 4, 4, 8]], '▗': [[4, 4, 8, 8]], '▘': [[0, 0, 4, 4]], '▝': [[4, 0, 8, 4]],
+  '▙': [[0, 0, 4, 8], [4, 4, 8, 8]], '▟': [[4, 0, 8, 8], [0, 4, 4, 8]],
+  '▛': [[0, 0, 8, 4], [0, 4, 4, 8]], '▜': [[0, 0, 8, 4], [4, 4, 8, 8]],
+  '▚': [[0, 0, 4, 4], [4, 4, 8, 8]], '▞': [[4, 0, 8, 4], [0, 4, 4, 8]],
+};
+[...'▁▂▃▄▅▆▇'].forEach((c, i) => { FORMAS[c] = [[0, 7 - i, 8, 8]]; });
+[...'▏▎▍▌▋▊▉'].forEach((c, i) => { FORMAS[c] = [[0, 0, i + 1, 8]]; });
+
+const BLOQUES = `[${Object.keys(FORMAS).join('')}]`;
+const HAY_BLOQUES = new RegExp(BLOQUES);
+const TROZOS = new RegExp(`${BLOQUES}+|[^${BLOQUES.slice(1)}+`, 'g');
+
+// El color que pidió el programa. El del tramo puede no serlo: xterm no aplica el contraste mínimo a
+// los bloques, pero decide por el primer carácter, y si es un espacio los aclara con él (las patas
+// de la mascota salían de otro tono que el cuerpo).
+function colorPedido(celda) {
+  if (!celda || !celda.isFgRGB() || celda.isInverse() || celda.isDim()) return '';
+  return `#${celda.getFgColor().toString(16).padStart(6, '0')}`;
+}
+
+function dibujar(tramo, linea, izquierda, ancho, alto) {
+  const caja = tramo.getBoundingClientRect();
+  const celda = linea?.getCell(Math.round((caja.left - izquierda) / ancho));
+  const color = colorPedido(celda) || getComputedStyle(tramo).color;
+  const capas = [...tramo.textContent].flatMap((c, i) => FORMAS[c].map(([x0, y0, x1, y1]) =>
+    `linear-gradient(${color}, ${color}) ${(i + x0 / 8) * ancho}px ${(y0 / 8) * alto}px`
+    + ` / ${((x1 - x0) / 8) * ancho}px ${((y1 - y0) / 8) * alto}px no-repeat`));
+  const fondo = getComputedStyle(tramo).backgroundColor;
+  tramo.style.background = capas.join(', ');
+  tramo.style.backgroundColor = fondo;
+  tramo.style.color = 'transparent';
+}
+
+function repasarFila(terminal, fila) {
+  if (!fila.isConnected || !HAY_BLOQUES.test(fila.textContent)) return;
+  const tramos = [];
+  for (const tramo of [...fila.children]) {
+    if (!HAY_BLOQUES.test(tramo.textContent)) continue;
+    const trozos = tramo.textContent.match(TROZOS).map((texto) => {
+      const trozo = tramo.cloneNode(false);
+      trozo.textContent = texto;
+      if (HAY_BLOQUES.test(texto)) tramos.push(trozo);
+      return trozo;
+    });
+    tramo.replaceWith(...trozos);
+  }
+  const caja = fila.getBoundingClientRect();
+  const ancho = caja.width / terminal.cols;
+  const { active } = terminal.buffer;
+  const linea = active.getLine(active.viewportY + [...fila.parentNode.children].indexOf(fila));
+  for (const tramo of tramos) dibujar(tramo, linea, caja.left, ancho, caja.height);
+}
+
+// Repasa cada fila que xterm repinta, antes de que se vea. Devuelve con qué dejar de hacerlo.
+// Mira el DOM y no `onRender`, que no avisa al repintar por una selección.
+function dibujarBloques(terminal) {
+  const filas = terminal.element?.querySelector('.xterm-rows');
+  if (!filas) return () => {};
+  const vigia = new MutationObserver((cambios) => {
+    for (const fila of new Set(cambios.map((c) => c.target))) {
+      if (fila.parentNode === filas) repasarFila(terminal, fila);
+    }
+    vigia.takeRecords(); // los cambios de aquí mismo
+  });
+  vigia.observe(filas, { childList: true, subtree: true });
+  return () => vigia.disconnect();
+}
+
 // Lo último que midió el hueco (`filas,columnas`), también entre recargas: el panel lo manda en sus
 // peticiones para que la sesión que se abra nazca ya con ese tamaño y no se ajuste a mitad de
 // su primera pantalla.
@@ -74,8 +153,8 @@ export function crearTerminal({ filas, columnas, alTeclear, alCambiarTamano }) {
   const nodo = document.createElement('div');
   nodo.className = 'size-full min-h-0 overflow-hidden';
 
-  // Sin WebGL, xterm pinta con la letra: si las líneas no se tocan, los dibujos hechos con bloques (la mascota de
-  // Claude Code) salen a franjas.
+  // Sin WebGL, si las líneas no se tocan, los dibujos hechos con bloques (la mascota de Claude Code) salen a
+  // franjas. Las juntas entre celdas las quita `dibujarBloques`.
   const lineHeight = sinWebgl() ? 1 : OPCIONES.lineHeight;
   const terminal = new Terminal({ ...OPCIONES, lineHeight, rows: filas, cols: columnas });
   const ajuste = new FitAddon();
@@ -89,6 +168,7 @@ export function crearTerminal({ filas, columnas, alTeclear, alCambiarTamano }) {
 
   let abierta = false;
   let webgl = null;
+  let dejarBloques = null;
   let vigia = null;
   let cuadro = 0;
   let avisado = `${filas}x${columnas}`; // el tamaño que se sabe que tiene la sesión
@@ -166,6 +246,7 @@ export function crearTerminal({ filas, columnas, alTeclear, alCambiarTamano }) {
     if (!abierta) {
       terminal.open(nodo);
       if (ES_FIREFOX) terminal.textarea.addEventListener('input', alComponer);
+      if (sinWebgl()) dejarBloques = dibujarBloques(terminal);
       abierta = true;
     }
     cargarWebgl();
@@ -202,6 +283,7 @@ export function crearTerminal({ filas, columnas, alTeclear, alCambiarTamano }) {
     enfocar() { terminal.focus(); },
     destruir() {
       ocultar();
+      dejarBloques?.();
       terminal.dispose();
       nodo.remove();
     },

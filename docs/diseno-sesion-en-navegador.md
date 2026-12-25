@@ -125,7 +125,8 @@ Con dos páginas abiertas, las dos ven lo mismo y el tamaño lo fija la última 
 cola de teclas, las pestañas y la vista. Solo la terminal visible usa un contexto WebGL.
 
 En Firefox el pintado con WebGL está apagado, porque en algunos equipos intercambia el rojo y el azul.
-Sin WebGL el interlineado es 1, para que los dibujos hechos con bloques no salgan a franjas.
+Sin WebGL el interlineado es 1, para que los dibujos hechos con bloques no salgan a franjas, y
+`dibujarBloques` los pinta como rectángulos: con la letra, los bordes quedaban a medio píxel y la mascota de Claude Code salía cuadriculada.
 `?sinwebgl=0` lo enciende y `?sinwebgl=1` lo apaga en cualquier navegador.
 
 Los anchos de los caracteres salen del complemento `unicode-graphemes`: los que trae xterm son de Unicode 6 y dan
