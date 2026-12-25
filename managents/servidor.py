@@ -302,6 +302,7 @@ class Panel:
                     **self._basico(proyecto),
                     "tareas_abiertas": sum(not tarea.hecha for tarea in self._tareas(proyecto)),
                     "sesiones": len(las_sesiones),
+                    "planetas": len(sesiones.planetas(las_sesiones)),
                     "ultima_actividad": las_sesiones[0].fecha if las_sesiones else None,
                 }
             )
@@ -317,6 +318,7 @@ class Panel:
         datos = {
             **self._basico(proyecto),
             "sesiones": [{**asdict(sesion), "borrable": sesion.herramienta in self._borrables()} for sesion in las_sesiones],
+            "planetas": sesiones.planetas(las_sesiones),
             "aviso_sesiones": avisos,
             "tareas": self._tareas_para_la_pagina(proyecto),
             "archivadas": len(self._archivadas(proyecto)),
@@ -546,6 +548,10 @@ class Panel:
         if reanudar is not None:
             sesion = next((s for s in self._sesiones(proyecto) if s.id == reanudar), None)
             if sesion is None:
+                # La que acaba de nacer de un `/clear` no está en la lista hasta su primer turno.
+                abierta = None if fuera else self.abiertas.de_sesion(reanudar)
+                if abierta and abierta["proyecto"] == proyecto.nombre:
+                    return {"terminal": abierta}
                 raise Fallo(404, t("Esa sesión no es de este proyecto."))
             if herramienta is not None and herramienta != sesion.herramienta:
                 raise Fallo(409, t("Esa sesión es de {herramienta}.", herramienta=sesion.herramienta))

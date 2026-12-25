@@ -225,5 +225,63 @@ class Listar(CarpetaTemporal):
         self.assertEqual(sesiones.listar(self.carpeta)[0].titulo, "Después")
 
 
+class Hilos(CarpetaTemporal):
+    """Con `/clear` Claude Code abre otra sesión: para el panel sigue siendo el mismo hilo."""
+
+    IDS = [f"{n}{n}{n}{n}{n}{n}{n}{n}-0000-4000-8000-000000000000" for n in range(1, 6)]
+
+    def sesion(self, n, *vienen, coste=None):
+        """La sesión `n`, del día `n`. `vienen`: pares (id, vía) de lo que apunta `derived-from`."""
+        entradas = [{"type": "custom-title", "customTitle": f"Sesión {n}"}]
+        if vienen:
+            entradas.append({"type": "derived-from", "sessions": [{"id": quien, "via": via} for quien, via in vienen]})
+        entradas.append(asistente(f"2026-12-0{n}T10:00:00.000Z", n, 0, 0))
+        if coste is not None:
+            entradas.append({"type": "cost-state", "totalCostUSD": coste})
+        return self.registro(self.IDS[n - 1], entradas)
+
+    def hilos(self):
+        return {sesion.id: sesion.hilo for sesion in sesiones.listar(self.carpeta)}
+
+    def test_las_enlazadas_por_clear_son_un_planeta_con_lo_de_la_ultima_y_el_coste_de_todas(self):
+        uno, dos, tres, cuatro, _ = self.IDS
+        self.sesion(1, coste=1.5)
+        self.sesion(2, (uno, "clear"))
+        self.sesion(3, (dos, "clear"), (uno, "clear"), coste=2)
+        self.sesion(4, coste=4)
+        self.assertEqual(self.hilos(), {uno: uno, dos: uno, tres: uno, cuatro: cuatro})
+        suelta, hilo = sesiones.planetas(sesiones.listar(self.carpeta))
+        self.assertEqual((suelta["id"], suelta["sesiones"], suelta["coste"]), (cuatro, 1, 4))
+        self.assertEqual(hilo, {"id": uno, "sesion": tres, "titulo": "Sesión 3", "contexto": 3, "coste": 3.5, "sesiones": 3})
+
+    def test_sin_coste_conocido_no_se_inventa_un_cero(self):
+        self.sesion(1)
+        self.assertIsNone(sesiones.planetas(sesiones.listar(self.carpeta))[0]["coste"])
+
+    def test_compactar_o_reanudar_no_une_sesiones(self):
+        uno, dos, tres, *_ = self.IDS
+        self.sesion(1)
+        self.sesion(2, (uno, "compact"))
+        self.sesion(3, (uno, "resume"))
+        self.assertEqual(self.hilos(), {uno: uno, dos: dos, tres: tres})
+
+    def test_borrar_la_primera_no_cambia_el_hilo_y_borrar_una_de_en_medio_no_lo_parte_si_consta_la_anterior(self):
+        uno, dos, tres, cuatro, _ = self.IDS
+        self.sesion(3, (dos, "clear"), (uno, "clear"))
+        self.assertEqual(self.hilos(), {tres: dos})
+        self.sesion(1)
+        self.assertEqual(self.hilos(), {uno: uno, tres: uno})
+
+    def test_un_enlace_en_circulo_o_estropeado_no_rompe_la_lista(self):
+        uno, dos, tres, cuatro, _ = self.IDS
+        self.sesion(1, (dos, "clear"))
+        self.sesion(2, (uno, "clear"))
+        self.sesion(3, ("../fuera", "clear"))
+        self.registro(cuatro, [{"type": "derived-from", "sessions": "nada"}, asistente("2026-12-04T10:00:00.000Z", 1, 0, 0)])
+        hilos = self.hilos()
+        self.assertEqual((hilos[tres], hilos[cuatro]), (tres, cuatro))
+        self.assertEqual(len(hilos), 4)
+
+
 if __name__ == "__main__":
     unittest.main()

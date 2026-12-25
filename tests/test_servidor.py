@@ -390,7 +390,7 @@ class Proyectos(ConServidor):
         demo, sin_ficha = datos["proyectos"]
         self.assertEqual(demo["resumen"], "De qué va la demo")
         self.assertEqual(demo["tareas_abiertas"], 1)
-        self.assertEqual(demo["sesiones"], 1)
+        self.assertEqual((demo["sesiones"], demo["planetas"]), (1, 1))
         self.assertEqual(demo["ultima_actividad"], "2026-11-10T10:00:00.000Z")
         self.assertTrue(demo["tiene_ficha"])
         self.assertFalse(sin_ficha["tiene_ficha"])
@@ -802,6 +802,20 @@ class LasReglas(ConServidor):
             self.assertEqual((estado, "Esta carpeta no existe" in datos["error"]), (409, True))
 
 
+class PlanetasPorHilo(ConServidor):
+    def test_tras_un_clear_hay_dos_sesiones_y_el_mismo_planeta(self):
+        nueva = "33333333-3333-4333-8333-333333333333"
+        carpeta = sesiones.carpeta_de_sesiones(self.repo, self.configuracion.sesiones)
+        origen = {"type": "derived-from", "sessionId": nueva, "sessions": [{"id": ID, "via": "clear"}]}
+        (carpeta / f"{nueva}.jsonl").write_text(json.dumps(origen) + "\n", encoding="utf-8")
+        datos = self.pedir("GET", "/api/proyecto?nombre=Demo")[1]
+        self.assertEqual({sesion["id"]: sesion["hilo"] for sesion in datos["sesiones"]}, {ID: ID, nueva: ID})
+        (planeta,) = datos["planetas"]
+        self.assertEqual((planeta["id"], planeta["sesion"], planeta["contexto"]), (ID, nueva, None))
+        demo = self.pedir("GET", "/api/proyectos")[1]["proyectos"][0]
+        self.assertEqual((demo["sesiones"], demo["planetas"]), (2, 1))
+
+
 class BorrarConversaciones(ConServidor):
     def setUp(self):
         super().setUp()
@@ -908,6 +922,14 @@ class SesionesDentro(ConServidor):
         estado, datos = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "reanudar": OTRO_ID})
         self.assertEqual(estado, 200)
         self.assertEqual(datos["terminal"]["titulo"], "Sin título")
+
+    def test_volver_a_la_que_nace_de_un_clear_lleva_a_su_terminal_aunque_no_este_en_la_lista(self):
+        nueva = "44444444-4444-4444-8444-444444444444"
+        terminal = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "reanudar": ID})[1]["terminal"]
+        self.panel.abiertas.anotar(terminal["id"], {}, sesion=nueva)
+        estado, datos = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "reanudar": nueva})
+        self.assertEqual((estado, datos["terminal"]["id"]), (200, terminal["id"]))
+        self.assertEqual(self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "reanudar": nueva, "fuera": True})[0], 404)
 
     def test_reanudar_una_sesion_ya_abierta_lleva_a_la_misma_terminal(self):
         _, primera = self.pedir("POST", "/api/sesion", {"proyecto": "Demo", "reanudar": ID})

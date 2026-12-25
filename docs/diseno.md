@@ -324,6 +324,11 @@ es un astro y sus sesiones lo orbitan:
 | Tamaño del planeta | Coste |
 | Color | Ligera o pesada |
 
+Con `/clear` la sesión de Claude Code es otra, pero el planeta sigue siendo el mismo: hay uno por hilo, con el
+contexto de su sesión más reciente y el coste de todas. El hilo sale de lo que Claude Code apunta al empezar cada
+registro (`derived-from`). La lista de sesiones va igual, una fila por hilo, y el número que acompaña a cada
+proyecto en la cabecera es el de sus hilos.
+
 El relieve se genera con sombreadores, sin imágenes. La escena no es imprescindible: sin WebGL se oculta
 y el panel funciona igual, con «reducir movimiento» no se anima y, si el equipo va justo, baja sola de
 resolución. `?escena=no` la apaga y `?escena=plana` la pinta sin posproceso.

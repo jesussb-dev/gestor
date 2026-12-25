@@ -19,6 +19,7 @@ node $H/falso-1-abrir.mjs $T        # abrir, teclas, pegado largo, tamaño, reca
 node $H/falso-2-pestanas.mjs $T     # cabina ↔ sesiones, reanudar, «Volver», pestañas, fin, cierre, Konsole
 node $H/falso-3-vivo.mjs $T         # «En vivo» y la órbita: vacía, trabajando, fin de turno, ancha, recarga, cabina
 node $H/falso-4-tareas.mjs $T       # «Tareas» en la columna, marcar desde el modo sesión, buscador en los dos modos
+node $H/un-planeta.mjs $T           # con `/clear` el planeta sigue siendo el mismo, y el número del proyecto es el de planetas (código 1 si no)
 node $H/cabecera.mjs $T 2           # reparto de la cabecera de 1920 a 360 px, con N pestañas (código 1 si algo va mal); la cuota sale si antes de
                                     # `lanzar.py` hay un datos-falso/cache/cuota/claude-code.json
 # Conservar y borrar: con un agente de mentira ya acabado y una conversación de más, sobre un repo de juguete
