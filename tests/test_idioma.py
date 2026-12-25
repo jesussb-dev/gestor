@@ -12,8 +12,10 @@ from unittest import mock
 from managents import boveda, idioma
 
 PAQUETE = Path(idioma.__file__).parent
+ESCRITORIO = PAQUETE.parent / "escritorio" / "src"
 FUNCIONES = {"t", "marca", "en_todos"}  # las que reciben un texto en español
 LLAMADA_JS = re.compile(r"(?<![\w.])(?:t|enTrozos)\(\s*(?:'((?:[^'\\]|\\.)*)'|([^\s)]))")
+LLAMADA_RUST = re.compile(r'(?<![\w.])t(?:_con)?\(\s*(?:"((?:[^"\\]|\\.)*)"|([^\s)]))')
 HUECO_DE_PAGINA = re.compile(r"\{\{(.+?)\}\}", re.S)
 
 
@@ -26,11 +28,11 @@ def textos_de_python(fichero):
             yield nodo.args[0].value
 
 
-def textos_de_la_pagina(fichero):
+def textos_de_la_pagina(fichero, llamada=LLAMADA_JS):
     """Los de `t('…')`. Con otra cosa que un texto entre comillas no se sabría qué hay que traducir: es un fallo."""
-    for literal, otro in LLAMADA_JS.findall(fichero.read_text(encoding="utf-8")):
+    for literal, otro in llamada.findall(fichero.read_text(encoding="utf-8")):
         if otro:
-            raise AssertionError(f"{fichero.name}: t({otro}… no recibe un texto entre comillas simples")
+            raise AssertionError(f"{fichero.name}: t({otro}… no recibe un texto entre comillas")
         yield re.sub(r"\\(.)", lambda escape: {"n": "\n"}.get(escape[1], escape[1]), literal)
 
 
@@ -43,6 +45,9 @@ def textos_usados():
         # `idioma.js` define `t` (y la llama con una variable); en `escena.js`, los sombreadores tienen su propia `t`.
         if fichero.name != "idioma.js":
             usados |= dict.fromkeys(textos_de_la_pagina(fichero), fichero.name)
+    for fichero in ESCRITORIO.rglob("*.rs"):  # la aplicación de escritorio, con el mismo catálogo
+        if fichero.name != "idioma.rs":
+            usados |= dict.fromkeys(textos_de_la_pagina(fichero, LLAMADA_RUST), fichero.name)
     propio = (PAQUETE / "web" / "idioma.js").read_text(encoding="utf-8")
     usados |= dict.fromkeys((literal for literal, _ in LLAMADA_JS.findall(propio) if literal), "idioma.js")
     pagina = (PAQUETE / "web" / "index.html").read_text(encoding="utf-8")
