@@ -1700,9 +1700,14 @@ async function cargar() {
         h('button', { clase: `${BOTON} mt-2`, type: 'button', 'data-foco': 'proyecto-nuevo', on: { click: abrirAlta } }, icono(MAS, 14), t('Crear el primero')));
       return;
     }
-    estado.detalle = await api(`/api/proyecto?nombre=${encodeURIComponent(estado.elegido)}`);
+    const elegido = estado.elegido;
+    const detalle = await api(`/api/proyecto?nombre=${encodeURIComponent(elegido)}`);
+    const costes = await api('/api/coste').catch((error) => { if (error instanceof SinLlave) throw error; return { proyectos: {} }; });
+    // Mientras llegaba se ha pasado a otro proyecto: lo pinta su propia carga. Pintar este taparía el elegido.
+    if (estado.elegido !== elegido) return;
+    estado.detalle = detalle;
+    estado.costes = costes.proyectos;
     if (!estado.detalle.sesiones.some((sesion) => sesion.id === estado.sesion)) estado.sesion = null;
-    estado.costes = (await api('/api/coste').catch((error) => { if (error instanceof SinLlave) throw error; return { proyectos: {} }; })).proyectos;
     cargarCuota().catch(() => {});
     pintarTodo();
     vigilar();
@@ -1811,11 +1816,19 @@ async function elegir(nombre) {
   estado.anteriores = false;
   if (dialogo.open) dialogo.close();
   guardado('managents-proyecto', nombre);
+  if (escena) escena.despedir();
   try {
     await cargar();
+    if (estado.elegido !== nombre) return;
     for (const zona of cabina.querySelectorAll('[data-desplaza]')) zona.scrollTop = 0;
     window.scrollTo(0, 0);
   } catch (error) {
+    if (estado.elegido !== nombre) return;
+    // Sigue a la vista el de antes: que se pueda volver a pulsar el que ha fallado.
+    if (estado.detalle) {
+      estado.elegido = estado.detalle.nombre;
+      pintarTodo();
+    }
     fallo(error);
   }
 }
