@@ -277,22 +277,23 @@ function indicadores(d) {
   const abiertas = d.tareas.filter((tarea) => !tarea.hecha);
   const coste = d.sesiones.reduce((suma, sesion) => suma + (sesion.coste || 0), 0);
   const etiqueta = (texto) => h('p', { clase: 'text-xs text-tinta-3' }, texto);
-  const cifra = (texto) => h('p', { clase: 'font-titulo text-3xl leading-none tabular-nums' }, texto);
+  const cifra = (texto) => h('p', { clase: 'font-titulo text-[length:min(1.875rem,13.5cqi)] leading-none tabular-nums' }, texto);
 
   const porAmbito = new Map();
   for (const tarea of abiertas) porAmbito.set(tarea.ambito || t('Sin ámbito'), (porAmbito.get(tarea.ambito || t('Sin ámbito')) || 0) + 1);
   const tonos = ['bg-enlace', 'bg-violeta', 'bg-oro', 'bg-tinta-3'];
   const reparto = h('div', { clase: 'mt-2.5 flex h-1.5 gap-0.5 overflow-hidden rounded-full' });
-  const claves = h('p', { clase: 'mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-tinta-2' });
+  const claves = h('p', { clase: 'mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-xs wrap-anywhere text-tinta-2' });
   [...porAmbito].forEach(([ambito, cuantas], i) => {
     const tramo = h('span', { clase: `rounded-full ${tonos[Math.min(i, tonos.length - 1)]}` });
     tramo.style.flexGrow = cuantas;
     reparto.append(tramo);
     claves.append(h('span', { clase: 'inline-flex items-center gap-1.5' },
-      h('span', { clase: `size-1.5 rounded-full ${tonos[Math.min(i, tonos.length - 1)]}` }), `${ambito} ${cuantas}`));
+      h('span', { clase: `size-1.5 shrink-0 rounded-full ${tonos[Math.min(i, tonos.length - 1)]}` }), `${ambito} ${cuantas}`));
   });
 
-  return h('div', { clase: 'mt-4 grid grid-cols-2 gap-2.5' },
+  // Dos columnas solo si caben las palabras largas («Producción», «Development»): el corte va en rem para que cuente la letra.
+  return h('div', { clase: 'mt-4 @container' }, h('div', { clase: 'grid grid-cols-1 gap-2.5 @min-[17rem]:grid-cols-2', 'data-indicadores': d.nombre },
     h('div', { clase: TARJETA },
       etiqueta(t('Sesiones')),
       h('div', { clase: 'mt-1 flex items-center justify-between gap-2' }, cifra(d.sesiones.length), rosco(pesadas, d.sesiones.length)),
@@ -302,22 +303,22 @@ function indicadores(d) {
       etiqueta(t('Tareas abiertas')),
       h('div', { clase: 'mt-1' }, cifra(abiertas.length)),
       abiertas.length > 0 ? [reparto, claves] : h('p', { clase: 'mt-1.5 text-xs text-tinta-2' }, d.tiene_ficha ? t('Nada pendiente') : t('Sin ficha'))),
-    d.sesiones.length > 0 && h('div', { clase: `${TARJETA} col-span-2` },
+    d.sesiones.length > 0 && h('div', { clase: `${TARJETA} col-span-full` },
       etiqueta(t('Coste de estas sesiones')),
-      h('div', { clase: 'mt-1 flex items-end justify-between gap-3' },
-        h('div', { clase: 'whitespace-nowrap' }, cifra(enDolares(coste))), barrasDeCoste(d.sesiones))),
-    acumulado(estado.costes[d.nombre], etiqueta, cifra));
+      h('div', { clase: 'mt-1 flex flex-wrap items-end justify-between gap-3' },
+        h('div', {}, cifra(enDolares(coste))), barrasDeCoste(d.sesiones))),
+    acumulado(estado.costes[d.nombre], etiqueta, cifra)));
 }
 
 // El libro de coste: lo gastado en el proyecto aunque ya no estén las sesiones.
 function acumulado(libro, etiqueta, cifra) {
   if (!libro) return null;
   const meses = Object.entries(libro.por_mes).sort().slice(-3).reverse()
-    .map(([mes, datos]) => h('span', { clase: 'whitespace-nowrap' }, `${mes} ${enDolares(datos.coste)}`));
-  return h('div', { clase: `${TARJETA} col-span-2`, title: t('Del libro de coste de ManAgents: no se pierde al borrar sesiones') },
+    .map(([mes, datos]) => h('span', {}, `${mes} ${enDolares(datos.coste)}`));
+  return h('div', { clase: `${TARJETA} col-span-full`, title: t('Del libro de coste de ManAgents: no se pierde al borrar sesiones') },
     etiqueta(t('Coste acumulado')),
     h('div', { clase: 'mt-1 flex flex-wrap items-end justify-between gap-3' },
-      h('div', { clase: 'whitespace-nowrap' }, cifra(enDolares(libro.coste))),
+      h('div', {}, cifra(enDolares(libro.coste))),
       h('p', { clase: 'ml-auto flex flex-col text-right text-xs text-tinta-2' }, meses,
         libro.sin_precio && h('span', {}, t('y tokens sin precio')))));
 }
