@@ -457,6 +457,9 @@ o posteriores.
   `cabecera.rs`, `identidad.rs` (la columna del proyecto), `sesiones.rs` (el centro), `notas.rs` y `vivo.rs`. Las ventanas de
   encima parten de `dialogo.rs`: `alta.rs`, `baja.rs`, `reglas.rs` y `registro.rs` (registros e informes). Los colores y
   tamaños, en `estilo.css`: la letra va un 8 % mayor que el número de la web porque allí la agranda `size-adjust`.
+- Con la ventana estrecha ceden las columnas y la cabecera (`ventana.rs` · `estrecha`). Si la cabecera pide más ancho del que
+  hay, GTK agranda todo el contenido y se sale por la derecha: por eso la cuota se queda en sus porcentajes, luego sobra
+  el nombre y al final la cuota entera. Lo que pide en cada corte lo mide una prueba de `cabecera.rs`.
 - La escena (`escena.rs` y `escena.glsl`) llena la ventana por detrás de todo y centra el sistema en el hueco del visor, con
   la cámara, las semillas y los colores de la web. Bajo los paneles no pinta estrellas, porque GTK no desenfoca lo de detrás.
   Con poco alto se queda solo el cielo, y en el modo sesión no se pinta.

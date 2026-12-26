@@ -72,7 +72,7 @@ Cambia a propósito:
 - [x] Órbita en vivo: aro, umbral, 12 lunas, 6 rombos y rótulos
 - [x] Apagarla; sin gráfica, medidor plano; quieta con «reducir movimiento» y si la ventana no se ve
 - [x] Baja sola de resolución si el equipo va justo
-- [ ] En una pantalla de 1000 px de ancho, con una sesión abierta, «En vivo» se sale por la derecha (la cabina cabe)
+- [x] En una pantalla de 1000 px de ancho, con una sesión abierta, cabe todo: antes la cabecera se salía y arrastraba «En vivo»
 
 ## Diferencias a propósito
 
@@ -80,4 +80,5 @@ Cambia a propósito:
 - La escena se apaga con un botón, no con la dirección. Si se arrancó apagada, vuelve la próxima vez que se abre.
 - El planeta de la órbita en vivo no lleva los velos tenues que giran en la web.
 - Si llega una skill con los seis rombos puestos, ocupa el sitio del que se va; en la web cae encima de otro.
+- Con la ventana estrecha y una sesión abierta, la cuota se queda en sus porcentajes; las horas, al apuntarla. En la web pasa a otra línea.
 - En una pantalla densa el tope de resolución es el mismo que en la web, vez y media, pero al volver a la cabina prueba a subir.
