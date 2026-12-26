@@ -18,6 +18,8 @@ pub struct Recuerdo {
     pub ancha: bool,
     /// Lo que enseña la columna de una sesión: vivo o tareas.
     pub cara: Option<String>,
+    /// Lo que enseñan las notas en la cabina: tareas, bitacora o ficha.
+    pub pestana: Option<String>,
 }
 
 pub fn fichero(demo: bool) -> PathBuf {

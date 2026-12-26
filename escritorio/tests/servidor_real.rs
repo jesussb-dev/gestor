@@ -9,7 +9,7 @@ use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use escritorio::datos::{Abierta, Detalle, Proyectos};
+use escritorio::datos::{Abierta, Archivadas, Baja, Cambiadas, Costes, Detalle, Proyectos, Reglas};
 use escritorio::encuentro::{conectar, reencontrar, Servidor};
 use escritorio::flujo::{seguir, Aviso, Suceso};
 use escritorio::http::{con_consulta, Cliente, Fallo};
@@ -34,6 +34,9 @@ impl Demo {
             .args(["--demo", "--escritorio", "--encuentro"])
             .arg(carpeta.join("panel.json"))
             .envs([("LC_ALL", "es_ES.UTF-8"), ("TMPDIR", carpeta.to_str().unwrap()), ("PYTHONDONTWRITEBYTECODE", "1")])
+            // Para el primer commit de un proyecto nuevo, sin depender de la configuración de quien prueba.
+            .envs(["AUTHOR", "COMMITTER"].map(|quien| (format!("GIT_{quien}_NAME"), "Prueba")))
+            .envs(["AUTHOR", "COMMITTER"].map(|quien| (format!("GIT_{quien}_EMAIL"), "prueba@example.org")))
             .stdout(Stdio::null())
             .process_group(0)
             .spawn()
@@ -210,4 +213,82 @@ fn si_se_arranca_otro_se_pasa_a_el_sin_cerrar_la_ventana() {
     assert!(cliente.habla_con(nuevo.apuntado.puerto, &nuevo.apuntado.llave));
     assert!(cliente.pedir::<Proyectos>("/api/proyectos").is_ok());
     std::fs::remove_file(&fichero).unwrap();
+}
+
+fn detalle(cliente: &Cliente, nombre: &str) -> Detalle {
+    cliente.pedir(&con_consulta("/api/proyecto", &[("nombre", nombre)])).unwrap()
+}
+
+#[test]
+fn marcar_archivar_y_una_tarea_que_ha_cambiado() {
+    let demo = Demo::nueva("tareas");
+    let cliente = demo.servidor().cliente;
+    let faro = detalle(&cliente, "Faro");
+    let fichero = Path::new(faro.notas.as_ref().unwrap()).join("Tareas.md");
+    let (tarea, archivadas) = (faro.tareas.iter().find(|tarea| !tarea.hecha).unwrap(), faro.archivadas);
+    let marcar = |texto: &str| {
+        let cuerpo = json!({"proyecto": "Faro", "linea": tarea.linea, "texto": texto, "hecha": true});
+        cliente.mandar::<Cambiadas>("/api/tarea", &cuerpo)
+    };
+
+    let antes = std::fs::read_to_string(&fichero).unwrap();
+    assert!(matches!(marcar("otra cosa"), Err(Fallo::DelServidor { estado: 409, .. })));
+    assert_eq!(std::fs::read_to_string(&fichero).unwrap(), antes, "no se escribe nada");
+
+    let marcadas = marcar(&tarea.texto).unwrap();
+    assert!(marcadas.tareas.iter().any(|una| una.texto == tarea.texto && una.hecha));
+
+    let hechas = marcadas.tareas.iter().filter(|una| una.hecha).count() as u32;
+    let quedan: Cambiadas = cliente.mandar("/api/archivar", &json!({"proyecto": "Faro"})).unwrap();
+    assert_eq!((quedan.movidas, quedan.archivadas), (Some(hechas), Some(archivadas + hechas)));
+    assert!(quedan.tareas.iter().all(|una| !una.hecha));
+    let todas: Archivadas = cliente.pedir(&con_consulta("/api/archivadas", &[("nombre", "Faro")])).unwrap();
+    assert_eq!(todas.archivadas.len() as u32, archivadas + hechas);
+    assert!(todas.archivadas.iter().any(|una| una.texto == tarea.texto && !una.fecha.is_empty()));
+}
+
+#[test]
+fn borrar_una_conversacion_no_quita_su_gasto_del_libro() {
+    let demo = Demo::nueva("borrar");
+    let cliente = demo.servidor().cliente;
+    let gastado = || cliente.pedir::<Costes>("/api/coste").unwrap().proyectos["Faro"].coste;
+    let (antes, faro) = (gastado(), detalle(&cliente, "Faro"));
+    let suya = faro.sesiones.iter().find(|sesion| sesion.borrable && sesion.coste.is_some()).unwrap();
+    cliente.mandar::<Value>("/api/borrar", &json!({"proyecto": "Faro", "sesion": suya.id})).unwrap();
+    assert!(detalle(&cliente, "Faro").sesiones.iter().all(|sesion| sesion.id != suya.id));
+    assert_eq!(gastado(), antes);
+}
+
+#[test]
+fn crear_un_proyecto_y_borrarlo_con_su_nombre() {
+    let demo = Demo::nueva("alta");
+    let cliente = demo.servidor().cliente;
+    let crear = |nombre: &str| {
+        let cuerpo = json!({"proyecto": nombre, "resumen": "Una prueba", "tarea": ""});
+        cliente.mandar::<Value>("/api/proyecto", &cuerpo)
+    };
+    assert!(matches!(crear("faro"), Err(Fallo::DelServidor { estado: 409, .. })));
+    let nombre = "Muelle 2";
+    assert_eq!(crear(nombre).unwrap()["proyecto"], nombre);
+
+    let baja: Baja = cliente.pedir(&con_consulta("/api/baja", &[("nombre", nombre)])).unwrap();
+    assert_eq!((baja.proyecto.as_str(), baja.impedimentos.len()), (nombre, 0));
+    let borrar = |confirmacion: &str| {
+        cliente.mandar::<Value>("/api/baja", &json!({"proyecto": nombre, "confirmacion": confirmacion})).map(|_| ())
+    };
+    assert!(matches!(borrar("otro"), Err(Fallo::DelServidor { .. })));
+    assert!(Path::new(baja.carpeta.as_ref().unwrap()).exists());
+    borrar(nombre).unwrap();
+    assert!(!Path::new(baja.carpeta.as_ref().unwrap()).exists());
+    let quedan: Proyectos = cliente.pedir("/api/proyectos").unwrap();
+    assert!(quedan.proyectos.iter().all(|proyecto| proyecto.nombre != nombre));
+}
+
+#[test]
+fn las_reglas_de_un_proyecto_se_leen_sin_poner_nada() {
+    let demo = Demo::nueva("reglas");
+    let cliente = demo.servidor().cliente;
+    let reglas: Reglas = cliente.pedir(&con_consulta("/api/reglas", &[("nombre", "Faro")])).unwrap();
+    assert_eq!((reglas.proyecto.as_str(), reglas.activas), ("Faro", false));
+    assert!(reglas.desactivar.ends_with(" Faro") && !reglas.controles.is_empty(), "{reglas:?}");
 }

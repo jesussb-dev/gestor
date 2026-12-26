@@ -40,6 +40,11 @@ pub struct Detalle {
     pub arranque: Option<Arranque>,
     pub seguir_por: Option<SeguirPor>,
     pub actualizada: Option<String>,
+    /// La carpeta de la bóveda, si tiene ficha.
+    pub notas: Option<String>,
+    /// Las listas de sesiones que no se pudieron leer.
+    #[serde(default)]
+    pub aviso_sesiones: Vec<String>,
     /// Con qué se puede abrir una sesión nueva, y lo que hay en el equipo pero no se puede usar.
     pub herramientas: Vec<Herramienta>,
     /// La que se usa si no se elige otra.
@@ -61,7 +66,7 @@ impl Detalle {
     pub fn en_lista(&self) -> Vec<Sesion> {
         let suya = |hilo: &Hilo| {
             let ultima = self.sesiones.iter().find(|sesion| sesion.id == hilo.sesion)?;
-            Some(Sesion { coste: hilo.coste, ..ultima.clone() })
+            Some(Sesion { coste: hilo.coste, enlazadas: hilo.sesiones, ..ultima.clone() })
         };
         self.planetas.iter().filter_map(suya).collect()
     }
@@ -84,6 +89,12 @@ pub struct Sesion {
     pub herramienta: String,
     /// El de su planeta: el mismo para las que enlaza `/clear`.
     pub hilo: String,
+    /// Su herramienta sabe borrarla.
+    #[serde(default)]
+    pub borrable: bool,
+    /// En la lista, cuántas enlaza `/clear` en su hilo.
+    #[serde(skip)]
+    pub enlazadas: u32,
 }
 
 /// Una sesión recién abierta aún no tiene título.
@@ -135,6 +146,78 @@ pub struct Tarea {
     pub hecha: bool,
     pub auto: bool,
     pub revisar: bool,
+}
+
+/// Lo que contesta marcar una tarea o archivar las hechas.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Cambiadas {
+    pub tareas: Vec<Tarea>,
+    pub archivadas: Option<u32>,
+    pub movidas: Option<u32>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Archivadas {
+    pub archivadas: Vec<Archivada>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Archivada {
+    /// Vacía si se apuntó a mano sin ella.
+    pub fecha: String,
+    pub texto: String,
+}
+
+/// Qué se borraría con un proyecto, qué conviene saber antes y qué lo impide.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Baja {
+    pub proyecto: String,
+    pub carpeta: Option<String>,
+    pub notas: Option<String>,
+    pub impedimentos: Vec<String>,
+    pub avisos: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Reglas {
+    pub proyecto: String,
+    pub controles: Vec<Control>,
+    pub reglas: Vec<Regla>,
+    /// Por qué no se pueden leer las reglas, si hay una mal escrita.
+    pub rota: String,
+    pub activas: bool,
+    /// Activar pondría algo.
+    pub falta: bool,
+    /// La orden que quita los controles.
+    pub desactivar: String,
+    /// Recién activadas, qué se ha puesto.
+    #[serde(default)]
+    pub hecho: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Control {
+    pub nombre: String,
+    /// `None`: no se exige.
+    pub puesto: Option<bool>,
+    pub detalle: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Regla {
+    pub id: String,
+    pub skill: String,
+    pub tipo: String,
+    pub motivo: String,
+    pub cuando: String,
+    pub quien: String,
+    pub ficheros: Vec<String>,
+    pub patron: String,
+    pub salta: Vec<String>,
+    pub no_salta: Vec<String>,
+    pub puesta: bool,
+    /// La orden que la apaga.
+    pub apagar: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -304,6 +387,8 @@ mod pruebas {
             rama: String::new(),
             herramienta: "claude-code".into(),
             hilo: hilo.into(),
+            borrable: true,
+            enlazadas: 1,
         };
         let lista = [una("a", "a"), una("b", "a"), una("c", "c")];
         assert_eq!(planeta_de(&lista, "b", None), "a");
@@ -324,8 +409,8 @@ mod pruebas {
             "herramientas": [], "herramienta": "claude-code",
         }))
         .unwrap();
-        let filas: Vec<_> = detalle.en_lista().into_iter().map(|s| (s.id, s.hilo, s.coste)).collect();
-        assert_eq!(filas, [("b".into(), "a".into(), Some(3.0))]);
+        let filas: Vec<_> = detalle.en_lista().into_iter().map(|s| (s.id, s.hilo, s.coste, s.enlazadas)).collect();
+        assert_eq!(filas, [("b".into(), "a".into(), Some(3.0), 2)]);
     }
 
     #[test]

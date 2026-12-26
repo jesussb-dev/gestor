@@ -38,20 +38,20 @@ Cambia a propósito:
 
 ## Proyecto
 
-- [ ] Lista de proyectos con tareas abiertas, «sin ficha» y carpeta que falta
-- [ ] Nombre, resumen (en su idioma), estado, ruta y tamaño del resumen de arranque
-- [ ] «Por dónde seguir» y salto a su entrada de la bitácora; sin ficha, «Crear ficha»
-- [ ] Indicadores: gasto por sesión, acumulado del libro y tokens sin precio
-- [ ] Sesiones por recientes, contexto o coste, con su barra, el umbral y la herramienta si no es Claude Code
-- [ ] Borrar una conversación con confirmación en el sitio; nunca la que está abierta
-- [ ] Tareas por ámbito: número de las que entran en el resumen, casilla, detalle, punteros, `#auto` y `#revisar`
-- [ ] Marcar una tarea cuya línea ha cambiado no escribe nada y lo dice
-- [ ] Archivar las hechas y ver las archivadas por fecha
-- [ ] Bitácora con sus campos en cualquier idioma, y ficha en Markdown
-- [ ] Buscador sin tildes ni mayúsculas en tareas y sesiones; Escape lo quita y devuelve el foco
-- [ ] Crear un proyecto, con «Definirlo con Claude»
-- [ ] Borrar un proyecto: impedimentos, avisos y escribir el nombre
-- [ ] Reglas: controles, activar, encender una y las órdenes para copiar
+- [x] Lista de proyectos con tareas abiertas, «sin ficha» y carpeta que falta
+- [x] Nombre, resumen (en su idioma), estado, ruta y tamaño del resumen de arranque
+- [x] «Por dónde seguir» y salto a su entrada de la bitácora; sin ficha, «Crear ficha»
+- [x] Indicadores: gasto por sesión, acumulado del libro y tokens sin precio
+- [x] Sesiones por recientes, contexto o coste, con su barra, el umbral y la herramienta si no es Claude Code
+- [x] Borrar una conversación con confirmación en el sitio; nunca la que está abierta
+- [x] Tareas por ámbito: número de las que entran en el resumen, casilla, detalle, punteros, `#auto` y `#revisar`
+- [x] Marcar una tarea cuya línea ha cambiado no escribe nada y lo dice
+- [x] Archivar las hechas y ver las archivadas por fecha
+- [x] Bitácora con sus campos en cualquier idioma, y ficha en Markdown
+- [x] Buscador sin tildes ni mayúsculas en tareas y sesiones; Escape lo quita y devuelve el foco
+- [x] Crear un proyecto, con «Definirlo con Claude»
+- [x] Borrar un proyecto: impedimentos, avisos y escribir el nombre
+- [x] Reglas: controles, activar, encender una y las órdenes para copiar
 
 ## Trabajo en marcha
 

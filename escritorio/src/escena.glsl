@@ -127,6 +127,7 @@ uniform vec4 uSitio;
 uniform vec4 uGiro;      // inclinación en x y en z, vuelta sobre sí mismo y si lleva anillos
 uniform vec4 uClase;     // tipo (gaseoso, rocoso, helado), semilla, si está abierta en el panel y cuánto se realza
 uniform vec3 uA, uB, uC, uAstro;
+uniform float uAtenuado; // cuánto se apaga porque no es de los que se buscan
 out vec4 sale;
 
 vec3 superficie(vec3 p) {
@@ -160,10 +161,10 @@ void main() {
 
   float fuera = max(paso, 1.0) / 1.17;
   float aire = pow(clamp(sqrt(max(1.0 - fuera * fuera, 0.0)) / 0.5, 0.0, 1.0), 4.4) * 1.08;
-  vec3 brillo = uB * aire * (1.0 + 1.06 * uClase.w);
+  vec3 brillo = uB * aire * (1.0 + 1.06 * uClase.w) * (1.0 - 0.85 * uAtenuado);
   float h = (paso - 1.196) / 1.104; // el halo de una sesión abierta
   float halo = h < 0.45 ? 2.0 * h : h < 0.62 ? mix(0.9, 0.25, (h - 0.45) / 0.17) : 0.25 * (1.0 - h) / 0.38;
-  brillo += vec3(0.107, 0.578, 0.479) * 1.5 * uClase.z * clamp(halo, 0.0, 1.0);
+  brillo += vec3(0.107, 0.578, 0.479) * 1.5 * uClase.z * clamp(halo, 0.0, 1.0) * (1.0 - 0.8 * uAtenuado);
   vec4 total = vec4(revelar(brillo), 0.0);
 
   vec2 cx = vec2(cos(uGiro.x), sin(uGiro.x)), cz = vec2(cos(uGiro.y), sin(uGiro.y));
@@ -175,7 +176,7 @@ void main() {
     float corta = dot(hasta, eje) / dot(vista, eje);
     float r = length(vista * corta - hasta) / radio, u = (r - 1.5) / 0.95;
     float bandas = 0.6 * noise(vec3(r * 20.0, uClase.y, 0.0)) + 0.4 * noise(vec3(r * 57.0, uClase.y * 2.0, 1.0));
-    float a = smoothstep(0.0, 0.07, u) * smoothstep(1.0, 0.9, u) * smoothstep(0.025, 0.06, abs(u - 0.58)) * (0.3 + 0.7 * bandas);
+    float a = smoothstep(0.0, 0.07, u) * smoothstep(1.0, 0.9, u) * smoothstep(0.025, 0.06, abs(u - 0.58)) * (0.3 + 0.7 * bandas) * (1.0 - 0.85 * uAtenuado);
     anillos = vec4(revelar(mix(uB, uC, bandas) * (0.6 + 0.5 * bandas)), a * 0.9);
     delante = corta < t || paso > 1.0;
   }
@@ -190,7 +191,7 @@ void main() {
     float limbo = pow(1.0 - max(dot(n, -vista), 0.0), 2.6);
     vec3 suelo = superficie(p);
     vec3 color = suelo * uClase.w * 0.6 + suelo * (0.16 + 1.2 * dia) * mix(vec3(1.0), uAstro, 0.22) + uB * limbo * (0.45 + 1.1 * dia);
-    total = encima(total, revelar(color), disco);
+    total = encima(total, revelar(color * (1.0 - 0.82 * uAtenuado)), disco);
   }
   if (delante) total = encima(total, anillos.rgb, anillos.a);
   sale = total;

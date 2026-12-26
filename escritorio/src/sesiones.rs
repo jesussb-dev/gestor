@@ -1,17 +1,19 @@
 //! El centro de la cabina: el hueco por el que se ve la escena, con su leyenda, y debajo las sesiones del proyecto.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::{Rc, Weak};
+use std::time::Duration;
 
 use adw::prelude::*;
 
+use crate::cabecera::nombre_de_herramienta;
 use crate::datos::{Coste, Detalle, Herramienta, Hilo, Servicio, Sesion};
 use crate::escena::Escena;
-use crate::idioma::{cifra, en_dolares, en_miles, t, t_con};
+use crate::idioma::{cifra, coincide, en_dolares, en_miles, t, t_con};
 use crate::piezas::{
-    boton, boton_con, boton_de_icono, color, columna, cuenta, etiqueta, fila, franja, icono, luz, medidor, muelle, parrafo,
-    pintar_redondo, recortada, trazos, vaciar, Lienzo, CORAL, ORO, TINTA_2, TINTA_3, VERDE,
+    boton, boton_con, boton_de_icono, buscar_por_nombre, color, columna, cuenta, etiqueta, fila, franja, icono, luz, medidor,
+    muelle, parrafo, pintar_redondo, recortada, trazos, vaciar, Lienzo, CORAL, ORO, TINTA_2, TINTA_3, VERDE,
 };
 use crate::tiempo::cuando;
 use crate::ventana::{Accion, Acciones};
@@ -48,6 +50,12 @@ fn ordenar(sesiones: &[Sesion], orden: Orden) -> Vec<Sesion> {
     puestas
 }
 
+/// Lo que mira el buscador de cada sesión: también encuentra «opencode».
+pub fn texto_de(sesion: &Sesion) -> String {
+    let otra = if sesion.herramienta == "claude-code" { "" } else { nombre_de_herramienta(&sesion.herramienta) };
+    format!("{} {} {otra}", sesion.titulo, sesion.rama)
+}
+
 /// El contexto que llena un medidor: el mayor de todas, y como poco dos umbrales.
 pub fn maximo_de(sesiones: &[Sesion], aviso: u64) -> f64 {
     sesiones.iter().filter_map(|sesion| sesion.contexto).fold(2 * aviso, u64::max) as f64
@@ -57,6 +65,8 @@ pub fn maximo_de(sesiones: &[Sesion], aviso: u64) -> f64 {
 const FILAS: (i32, i32) = (14, 13);
 /// Desde este ancho, cada sesión va en una sola línea.
 const ANCHO_DE_UNA_LINEA: f64 = 768.0;
+/// Lo que se espera a que se confirme un borrado antes de quitar la pregunta.
+const CONFIRMAR: Duration = Duration::from_secs(30);
 
 pub struct Centro {
     pub nodo: gtk::Grid,
@@ -64,6 +74,8 @@ pub struct Centro {
     pub leyenda: gtk::Box,
     pub panel: gtk::Box,
     umbral: gtk::Label,
+    /// Lo que no se pudo leer: la lista sigue con lo demás.
+    avisos: gtk::Box,
     lista: Rc<Lista>,
 }
 
@@ -101,6 +113,10 @@ pub struct Lista {
     elegida: RefCell<Option<String>>,
     filas: RefCell<HashMap<String, Fila>>,
     planetas: RefCell<Vec<Hilo>>,
+    busqueda: RefCell<String>,
+    /// La conversación que se ha pedido borrar y espera el sí, y cuántas veces se ha pedido: cada una caduca por su lado.
+    borrando: RefCell<Option<String>>,
+    peticiones: Cell<u64>,
     escena: RefCell<Weak<Escena>>,
 }
 
@@ -172,6 +188,9 @@ impl Centro {
             elegida: RefCell::default(),
             filas: RefCell::default(),
             planetas: RefCell::default(),
+            busqueda: RefCell::default(),
+            borrando: RefCell::default(),
+            peticiones: Cell::new(0),
             escena: RefCell::default(),
         });
         let mut primero: Option<gtk::ToggleButton> = None;
@@ -198,7 +217,9 @@ impl Centro {
             .vexpand(true)
             .min_content_height(90)
             .build();
-        let dentro = columna(0, &[cabecera.upcast_ref(), desplaza.upcast_ref()]);
+        let avisos = columna(0, &[]);
+        avisos.add_css_class("avisos-de-sesiones");
+        let dentro = columna(0, &[cabecera.upcast_ref(), avisos.upcast_ref(), desplaza.upcast_ref()]);
         let mide = adw::BreakpointBin::builder().child(&dentro).width_request(380).height_request(150).build();
         let ancha = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
             adw::BreakpointConditionLengthType::MinWidth,
@@ -235,7 +256,7 @@ impl Centro {
             visor.set_margin_bottom(7);
         }
         nodo.attach(&panel, 0, FILAS.0, 1, FILAS.1);
-        Centro { nodo, visor, leyenda, panel, umbral, lista }
+        Centro { nodo, visor, leyenda, panel, umbral, avisos, lista }
     }
 
     /// Lo que se apunta o se elige en la escena se marca en la lista, y al revés.
@@ -249,10 +270,24 @@ impl Centro {
         self.visor.set_visible(!plegado);
     }
 
+    /// Solo las sesiones que contienen ese texto; las demás se atenúan en la escena.
+    pub fn buscar(&self, busqueda: &str) {
+        self.lista.busqueda.replace(busqueda.into());
+        self.lista.pintar();
+    }
+
     pub fn pintar(&self, contenido: &Contenido) {
         let Contenido { detalle, aviso, abiertas, .. } = *contenido;
         self.umbral.set_label(&t_con("Anillo dorado: {tokens} tokens", &[("tokens", &en_miles(aviso))]));
+        vaciar(&self.avisos);
+        self.avisos.set_visible(!detalle.aviso_sesiones.is_empty());
+        for aviso in &detalle.aviso_sesiones {
+            self.avisos.append(&parrafo(&gtk::glib::markup_escape_text(aviso), &["chico", "coral"]));
+        }
         let otro = self.lista.proyecto.replace(detalle.nombre.clone()) != detalle.nombre;
+        if otro {
+            self.lista.borrando.replace(None);
+        }
         // La elegida puede haber dejado paso a otra con un `/clear`: se sigue en su hilo.
         let en_su_hilo = |id: String| {
             let hilo = &detalle.sesiones.iter().find(|sesion| sesion.id == id)?.hilo;
@@ -311,7 +346,74 @@ impl Lista {
         self.en_la_escena(|escena| escena.seleccionar(planeta.as_deref()));
     }
 
+    /// La primera pulsación pregunta en el sitio; si no se contesta, la pregunta se quita sola.
+    fn pedir_borrar(self: &Rc<Self>, id: &str) {
+        self.borrando.replace(Some(id.into()));
+        let peticion = self.peticiones.get() + 1;
+        self.peticiones.set(peticion);
+        let suya = Rc::downgrade(self);
+        gtk::glib::timeout_add_local_once(CONFIRMAR, move || {
+            if let Some(lista) = suya.upgrade().filter(|lista| lista.peticiones.get() == peticion) {
+                lista.dejar_de_borrar();
+            }
+        });
+        self.pintar();
+        self.enfocar(&format!("borrar-{id}"));
+    }
+
+    fn dejar_de_borrar(self: &Rc<Self>) {
+        if self.borrando.take().is_some() {
+            self.pintar();
+        }
+    }
+
+    fn enfocar(&self, nombre: &str) {
+        if let Some(suyo) = buscar_por_nombre(self.caja.upcast_ref(), nombre) {
+            suyo.grab_focus();
+        }
+    }
+
+    fn pregunta(self: &Rc<Self>, sesion: &Sesion) -> gtk::Widget {
+        let mut texto =
+            t("¿Borrar esta conversación? No se puede deshacer: ya no se podrá reanudar. Su coste sigue en el libro.");
+        if sesion.enlazadas > 1 {
+            texto = format!("{texto} {}", t("Se borra solo la última: aquí quedará la de antes de su /clear."));
+        }
+        let texto = parrafo(&gtk::glib::markup_escape_text(&texto), &["chico", "secundario"]);
+        texto.set_hexpand(true);
+        let (suya, id) = (Rc::downgrade(self), sesion.id.clone());
+        let borrar = boton(Some(trazos::PAPELERA), &t("Borrar"), &["boton", "de-peligro"], move || {
+            if let Some(lista) = suya.upgrade() {
+                lista.dejar_de_borrar();
+                (lista.acciones)(Accion::Borrar(id.clone()));
+            }
+        });
+        borrar.set_widget_name(&format!("borrar-{}", sesion.id));
+        let (suya, id) = (Rc::downgrade(self), sesion.id.clone());
+        let cancelar = boton_con(&etiqueta(&t("Cancelar"), &["enlazado"]), &["suelto"], move || {
+            if let Some(lista) = suya.upgrade() {
+                lista.dejar_de_borrar();
+                lista.enfocar(&format!("pedir-borrar-{id}"));
+            }
+        });
+        let hecha = fila(9, &[texto.upcast_ref(), borrar.upcast_ref(), cancelar.upcast_ref()]);
+        hecha.add_css_class("recuadro");
+        hecha.add_css_class("de-coral");
+        hecha.set_margin_top(7);
+        hecha.upcast()
+    }
+
+    /// Al volver a pintar, el teclado se queda en el mismo botón, si estaba en uno de la lista.
     fn pintar(self: &Rc<Self>) {
+        let foco = self.caja.root().and_then(|raiz| raiz.focus()).filter(|foco| foco.is_ancestor(&self.caja));
+        let foco = foco.map(|foco| foco.widget_name());
+        self.poner_filas();
+        if let Some(foco) = foco {
+            self.enfocar(&foco);
+        }
+    }
+
+    fn poner_filas(self: &Rc<Self>) {
         let datos = self.datos.borrow();
         let Some((sesiones, aviso, abiertas)) = datos.as_ref() else { return };
         vaciar(&self.caja);
@@ -325,9 +427,22 @@ impl Lista {
             self.caja.append(&parrafo(&texto, &["texto", "secundario", "vacio"]));
             return;
         }
-        self.cuantas.append(&cuenta(sesiones.len()));
+        let busqueda = self.busqueda.borrow();
+        let halladas: Vec<Sesion> = sesiones.iter().filter(|sesion| coincide(&texto_de(sesion), &busqueda)).cloned().collect();
+        let suyos: HashSet<String> = halladas.iter().map(|sesion| sesion.hilo.clone()).collect();
+        self.en_la_escena(|escena| escena.filtrar((!busqueda.is_empty()).then_some(suyos)));
+        self.cuantas.append(&if busqueda.is_empty() {
+            cuenta(sesiones.len())
+        } else {
+            cuenta(t_con("{n} de {total}", &[("n", &halladas.len()), ("total", &sesiones.len())]))
+        });
+        if halladas.is_empty() {
+            let texto = t_con("Ninguna sesión contiene «{busqueda}».", &[("busqueda", &*busqueda)]);
+            self.caja.append(&parrafo(&gtk::glib::markup_escape_text(&texto), &["texto", "secundario", "vacio"]));
+            return;
+        }
         let maximo = maximo_de(sesiones, *aviso);
-        for sesion in ordenar(sesiones, self.orden.get()) {
+        for sesion in ordenar(&halladas, self.orden.get()) {
             self.caja.append(&self.una(&sesion, *aviso, maximo, abiertas));
         }
     }
@@ -347,7 +462,7 @@ impl Lista {
             &[fila(4, &[icono(trazos::RELOJ, 12).upcast_ref(), etiqueta(&cuando(&sesion.fecha), &[]).upcast_ref()]).upcast_ref()],
         );
         if sesion.herramienta != "claude-code" {
-            let suya = etiqueta(crate::cabecera::nombre_de_herramienta(&sesion.herramienta), &["de-herramienta"]);
+            let suya = etiqueta(nombre_de_herramienta(&sesion.herramienta), &["de-herramienta"]);
             datos.append(&suya);
         }
         if !sesion.rama.is_empty() {
@@ -391,11 +506,19 @@ impl Lista {
             rejilla.attach(&contexto, 1, 1, 2, 1);
         }
         let botones = botones_de_reanudar(sesion, abiertas, &self.acciones);
-        if !abiertas.contains_key(&sesion.hilo) {
-            let suyas = self.acciones.clone();
-            let rotulo = t("Borrar esta conversación");
-            botones
-                .append(&boton_de_icono(trazos::PAPELERA, 13, &rotulo, &["boton", "de-icono"], move || suyas(Accion::Pendiente)));
+        // Solo las de una herramienta que sabe borrarlas, y no la que está abierta en el panel.
+        let se_borra = sesion.borrable && !abiertas.contains_key(&sesion.hilo);
+        if se_borra {
+            let (suya, id) = (Rc::downgrade(self), sesion.id.clone());
+            let pedir = move || {
+                if let Some(lista) = suya.upgrade() {
+                    lista.pedir_borrar(&id);
+                }
+            };
+            let clases = ["boton", "de-icono", "borra"];
+            let pedir = boton_de_icono(trazos::PAPELERA, 13, &t("Borrar esta conversación"), &clases, pedir);
+            pedir.set_widget_name(&format!("pedir-borrar-{}", sesion.id));
+            botones.append(&pedir);
         }
         botones.set_valign(gtk::Align::Center);
         let elegir = gtk::Button::builder().child(&rejilla).hexpand(true).css_classes(["elegir-sesion"]);
@@ -406,7 +529,11 @@ impl Lista {
                 lista.elegir(Some(id.clone()), false);
             }
         });
-        let hecha = fila(12, &[elegir.upcast_ref(), botones.upcast_ref()]);
+        elegir.set_widget_name(&format!("elegir-{}", sesion.id));
+        let hecha = columna(0, &[fila(12, &[elegir.upcast_ref(), botones.upcast_ref()]).upcast_ref()]);
+        if se_borra && self.borrando.borrow().as_ref() == Some(&sesion.id) {
+            hecha.append(&self.pregunta(sesion));
+        }
         let encima = gtk::EventControllerMotion::new();
         let (suya, planeta) = (Rc::downgrade(self), sesion.hilo.clone());
         encima.connect_enter(move |_, _, _| {
@@ -462,6 +589,8 @@ mod pruebas {
             rama: String::new(),
             herramienta: "claude-code".into(),
             hilo: id.into(),
+            borrable: true,
+            enlazadas: 1,
         };
         let sesiones = [
             una("a", "2026-12-01", None, Some(0.0)),
@@ -470,5 +599,8 @@ mod pruebas {
         ];
         let en = |orden| ordenar(&sesiones, orden).into_iter().map(|s| s.id).collect::<String>();
         assert_eq!([en(Orden::Recientes), en(Orden::Contexto), en(Orden::Coste)], ["bca", "cba", "cab"]);
+        let de_otra = Sesion { rama: "umbrales".into(), herramienta: "opencode".into(), ..sesiones[0].clone() };
+        assert!(["OPENCODE", "umbral", "a"].iter().all(|busca| coincide(&texto_de(&de_otra), busca)));
+        assert!(!coincide(&texto_de(&sesiones[0]), "claude"), "de la de siempre no se dice, así que tampoco se busca");
     }
 }

@@ -97,6 +97,8 @@ struct Planeta {
     espera: f32,
     escala: f32,
     realce: f32,
+    /// Cuánto se apaga, de 0 a 1, porque no es de las que se buscan.
+    atenuado: f32,
     se_va: bool,
 }
 
@@ -113,6 +115,8 @@ struct Sistema {
     sobre: Option<String>,
     resaltada: Option<String>,
     elegida: Option<String>,
+    /// Los que se buscan; sin búsqueda, todos.
+    visibles: Option<HashSet<String>>,
     /// El que lleva la fijación dorada: tras soltarlo, hasta que se apaga.
     fijada: Option<String>,
     desde_la_fijacion: f32,
@@ -187,6 +191,7 @@ impl Sistema {
                 espera: espera_de(orden, cuantos),
                 escala: 0.0,
                 realce: 0.0,
+                atenuado: 0.0,
                 se_va: false,
             }
         });
@@ -210,12 +215,14 @@ impl Sistema {
                     let antes = self.planetas.swap_remove(puesto);
                     (planeta.orbita, planeta.angulo, planeta.giro) = (antes.orbita, antes.angulo, antes.giro);
                     (planeta.espera, planeta.escala, planeta.realce) = (antes.espera, antes.escala, antes.realce);
+                    planeta.atenuado = antes.atenuado;
                 }
             }
             (nuevo.sobre, nuevo.resaltada) = (self.sobre.take(), self.resaltada.take());
             (nuevo.elegida, nuevo.fijada) = (self.elegida.take(), self.fijada.take());
             (nuevo.desde_la_fijacion, nuevo.fuerza_de_la_fijacion) = (self.desde_la_fijacion, self.fuerza_de_la_fijacion);
         }
+        nuevo.visibles = self.visibles.take();
         if self.aviso > 0 {
             nuevo.astro = self.astro;
         }
@@ -258,6 +265,8 @@ impl Sistema {
             let suyo = Some(planeta.id.as_str());
             let realce = if !planeta.se_va && (suyo == foco || suyo == elegida) { 1.0 } else { 0.0 };
             planeta.realce += (realce - planeta.realce) * suave(12.0);
+            let fuera = self.visibles.as_ref().is_some_and(|visibles| !visibles.contains(&planeta.id));
+            planeta.atenuado += (if fuera { 1.0 } else { 0.0 } - planeta.atenuado) * suave(10.0);
             planeta.orbita += (planeta.orbita_final - planeta.orbita) * suave(4.0);
             // Los de dentro van más deprisa.
             planeta.angulo += dt * 0.07 * (R_MIN / planeta.orbita).powf(1.5);
@@ -708,7 +717,8 @@ impl Pintor {
             fondo.numeros("uAviso", &[sistema.umbrales]);
             // Al cambiar de proyecto están los que llegan y, detrás, los que se van: juntos pueden pasar del tope.
             let elegida = |planeta: &Planeta| Some(&planeta.id) == sistema.elegida.as_ref();
-            let fuerza = |p: &Planeta| (0.12 + if elegida(p) { 0.75 } else { 0.4 } * p.realce) * p.escala;
+            let fuerza =
+                |p: &Planeta| (0.12 + if elegida(p) { 0.75 } else { 0.4 } * p.realce) * p.escala * (1.0 - 0.7 * p.atenuado);
             let orbitas: Vec<f32> = sistema.planetas.iter().take(PLANETAS).flat_map(|p| [p.orbita, fuerza(p)]).collect();
             gl.uniform_1_i32(fondo.sitio("uCuantas").as_ref(), orbitas.len() as i32 / 2);
             if !orbitas.is_empty() {
@@ -739,6 +749,7 @@ impl Pintor {
                 let anillos = if planeta.con_anillos { 1.0 } else { 0.0 };
                 let abierta = if planeta.abierta { 1.0 } else { 0.0 };
                 suyo.numeros("uGiro", &[planeta.inclinacion.0, planeta.inclinacion.1, planeta.giro, anillos]);
+                suyo.numeros("uAtenuado", &[planeta.atenuado]);
                 suyo.numeros("uClase", &[planeta.tipo, planeta.semilla, abierta, planeta.realce]);
                 for (nombre, tono) in ["uA", "uB", "uC"].into_iter().zip(&planeta.tonos) {
                     suyo.numeros(nombre, tono);
@@ -765,7 +776,7 @@ impl Pintor {
             for planeta in &planetas {
                 let (arco, tamano) = ((7.0 / planeta.orbita).min(1.7), planeta.tamano());
                 suya.numeros("uCinta", &[planeta.angulo, planeta.orbita, arco, tamano]);
-                let fuerza = planeta.escala * (1.0 + 0.5 * planeta.realce);
+                let fuerza = planeta.escala * (1.0 - 0.85 * planeta.atenuado) * (1.0 + 0.5 * planeta.realce);
                 suya.numeros("uTrazo", &[planeta.semilla, (tamano / (arco * planeta.orbita)).min(0.5), fuerza, 0.0]);
                 suya.numeros("uA", &mezcla(planeta.tonos[2], planeta.tonos[1], 0.35));
                 suya.numeros("uB", &planeta.tonos[1]);
@@ -1132,6 +1143,12 @@ impl Escena {
     /// El de la fila de la lista que está bajo el puntero.
     pub fn resaltar(&self, id: Option<&str>) {
         self.sistema.borrow_mut().resaltada = id.map(Into::into);
+        self.repintar();
+    }
+
+    /// Los demás se apagan. Sin nada, se ven todos.
+    pub fn filtrar(&self, planetas: Option<HashSet<String>>) {
+        self.sistema.borrow_mut().visibles = planetas;
         self.repintar();
     }
 

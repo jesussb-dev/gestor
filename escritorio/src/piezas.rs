@@ -91,6 +91,15 @@ pub fn vaciar(caja: &impl IsA<gtk::Widget>) {
     }
 }
 
+/// El primero que se llame así (`set_widget_name`), él o uno de dentro.
+pub fn buscar_por_nombre(donde: &gtk::Widget, nombre: &str) -> Option<gtk::Widget> {
+    if donde.widget_name() == nombre {
+        return Some(donde.clone());
+    }
+    let hijos = std::iter::successors(donde.first_child(), |hijo| hijo.next_sibling());
+    hijos.into_iter().find_map(|hijo| buscar_por_nombre(&hijo, nombre))
+}
+
 /// Baja un widget lo que le toca respecto al de encima.
 pub fn bajado<W: IsA<gtk::Widget>>(hueco: i32, widget: W) -> W {
     widget.set_margin_top(hueco);
@@ -510,6 +519,10 @@ pub mod trazos {
         "M5 13h14a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z",
         "M8 7.500h.01",
         "M8 16.500h.01",
+    ];
+    pub const COPIAR: &[&str] = &[
+        "M10 9h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z",
+        "M5 15H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v1",
     ];
     pub const ATRAS: &[&str] = &["M19 12H5", "M11 6l-6 6 6 6"];
     pub const ASPA: &[&str] = &["M6 6l12 12", "M18 6L6 18"];

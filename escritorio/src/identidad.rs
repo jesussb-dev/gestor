@@ -187,23 +187,21 @@ pub fn pintar(todo: &gtk::Box, contenido: &Contenido, acciones: &Acciones) {
 
     let obsidian =
         fila(6, &[icono(trazos::FUERA, 14).upcast_ref(), etiqueta(&t("Abrir en Obsidian"), &["enlazado"]).upcast_ref()]);
-    let obsidian = bajado(15, boton_con(&obsidian, &["suelto", "texto", "enlace"], hacer(Accion::Pendiente)));
+    let obsidian = bajado(15, boton_con(&obsidian, &["suelto", "texto", "enlace"], hacer(Accion::Obsidian)));
     obsidian.set_halign(gtk::Align::Start);
-    if d.tiene_ficha {
+    if d.notas.is_some() {
         todo.append(&obsidian);
     }
-    let del_pie = |trazo, texto: String, clase| {
+    let del_pie = |trazo, texto: String, clases: &[&str], accion| {
         let dentro = fila(6, &[icono(trazo, 13).upcast_ref(), etiqueta(&texto, &[]).upcast_ref()]);
-        boton_con(&dentro, &["suelto", clase], hacer(Accion::Pendiente))
+        boton_con(&dentro, clases, hacer(accion))
     };
-    let pie = fila(
-        8,
-        &[
-            del_pie(trazos::ESCUDO, t("Reglas…"), "").upcast_ref(),
-            muelle().upcast_ref(),
-            del_pie(trazos::PAPELERA, t("Borrar proyecto…"), "peligro").upcast_ref(),
-        ],
-    );
+    let pie = fila(8, &[]);
+    if d.existe {
+        pie.append(&del_pie(trazos::ESCUDO, t("Reglas…"), &["suelto"], Accion::Reglas));
+    }
+    pie.append(&muelle());
+    pie.append(&del_pie(trazos::PAPELERA, t("Borrar proyecto…"), &["suelto", "peligro"], Accion::BorrarProyecto));
     pie.add_css_class("pie-de-proyecto");
     todo.append(&bajado(22, pie));
 }
@@ -370,6 +368,8 @@ mod pruebas {
             rama: String::new(),
             herramienta: "claude-code".into(),
             hilo: fecha.into(),
+            borrable: true,
+            enlazadas: 1,
         };
         let sesiones =
             [una("2026-12-03", Some(10), Some(4.0)), una("2026-12-01", Some(90), Some(16.0)), una("2026-12-02", None, None)];

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::fmt::Display;
 use std::sync::RwLock;
 
+use gtk::glib;
 use serde::Deserialize;
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -64,6 +65,17 @@ fn rellenar(texto: &str, huecos: &[(&str, &dyn Display)]) -> String {
     hecho + resto
 }
 
+/// Sin tildes ni mayúsculas, para comparar.
+pub fn plano(texto: &str) -> String {
+    let suelto = glib::normalize(texto, glib::NormalizeMode::Default);
+    suelto.chars().filter(|letra| !('\u{300}'..='\u{36f}').contains(letra)).collect::<String>().to_lowercase()
+}
+
+/// Si el texto contiene lo que se busca. Sin búsqueda, todos valen.
+pub fn coincide(texto: &str, busqueda: &str) -> bool {
+    busqueda.is_empty() || plano(texto).contains(&plano(busqueda))
+}
+
 fn en_espanol() -> bool {
     ACTUAL.read().unwrap().as_ref().is_none_or(|a| a.idioma != "en")
 }
@@ -119,6 +131,13 @@ mod pruebas {
     fn los_huecos_se_rellenan_de_una_vez_y_en_el_orden_del_texto() {
         assert_eq!(rellenar("{b} de {a}, {c}", &[("a", &"{b}"), ("b", &2)]), "2 de {b}, {c}");
         assert_eq!(rellenar("sin cerrar { y {a}", &[("a", &1)]), "sin cerrar { y 1");
+    }
+
+    #[test]
+    fn se_busca_sin_tildes_ni_mayusculas() {
+        assert!(coincide("Previsión de VIENTO", "prevision") && coincide("prevision", "SIÓN"));
+        assert!(coincide("Montan\u{303}a", "montaña"), "la tilde puede ir suelta");
+        assert!(coincide("lo que sea", "") && !coincide("Previsión", "mareas"));
     }
 
     #[test]
