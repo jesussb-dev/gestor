@@ -100,6 +100,38 @@ pub fn buscar_por_nombre(donde: &gtk::Widget, nombre: &str) -> Option<gtk::Widge
     hijos.into_iter().find_map(|hijo| buscar_por_nombre(&hijo, nombre))
 }
 
+/// Da el teclado a lo que se llame así, sin que la columna se mueva: recién puesto aún no tiene sitio, y se iría arriba a
+/// buscarlo.
+pub fn dar_el_teclado(donde: &impl IsA<gtk::Widget>, nombre: &str) -> bool {
+    let Some(suyo) = buscar_por_nombre(donde.upcast_ref(), nombre) else { return false };
+    let vista = suyo.ancestor(gtk::Viewport::static_type()).and_downcast::<gtk::Viewport>();
+    vista.iter().for_each(|vista| vista.set_scroll_to_focus(false));
+    let dado = suyo.grab_focus();
+    vista.iter().for_each(|vista| vista.set_scroll_to_focus(true));
+    dado
+}
+
+/// Lleva a la vista algo recién puesto, que hasta dentro de un momento no tiene sitio.
+pub fn llevar_a_la_vista(que: &impl IsA<gtk::Widget>) {
+    let que = que.upcast_ref::<gtk::Widget>().downgrade();
+    glib::timeout_add_local_once(std::time::Duration::from_millis(60), move || {
+        let Some(que) = que.upgrade() else { return };
+        if let Some(vista) = que.ancestor(gtk::Viewport::static_type()).and_downcast::<gtk::Viewport>() {
+            vista.scroll_to(&que, None);
+        }
+    });
+}
+
+/// Vuelve a pintar lo de dentro sin que se pierda el teclado: lo tiene después lo que se llame como lo que lo tenía.
+pub fn sin_perder_el_teclado(nodo: &impl IsA<gtk::Widget>, pintar: impl FnOnce()) -> Option<glib::GString> {
+    let foco = nodo.root().and_then(|raiz| raiz.focus()).filter(|foco| foco.is_ancestor(nodo));
+    // Lo que no tiene nombre propio lleva el de su clase, que lo tienen muchos.
+    let foco = foco.map(|foco| (foco.widget_name(), foco.type_().name())).filter(|(nombre, clase)| nombre != clase);
+    let foco = foco.map(|(nombre, _)| nombre);
+    pintar();
+    foco.filter(|foco| !dar_el_teclado(nodo, foco))
+}
+
 /// Baja un widget lo que le toca respecto al de encima.
 pub fn bajado<W: IsA<gtk::Widget>>(hueco: i32, widget: W) -> W {
     widget.set_margin_top(hueco);
@@ -357,6 +389,21 @@ pub fn columnas_de_coste(alturas: Vec<(f64, bool)>) -> Lienzo {
     hechas
 }
 
+/// Lo usado en cada tramo, por la raíz de sus tokens frente al mayor: con una escala lineal, un pico deja los demás como puntos.
+pub fn columnas_de_uso(tramos: &[u64]) -> Lienzo {
+    let mayor = tramos.iter().copied().max().unwrap_or(0).max(1) as f64;
+    let alturas: Vec<f32> =
+        tramos.iter().map(|n| if *n == 0 { 0.0 } else { (*n as f64 / mayor).sqrt().max(0.2) as f32 }).collect();
+    let hechas = Lienzo::nuevo(6 * alturas.len() as i32 - 2, 17, move |_, foto, _, alto| {
+        for (i, altura) in alturas.iter().enumerate() {
+            let (tono, mide) = if *altura > 0.0 { (color(ORO), alto * altura) } else { (con_alfa(&color(NIEBLA), 0.2), 2.0) };
+            foto.append_color(&tono, &graphene::Rect::new(i as f32 * 6.0, alto - mide, 4.0, mide));
+        }
+    });
+    hechas.set_valign(gtk::Align::Center);
+    hechas
+}
+
 /// Una barra partida en trozos de cada color, según cuánto pese cada uno.
 pub fn reparto(trozos: Vec<(usize, &'static str)>) -> Lienzo {
     Lienzo::nuevo(60, 6, move |_, foto, ancho, alto| {
@@ -525,6 +572,8 @@ pub mod trazos {
         "M5 15H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v1",
     ];
     pub const ATRAS: &[&str] = &["M19 12H5", "M11 6l-6 6 6 6"];
+    pub const TERMINAL: &[&str] =
+        &["M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", "M7 9l3 3-3 3", "M13 15h4"];
     pub const ASPA: &[&str] = &["M6 6l12 12", "M18 6L6 18"];
     pub const ENSANCHAR: &[&str] = &["M14 4h6v6", "M20 4l-7 7", "M10 20H4v-6", "M4 20l7-7"];
     pub const ESTRECHAR: &[&str] = &["M20 10h-6V4", "M14 10l6-6", "M4 14h6v6", "M10 14l-6 6"];

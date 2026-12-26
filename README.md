@@ -87,9 +87,9 @@ It is another face of the same server: it connects to the ManAgents that is runn
 the web show the same sessions. Closing the window does not close them. It is written in Rust with GTK 4 and has its
 own terminal (VTE).
 
-It is in progress. You can already open and resume sessions, tick and archive tasks, search, create and delete
-projects, and enable rules. Starting services, launching agents, reading their reports and changing the language are
-still done on the web. [What is missing](escritorio/PARIDAD.md) (in Spanish) is kept up to date. It is
+It already does the same work as the web: sessions, tasks, projects, rules, services, agents and their reports, in
+Spanish or English. A few details of the 3D scene, some checks and the packaging are still pending:
+[what is missing](escritorio/PARIDAD.md) (in Spanish) is kept up to date. For now it is
 [built from the repo](#building-the-desktop-app).
 
 The images were recorded on the demo (`managents --demo`): the projects are made up and the models are

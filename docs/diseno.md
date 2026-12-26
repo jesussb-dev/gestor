@@ -455,7 +455,7 @@ o posteriores.
 
 - Copia el reparto, las medidas y los textos de la web. La ventana está en `ventana.rs` y cada parte en su fichero:
   `cabecera.rs`, `identidad.rs` (la columna del proyecto), `sesiones.rs` (el centro), `notas.rs` y `vivo.rs`. Las ventanas de
-  encima parten de `dialogo.rs`: `alta.rs`, `baja.rs` y `reglas.rs`. Los colores y
+  encima parten de `dialogo.rs`: `alta.rs`, `baja.rs`, `reglas.rs` y `registro.rs` (registros e informes). Los colores y
   tamaños, en `estilo.css`: la letra va un 8 % mayor que el número de la web porque allí la agranda `size-adjust`.
 - La escena (`escena.rs` y `escena.glsl`) llena la ventana por detrás de todo y centra el sistema en el hueco del visor, con
   la cámara, las semillas y los colores de la web. Bajo los paneles no pinta estrellas, porque GTK no desenfoca lo de detrás.
@@ -469,6 +469,13 @@ o posteriores.
 - Las notas se repintan enteras al cambiar una tarea, sin moverse de sitio ni soltar el teclado (`ventana.rs` ·
   `sin_moverse`). Una ventana suelta el teclado antes de cambiar lo que lleva dentro (`dialogo.rs` · `vaciar`): si no, GTK lo
   sigue dando por suyo del botón que ya no está y el campo nuevo no lo coge.
+- Lo que está en marcha (servicios y agentes) lo lleva `ventana/marcha.rs`: pregunta cada 6 s, o cada 2,5 s con algo
+  cambiando o un registro abierto, y solo repinta si la respuesta es otra. Con la ventana minimizada o sin verse
+  (`is_suspended`) no pregunta. Mandar algo empieza otra vuelta y deja sin efecto la que hubiera, para que una respuesta
+  vieja no tape la nueva.
+- Si al repintar desaparece el botón que tenía el teclado (el de arrancar, al arrancar), pasa al «Registro» de lo mismo.
+- Al cambiar de idioma se vuelve a montar la ventana entera (`cambiar_de_idioma`), que se queda donde estaba. Las sesiones
+  son del servidor y vuelven con la foto, como al abrirla.
 - VTE contesta a las consultas que lleva la salida guardada de una sesión. `terminal.rs` tira esas respuestas hasta que ha
   leído la foto entera: si no, le llegarían a la herramienta como tecleadas.
 - Las teclas y el tamaño de cada sesión salen por una cola con su hilo (`terminal.rs` · `Cola`): junta lo seguido y manda de

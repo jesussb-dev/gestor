@@ -89,9 +89,9 @@ Sie ist ein weiteres Gesicht desselben Servers: Sie verbindet sich mit dem laufe
 zeigen App und Web dieselben Sitzungen. Das Schließen des Fensters beendet sie nicht. Sie ist in Rust mit GTK 4
 geschrieben und hat ihr eigenes Terminal (VTE).
 
-Sie ist im Aufbau. Du kannst bereits Sitzungen öffnen und fortsetzen, Aufgaben abhaken und archivieren, suchen, Projekte
-anlegen und löschen und Regeln aktivieren. Dienste starten, Agenten starten, ihre Berichte lesen und die Sprache wechseln
-geht vorerst nur im Web. [Was noch fehlt](escritorio/PARIDAD.md) (auf Spanisch) wird aktuell gehalten. Sie wird
+Sie leistet bereits dasselbe wie das Web: Sitzungen, Aufgaben, Projekte, Regeln, Dienste, Agenten und ihre Berichte, auf
+Spanisch oder Englisch. Es fehlen noch Details der 3D-Szene, einige Prüfungen und ein fertiges Paket:
+[Was noch fehlt](escritorio/PARIDAD.md) (auf Spanisch) wird aktuell gehalten. Vorerst wird sie
 [aus dem Repo kompiliert](#die-desktop-app-kompilieren).
 
 Die Bilder wurden mit der Demo (`managents --demo`) aufgenommen: Die Projekte sind erfunden, die Modelle

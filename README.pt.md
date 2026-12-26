@@ -86,9 +86,9 @@ manter ao lado as tarefas do projeto.*
 É outra face do mesmo servidor: conecta-se ao ManAgents que estiver em execução, ou inicia um, então o aplicativo e a web
 mostram as mesmas sessões. Fechar a janela não as encerra. É escrito em Rust com GTK 4 e tem seu próprio terminal (VTE).
 
-Está em construção. Já dá para abrir e retomar sessões, marcar e arquivar tarefas, buscar, criar e apagar projetos e
-ativar regras. Iniciar serviços, lançar agentes, ler seus relatórios e mudar o idioma ainda se faz na web.
-[O que falta](escritorio/PARIDAD.md) (em espanhol) está sempre atualizado. Ele é
+Já faz o mesmo trabalho que a web: sessões, tarefas, projetos, regras, serviços, agentes e seus relatórios, em espanhol ou
+em inglês. Faltam detalhes da cena 3D, algumas verificações e o empacotamento: [o que falta](escritorio/PARIDAD.md) (em
+espanhol) está sempre atualizado. Por enquanto, ele é
 [compilado a partir do repositório](#compilar-o-aplicativo-de-desktop).
 
 As imagens foram gravadas na demonstração (`managents --demo`): os projetos são inventados e os modelos,

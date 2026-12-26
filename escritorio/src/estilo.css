@@ -11,7 +11,7 @@
   --destructive-bg-color: #c43c1e; --destructive-color: #ff8f75;
 }
 /* El fichero variable de Outfit se presenta con el nombre de su peso más fino; el peso lo pone cada regla. */
-window, dialog, tooltip { font-family: "Outfit Thin", "Outfit", "Noto Sans", sans-serif; font-size: 17.3px; font-weight: 400; }
+window, dialog, tooltip, popover { font-family: "Outfit Thin", "Outfit", "Noto Sans", sans-serif; font-size: 17.3px; font-weight: 400; }
 .fondo {
   background-color: #050816;
   background-image:
@@ -196,3 +196,26 @@ entry.campo:focus-within { border-color: #f2c14e; }
 .definir check { margin-right: 6px; }
 .orden { background: alpha(#050816, 0.6); border-radius: 6px; padding: 2px 7px; color: #b6bfe0; }
 .detalle-de-regla { margin: 12px 0 0 22px; padding-top: 12px; border-top: 1px solid alpha(#a8b8ff, 0.12); }
+
+/* Servicios, agentes, registros e informes */
+.contenedor { font-size: 13px; line-height: 17px; border: 1px solid alpha(#a8b8ff, 0.3); border-radius: 99px; padding: 0 8px; }
+.contenedor.verde { border-color: alpha(#5cc8b8, 0.45); } .contenedor.oro { border-color: alpha(#f2c14e, 0.45); } .contenedor.coral { border-color: alpha(#ff6b4a, 0.55); }
+.conservado { color: #5cc8b8; font-size: 15.1px; padding: 4px 11px; }
+button.boton.de-icono.sin-marco { background: none; border-color: transparent; }
+button.boton.por-defecto { border-color: alpha(#5cc8b8, 0.6); }
+button.tarjeta.de-guardado { color: #b6bfe0; font-weight: 400; box-shadow: none; }
+button.tarjeta.de-guardado:hover { color: #f2c14e; border-color: #f2c14e; }
+.nav-de-dialogo { padding: 10px 20px; border-bottom: 1px solid alpha(#a8b8ff, 0.15); }
+.apunte { margin-top: 7px; padding: 0 12px; }
+.apunte.de-texto { margin-top: 19px; padding-top: 17px; border-top: 1px solid alpha(#a8b8ff, 0.18); }
+.apunte.de-encargo { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: alpha(#f2c14e, 0.07); }
+.apunte.primero { margin-top: 0; }
+.apunte.de-texto.primero { padding-top: 0; border-top: none; }
+.de-informe { padding: 10px 0; border-top: 1px solid alpha(#a8b8ff, 0.14); }
+.afirmacion { padding: 12px 0 7px; border-top: 1px solid alpha(#a8b8ff, 0.14); }
+.de-informe.primero, .afirmacion.primero { border-top: none; }
+.de-idioma > button { background: alpha(#a8b8ff, 0.05); border: 1px solid alpha(#a8b8ff, 0.15); border-radius: 99px; box-shadow: none; padding: 0; min-width: 32px; min-height: 32px; color: #b6bfe0; }
+.de-idioma > button:hover, .de-idioma > button:checked { border-color: alpha(#a8b8ff, 0.4); color: #eef1ff; }
+button.de-lista { background: none; border: none; box-shadow: none; border-radius: 7px; padding: 6px 12px; min-width: 110px; font-size: 15.1px; font-weight: 400; }
+button.de-lista:hover { background: alpha(#a8b8ff, 0.1); }
+button.de-lista.elegido { color: #f2c14e; }

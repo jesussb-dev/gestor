@@ -6,12 +6,12 @@ use std::cell::RefCell;
 use gtk::glib;
 use gtk::prelude::*;
 
-use crate::datos::{Cuota, CuotaDe, Proyecto, Terminal, Ventana};
+use crate::datos::{Cuota, CuotaDe, Proyecto, Terminal, Uso, Ventana};
 use crate::escena::color_de_proyecto;
-use crate::idioma::{t, t_con};
+use crate::idioma::{en_dolares, en_miles, t, t_con};
 use crate::piezas::{
-    barra, boton_con, boton_de_icono, buscar_por_nombre, color, cuenta, etiqueta, fila, icono, luz, recortada, trazos, vaciar,
-    Lienzo, CORAL, ORO, TINTA_3, VERDE, VIOLETA,
+    barra, boton_con, boton_de_icono, buscar_por_nombre, color, columnas_de_uso, cuenta, etiqueta, fila, icono, luz, recortada,
+    trazos, vaciar, Lienzo, CORAL, ORO, TINTA_3, VERDE, VIOLETA,
 };
 use crate::tiempo::a_la_hora;
 use crate::ventana::{Accion, Acciones};
@@ -63,6 +63,64 @@ pub fn nombre_de_herramienta(nombre: &str) -> &str {
     }
 }
 
+/// El idioma de ahora y, al pulsarlo, todos, cada uno como lo llama quien lo habla.
+fn elegir_idioma(acciones: &Acciones) -> gtk::MenuButton {
+    let actual = crate::idioma::actual();
+    let (lista, encima) = (gtk::Box::new(gtk::Orientation::Vertical, 2), gtk::Popover::new());
+    for (codigo, nombre) in actual.idiomas {
+        let (suyas, encima, suyo) = (acciones.clone(), encima.downgrade(), codigo.clone());
+        let dentro = etiqueta(&nombre, &[]);
+        dentro.set_xalign(0.0);
+        let elegir = boton_con(&dentro, &["de-lista"], move || {
+            if let Some(encima) = encima.upgrade() {
+                encima.popdown();
+            }
+            suyas(Accion::Idioma(suyo.clone()));
+        });
+        if codigo == actual.idioma {
+            elegir.add_css_class("elegido");
+        }
+        elegir.set_widget_name(&format!("idioma-{codigo}"));
+        lista.append(&elegir);
+    }
+    encima.set_child(Some(&lista));
+    let codigo = etiqueta(&actual.idioma.to_uppercase(), &["idioma"]);
+    codigo.set_halign(gtk::Align::Center);
+    let hecho = gtk::MenuButton::builder()
+        .child(&codigo)
+        .popover(&encima)
+        .tooltip_text(t("Idioma"))
+        .valign(gtk::Align::Center)
+        .css_classes(["de-idioma"])
+        .build();
+    // Quien lo lee en voz alta da con el botón de dentro, no con este.
+    if let Some(dentro) = hecho.first_child() {
+        dentro.update_property(&[gtk::accessible::Property::Label(&t("Idioma"))]);
+    }
+    hecho
+}
+
+/// Lo que se ha usado una herramienta que no tiene cuota.
+fn un_uso(uso: &Uso) -> gtk::Box {
+    let (tokens, coste) = (en_miles(uso.tokens), en_dolares(uso.coste));
+    let columnas = columnas_de_uso(&uso.tramos);
+    let hecho = fila(8, &[etiqueta("5 h", &["negrita", "cinco"]).upcast_ref(), columnas.upcast_ref()]);
+    let resumen = if uso.tokens > 0 {
+        hecho.append(&etiqueta(&format!("{tokens} tokens"), &["negrita", "cifras"]));
+        hecho.append(&etiqueta(&coste, &["menor", "cifras"]));
+        t_con("{n} tokens y {coste} en las últimas 5 horas.", &[("n", &tokens), ("coste", &coste)])
+    } else {
+        hecho.append(&etiqueta(&t("sin uso"), &["menor"]));
+        t("Sin uso en las últimas 5 horas.")
+    };
+    let aclaracion = t("Es de todas las carpetas. No tiene cuota: cada columna es media hora.");
+    hecho.set_tooltip_text(Some(&format!("{resumen} {aclaracion}")));
+    hecho.set_valign(gtk::Align::Center);
+    hecho.add_css_class("cuota");
+    hecho.add_css_class("cinco");
+    hecho
+}
+
 impl Cabecera {
     pub fn nueva(acciones: &Acciones) -> Cabecera {
         let nombre = etiqueta("ManAgents", &["marca"]);
@@ -96,11 +154,7 @@ impl Cabecera {
         buscador.connect_changed(move |buscador| suyas(Accion::Buscar(buscador.text().into())));
         let suyas = acciones.clone();
         buscador.connect_stop_search(move |_| suyas(Accion::DejarDeBuscar));
-        let suyas = acciones.clone();
-        let codigo = crate::idioma::actual().idioma.to_uppercase();
-        let idioma = boton_con(&etiqueta(&codigo, &["idioma"]), &["redondo"], move || suyas(Accion::Pendiente));
-        idioma.set_tooltip_text(Some(&t("Idioma")));
-        idioma.child().unwrap().set_halign(gtk::Align::Center);
+        let idioma = elegir_idioma(acciones);
         let suyas = acciones.clone();
         let actualizar =
             boton_de_icono(trazos::ACTUALIZAR, 17, &t("Actualizar"), &["redondo"], move || suyas(Accion::Actualizar));
@@ -298,12 +352,18 @@ impl Cabecera {
     pub fn pintar_cuota(&self, de: Option<&CuotaDe>) {
         vaciar(&self.cuota);
         self.cuota.set_visible(de.is_some());
-        let Some(CuotaDe { nombre, cuota }) = de else { return };
+        let Some(CuotaDe { nombre, cuota, uso_5h }) = de else { return };
         self.cuota.append(&etiqueta(nombre_de_herramienta(nombre), &["menor"]));
         let ventanas =
-            cuota.as_ref().map_or([None, None], |Cuota { cinco_horas, semanal }| [cinco_horas.as_ref(), semanal.as_ref()]);
+            cuota.as_ref().map_or([None, None], |Cuota { cinco_horas, semanal, .. }| [cinco_horas.as_ref(), semanal.as_ref()]);
         if ventanas.iter().all(Option::is_none) {
-            self.cuota.append(&etiqueta(&t("sin datos"), &["chico"]));
+            if let Some(uso) = uso_5h {
+                return self.cuota.append(&un_uso(uso));
+            }
+            let nada = etiqueta(&t("sin datos"), &["chico"]);
+            let nota = cuota.as_ref().and_then(|cuota| cuota.nota.clone()).unwrap_or_else(|| t("Sin dato de la cuota"));
+            nada.set_tooltip_text(Some(&nota));
+            self.cuota.append(&nada);
         }
         let cada = [("5 h".to_string(), ORO, "cinco"), (t("semana"), VIOLETA, "semana")];
         for ((nombre, tono, clase), ventana) in cada.into_iter().zip(ventanas) {

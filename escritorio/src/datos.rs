@@ -49,6 +49,9 @@ pub struct Detalle {
     pub herramientas: Vec<Herramienta>,
     /// La que se usa si no se elige otra.
     pub herramienta: String,
+    /// Los que se conservaron en `Informes/`.
+    #[serde(default)]
+    pub informes: Vec<Guardado>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -146,6 +149,11 @@ pub struct Tarea {
     pub hecha: bool,
     pub auto: bool,
     pub revisar: bool,
+    /// De una por revisar, el informe conservado de su agente (su fichero) o, si aún no lo está, el agente que lo dejó.
+    #[serde(default)]
+    pub informe: Option<String>,
+    #[serde(default)]
+    pub borrador: Option<String>,
 }
 
 /// Lo que contesta marcar una tarea o archivar las hechas.
@@ -240,18 +248,105 @@ pub struct SeguirPor {
     pub entrada: String,
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct Servicios {
     pub servicios: Vec<Servicio>,
+    /// Al mandarle algo: tarda, y la orden sigue en segundo plano.
+    #[serde(default)]
+    pub pendiente: bool,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Servicio {
     pub id: String,
+    /// `compose` o `proceso`.
+    pub tipo: String,
     pub nombre: String,
     pub puerto: Option<u16>,
     pub estado: String,
     pub detalle: String,
+    pub contenedores: Vec<Contenedor>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Contenedor {
+    pub servicio: String,
+    pub estado: String,
+    /// Vacía si no la comprueba.
+    pub salud: String,
+}
+
+/// Las sesiones en segundo plano de un proyecto y con qué se puede lanzar otra.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Agentes {
+    pub agentes: Vec<Agente>,
+    /// Los minutos que puede trabajar uno.
+    pub tope: u32,
+    pub modelos: Vec<Modelo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Agente {
+    pub id: String,
+    /// Vacía si la sesión no tiene nombre.
+    pub tarea: String,
+    /// Lo lanzó ManAgents.
+    pub auto: bool,
+    pub estado: String,
+    pub vivo: bool,
+    pub desde: Option<String>,
+    pub rama: Option<String>,
+    pub herramienta: String,
+    pub adjuntable: bool,
+    /// Su informe está en `Informes/`.
+    #[serde(default)]
+    pub conservado: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Modelo {
+    pub id: Option<String>,
+    pub nombre: String,
+    pub nota: String,
+    pub defecto: bool,
+    pub herramienta: String,
+}
+
+/// Lo que contesta actuar sobre un agente o lanzarlo.
+#[derive(Debug, Clone, Deserialize)]
+pub struct DelAgente {
+    /// Cómo quedan; al adjuntar no los trae.
+    pub agentes: Option<Vec<Agente>>,
+    pub conservado: Option<String>,
+    pub tope: Option<u32>,
+}
+
+/// Un informe guardado en `Informes/` del proyecto.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Guardado {
+    pub fichero: String,
+    pub tarea: String,
+    pub estado: Option<String>,
+    pub cuando: Option<String>,
+    pub conservado: Option<String>,
+    /// Tiene también su registro.
+    pub registro: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Informe {
+    pub informe: String,
+    pub estado: String,
+    pub guardado: Option<String>,
+}
+
+/// De lo que contesta el servidor solo importa que ha ido bien.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Cambio {}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Registro {
+    pub registro: String,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -281,6 +376,18 @@ pub struct Cuotas {
 pub struct CuotaDe {
     pub nombre: String,
     pub cuota: Option<Cuota>,
+    /// De una herramienta sin cuota, lo usado en las últimas cinco horas.
+    pub uso_5h: Option<Uso>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Uso {
+    /// Los tokens de cada tramo de `tramo` segundos, a partir de `desde`.
+    pub tramos: Vec<u64>,
+    pub desde: f64,
+    pub tramo: f64,
+    pub tokens: u64,
+    pub coste: f64,
 }
 
 /// Lo gastado de cada ventana de la cuota. La que no se sabe, o ya se ha reiniciado, falta.
@@ -288,6 +395,9 @@ pub struct CuotaDe {
 pub struct Cuota {
     pub cinco_horas: Option<Ventana>,
     pub semanal: Option<Ventana>,
+    /// Por qué no se sabe.
+    #[serde(default)]
+    pub nota: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

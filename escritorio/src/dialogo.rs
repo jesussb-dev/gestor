@@ -11,12 +11,21 @@ use crate::ventana::{Accion, Acciones};
 #[derive(Clone)]
 pub struct Dialogo {
     pub nodo: adw::Dialog,
+    pub titulo: gtk::Label,
+    /// Entre el título y el cuerpo, para lo que no se desplaza.
+    pub nav: gtk::Box,
+    pub desplaza: gtk::ScrolledWindow,
     pub cuerpo: gtk::Box,
     pub pie: gtk::Box,
 }
 
 impl Dialogo {
     pub fn nuevo(titulo: &str, ancho: i32) -> Dialogo {
+        Dialogo::de_alto(titulo, ancho, 0)
+    }
+
+    /// Una que no baja de ese alto, si cabe: lo que enseña cambia, y si no iría dando saltos.
+    pub fn de_alto(titulo: &str, ancho: i32, alto: i32) -> Dialogo {
         let encabeza = parrafo(&glib::markup_escape_text(titulo), &["h3", "titulo-de-dialogo"]);
         let (cuerpo, pie) = (columna(0, &[]), columna(12, &[]));
         cuerpo.add_css_class("cuerpo-de-dialogo");
@@ -27,10 +36,13 @@ impl Dialogo {
             .propagate_natural_height(true)
             .vexpand(true)
             .build();
-        let todo = columna(0, &[encabeza.upcast_ref(), desplaza.upcast_ref(), pie.upcast_ref()]);
+        let nav = fila(8, &[]);
+        nav.add_css_class("nav-de-dialogo");
+        nav.set_visible(false);
+        let todo = columna(0, &[encabeza.upcast_ref(), nav.upcast_ref(), desplaza.upcast_ref(), pie.upcast_ref()]);
         // Crece con lo que lleva dentro: si no, el motivo de un fallo quedaría debajo del pie, sin verse.
-        let nodo = adw::Dialog::builder().title(titulo).follows_content_size(true).child(&de_ancho(&todo, ancho)).build();
-        Dialogo { nodo, cuerpo, pie }
+        let nodo = adw::Dialog::builder().title(titulo).follows_content_size(true).child(&de_ancho(&todo, ancho, alto)).build();
+        Dialogo { nodo, titulo: encabeza, nav, desplaza, cuerpo, pie }
     }
 
     /// Quita lo que hay en el cuerpo para poner otra cosa. Antes suelta el teclado: si lo tenía un botón que se va, la
@@ -72,6 +84,7 @@ mod de_ancho {
     #[derive(Default)]
     pub struct DeAncho {
         pub ancho: Cell<i32>,
+        pub alto: Cell<i32>,
     }
 
     #[glib::object_subclass]
@@ -96,7 +109,7 @@ mod de_ancho {
                 return (minimo, minimo.max(ancho), -1, -1);
             }
             let (minimo, natural, ..) = dentro.measure(sentido, if para < 0 { ancho } else { para });
-            (minimo, natural, -1, -1)
+            (minimo, natural.max(self.alto.get()), -1, -1)
         }
 
         fn allocate(&self, de: &gtk::Widget, ancho: i32, alto: i32, base: i32) {
@@ -111,9 +124,10 @@ glib::wrapper! {
     pub struct DeAncho(ObjectSubclass<de_ancho::DeAncho>) @extends gtk::LayoutManager;
 }
 
-fn de_ancho(dentro: &gtk::Box, ancho: i32) -> gtk::Box {
+fn de_ancho(dentro: &gtk::Box, ancho: i32, alto: i32) -> gtk::Box {
     let (hecho, reparto) = (columna(0, &[dentro.upcast_ref()]), glib::Object::new::<DeAncho>());
     reparto.imp().ancho.set(ancho);
+    reparto.imp().alto.set(alto);
     hecho.set_layout_manager(Some(reparto));
     hecho
 }

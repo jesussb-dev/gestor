@@ -55,14 +55,14 @@ Cambia a propósito:
 
 ## Trabajo en marcha
 
-- [ ] «En vivo»: contexto y subida, archivos, los de ahora, skills y «hace 20 s»
-- [ ] Pestañas «En vivo» y «Tareas»; al acabar un turno se releen las tareas y el gasto
-- [ ] Cuota de la herramienta en uso: ventanas, reinicio, aviso al 85 %, y columnas por media hora en OpenCode
-- [ ] Servicios: estado, puerto, contenedores, arrancar, parar y registro que se sigue leyendo
-- [ ] Agentes: elegir modelo y lanzar, estado, tope, parar, adjuntar, registro y borrar
-- [ ] Informes: borrador, conservar, guardados con su registro, marcas ✓ ✗ —
-- [ ] Vigilancia solo con la ventana a la vista, más deprisa si algo cambia
-- [ ] Español e inglés, sin cerrar sesiones al cambiar
+- [x] «En vivo»: contexto y subida, archivos, los de ahora, skills y «hace 20 s»
+- [x] Pestañas «En vivo» y «Tareas»; al acabar un turno se releen las tareas y el gasto
+- [x] Cuota de la herramienta en uso: ventanas, reinicio, aviso al 85 %, y columnas por media hora en OpenCode
+- [x] Servicios: estado, puerto, contenedores, arrancar, parar y registro que se sigue leyendo
+- [x] Agentes: elegir modelo y lanzar, estado, tope, parar, adjuntar, registro y borrar
+- [x] Informes: borrador, conservar, guardados con su registro, marcas ✓ ✗ —
+- [x] Vigilancia solo con la ventana a la vista, más deprisa si algo cambia
+- [x] Español e inglés, sin cerrar sesiones al cambiar
 
 ## Escena
 

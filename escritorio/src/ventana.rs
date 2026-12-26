@@ -13,9 +13,10 @@ use gtk::gdk::ModifierType;
 use gtk::{gio, glib};
 use serde_json::{json, Value};
 
+use crate::agentes::Marcha;
 use crate::cabecera::{nombre_de_herramienta, Cabecera};
 use crate::datos::{
-    self, Abierta, Archivadas, Baja, Cambiadas, Cargando, Costes, Cuotas, Detalle, Proyecto, Proyectos, Reglas, Servicios, Vivo,
+    self, Abierta, Archivadas, Baja, Cambiadas, Cargando, Costes, Cuotas, Detalle, Proyecto, Proyectos, Reglas, Vivo,
 };
 use crate::dialogo::Dialogo;
 use crate::encuentro::{self, Opciones};
@@ -24,13 +25,16 @@ use crate::flujo::{self, Aviso, Suceso, REINTENTOS};
 use crate::http::{con_consulta, Cliente, Fallo};
 use crate::idioma::{t, t_con};
 use crate::piezas::{
-    barra, boton, boton_con, boton_de_icono, buscar_por_nombre, columna, cuenta, etiqueta, fila, icono, luz, muelle, parrafo,
-    recortada, trazos, vaciar, CORAL, TINTA_3, VERDE,
+    barra, boton, boton_con, boton_de_icono, columna, cuenta, dar_el_teclado, etiqueta, fila, icono, luz, muelle, parrafo,
+    recortada, sin_perder_el_teclado, trazos, vaciar, CORAL, TINTA_3, VERDE,
 };
 use crate::recuerdo::{self, Recuerdo};
+use crate::registro::Registro;
 use crate::sesiones::{Centro, Contenido};
 use crate::terminal::{Cola, Despues, Envio, Terminal};
 use crate::{alta, baja, identidad, notas, reglas, vivo};
+
+mod marcha;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Vista {
@@ -85,8 +89,38 @@ pub enum Accion {
     NuevoProyecto,
     BorrarProyecto,
     Reglas,
-    /// Un botón que aún no hace nada aquí, pero sí en la web.
-    Pendiente,
+    /// Arrancar o parar un servicio.
+    MandarAlServicio {
+        id: String,
+        que: &'static str,
+    },
+    LeerServicio(String),
+    /// Adjuntar, parar, conservar o borrar un agente.
+    MandarAlAgente {
+        id: String,
+        que: &'static str,
+    },
+    /// Su registro o su informe.
+    LeerAgente {
+        id: String,
+        informe: bool,
+    },
+    /// Si se borra ese agente; sin él, deja de preguntarlo.
+    PreguntarPorAgente(Option<String>),
+    /// Los agentes más antiguos, o solo los últimos.
+    VerAnteriores,
+    /// Un agente sobre la tarea de esa línea, ya elegido el modelo.
+    Lanzar {
+        linea: u32,
+        texto: String,
+        modelo: datos::Modelo,
+    },
+    /// El informe de la tarea por revisar de esa línea.
+    LeerInformeDe(u32),
+    InformesGuardados,
+    /// Una dirección, en el navegador.
+    AbrirEnlace(String),
+    Idioma(String),
 }
 
 pub type Acciones = Rc<dyn Fn(Accion)>;
@@ -146,6 +180,11 @@ struct Panel {
     /// Una terminal sin sesión: dice cuánto cabe antes de abrir la primera.
     probeta: Terminal,
     lado: Caras,
+    /// En su pestaña, encendida mientras la sesión trabaja.
+    luz_de_vivo: gtk::Box,
+    columna_viva: vivo::Columna,
+    /// De qué sesión es lo que enseña.
+    vivo_de: RefCell<String>,
     con_lado: adw::OverlaySplitView,
     ensanchar: gtk::Button,
     cierre: gtk::Button,
@@ -154,7 +193,15 @@ struct Panel {
     costes: RefCell<Costes>,
     cuotas: RefCell<Cuotas>,
     detalle: RefCell<Option<Detalle>>,
-    servicios: RefCell<Servicios>,
+    /// Los servicios y los agentes. También la leen los botones de lanzar de las tareas.
+    marcha: Rc<RefCell<Marcha>>,
+    /// Cada vez que se empieza a vigilar deja sin efecto la anterior; y las vueltas que lleva sin preguntar por los agentes.
+    vuelta: Cell<u64>,
+    sin_agentes: Cell<u32>,
+    /// Las veces que se ha preguntado si se borra un agente: cada pregunta caduca por su lado.
+    preguntas: Cell<u32>,
+    /// La ventana donde se lee un registro o un informe, si está abierta.
+    registro: RefCell<Option<Rc<Registro>>>,
     sesiones: RefCell<Vec<Sesion>>,
     vista: RefCell<Vista>,
     /// Lo de la última vez, hasta que llega la primera foto; y lo que se guarda para la siguiente.
@@ -268,18 +315,9 @@ impl Caras {
     /// Pinta sus tareas otra vez sin que se muevan ni pierdan el teclado: sigue en la misma casilla o, al archivar, en
     /// el botón que enseña a dónde han ido.
     fn sin_moverse(&self, pintar: impl FnOnce()) {
-        let foco = self.nodo.root().and_then(|raiz| raiz.focus()).filter(|foco| foco.is_ancestor(&self.nodo));
-        let foco = foco.map(|foco| foco.widget_name());
-        pintar();
-        let Some(foco) = foco else { return };
-        let suyo = buscar_por_nombre(self.nodo.upcast_ref(), &foco)
-            .or_else(|| buscar_por_nombre(self.nodo.upcast_ref(), "archivadas").filter(|_| foco == "archivar"));
-        let Some(suyo) = suyo else { return };
-        // Recién puesta aún no tiene sitio: al darle el teclado, la columna se iría arriba a buscarla.
-        let vista = suyo.ancestor(gtk::Viewport::static_type()).and_downcast::<gtk::Viewport>();
-        vista.iter().for_each(|vista| vista.set_scroll_to_focus(false));
-        suyo.grab_focus();
-        vista.iter().for_each(|vista| vista.set_scroll_to_focus(true));
+        if sin_perder_el_teclado(&self.nodo, pintar).is_some_and(|perdido| perdido == "archivar") {
+            dar_el_teclado(&self.nodo, "archivadas");
+        }
     }
 
     fn buscar(&self, si: bool) {
@@ -362,12 +400,17 @@ fn partida(
     hecha
 }
 
-/// Pone el contenido de la ventana. Llamar una vez, con el servidor ya contestando.
+thread_local! {
+    /// El panel de la ventana, que se va con ella. Al cambiar de idioma lo sustituye otro.
+    static PANEL: RefCell<Option<Rc<Panel>>> = const { RefCell::new(None) };
+}
+
+/// Pone el contenido de la ventana, con el servidor ya contestando. Lo que devuelve sirve también para el que lo sustituya.
 pub fn montar(ventana: &adw::ApplicationWindow, cliente: Arc<Cliente>, opciones: Opciones, con_escena: bool) -> Acciones {
-    let hueco: Rc<RefCell<std::rc::Weak<Panel>>> = Rc::default();
-    let suyo = hueco.clone();
-    let acciones: Acciones = Rc::new(move |accion| {
-        let panel = suyo.borrow().upgrade();
+    let anterior = PANEL.take();
+    let primero = anterior.is_none();
+    let acciones: Acciones = Rc::new(|accion| {
+        let panel = PANEL.with_borrow(Clone::clone);
         if let Some(panel) = panel {
             panel.hacer(accion);
         }
@@ -418,9 +461,12 @@ pub fn montar(ventana: &adw::ApplicationWindow, cliente: Arc<Cliente>, opciones:
     de_la_terminal.add_css_class("panel");
     de_la_terminal.set_overflow(gtk::Overflow::Hidden);
     con_aire(&de_la_terminal, [15, 0, 19, 19]);
-    let lado = [("vivo", luz(6, VERDE, true).upcast(), t("En vivo")), ("tareas", marca(trazos::HECHO), t("Tareas"))];
+    let luz_de_vivo = fila(0, &[]);
+    let lado = [("vivo", luz_de_vivo.clone().upcast(), t("En vivo")), ("tareas", marca(trazos::HECHO), t("Tareas"))];
     let lado = Caras::nuevas(&lado, &acciones);
     lado.nodo.first_child().unwrap().add_css_class("bajas");
+    let columna_viva = vivo::Columna::nueva();
+    lado.poner("vivo", columna_viva.nodo.upcast_ref());
     con_aire(&lado.nodo, [15, 19, 19, 15]);
     let con_lado = partida(&de_la_terminal, &lado.nodo, gtk::PackType::End, [370.0, 578.0, 0.286]);
 
@@ -458,8 +504,10 @@ pub fn montar(ventana: &adw::ApplicationWindow, cliente: Arc<Cliente>, opciones:
     todo.add_overlay(&carga);
     let avisos = adw::ToastOverlay::new();
     avisos.set_child(Some(&todo));
-    ventana.set_content(Some(&avisos));
-    ventana.set_size_request(620, 440);
+    // Los cortes de ancho van con el contenido, y no con la ventana, que no sabe quitarlos cuando se vuelve a montar.
+    let a_medida = adw::BreakpointBin::builder().child(&avisos).width_request(620).height_request(440).build();
+    ventana.set_content(Some(&a_medida));
+    drop(anterior);
 
     // Con la ventana estrecha, las columnas se pliegan y cada una se saca con su botón de la cabecera.
     let estrecha = |hasta: f64, plegadas: &[&adw::OverlaySplitView]| {
@@ -476,7 +524,7 @@ pub fn montar(ventana: &adw::ApplicationWindow, cliente: Arc<Cliente>, opciones:
             corte.add_setter(&cabecera.buscador, "width-chars", Some(&3.to_value()));
             corte.add_setter(&cabecera.buscador, "max-width-chars", Some(&3.to_value()));
         }
-        ventana.add_breakpoint(corte);
+        a_medida.add_breakpoint(corte);
     };
     estrecha(1310.0, &[&con_notas]);
     estrecha(980.0, &[&con_notas, &con_lado]);
@@ -484,7 +532,7 @@ pub fn montar(ventana: &adw::ApplicationWindow, cliente: Arc<Cliente>, opciones:
     let ancha = adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MinWidth, 1536.0, adw::LengthUnit::Px);
     let ancha = adw::Breakpoint::new(ancha);
     ancha.add_setter(&copia, "visible", Some(&true.to_value()));
-    ventana.add_breakpoint(ancha);
+    a_medida.add_breakpoint(ancha);
 
     let recuerdo = Recuerdo::leer(&recuerdo::fichero(opciones.demo));
     let (perdidas, sin_llegar) = async_channel::unbounded();
@@ -509,6 +557,9 @@ pub fn montar(ventana: &adw::ApplicationWindow, cliente: Arc<Cliente>, opciones:
         terminales,
         probeta,
         lado,
+        luz_de_vivo,
+        columna_viva,
+        vivo_de: RefCell::default(),
         con_lado,
         ensanchar,
         cierre,
@@ -517,7 +568,11 @@ pub fn montar(ventana: &adw::ApplicationWindow, cliente: Arc<Cliente>, opciones:
         costes: RefCell::default(),
         cuotas: RefCell::default(),
         detalle: RefCell::default(),
-        servicios: RefCell::default(),
+        marcha: Rc::default(),
+        vuelta: Cell::new(0),
+        sin_agentes: Cell::new(0),
+        preguntas: Cell::new(0),
+        registro: RefCell::default(),
         sesiones: RefCell::default(),
         vista: RefCell::new(Vista::Nada),
         al_empezar: RefCell::new(Some(recuerdo.clone())),
@@ -536,22 +591,22 @@ pub fn montar(ventana: &adw::ApplicationWindow, cliente: Arc<Cliente>, opciones:
         notas_de: RefCell::default(),
         pintado: RefCell::default(),
     });
-    hueco.replace(Rc::downgrade(&panel));
+    PANEL.set(Some(panel.clone()));
     panel.atender_al_tamano();
     panel.lado.ver(recuerdo.cara.as_deref().unwrap_or("vivo"));
     panel.notas.ver(recuerdo.pestana.as_deref().unwrap_or("tareas"));
     panel.atender_a_la_cara();
     panel.atender_al_teclado();
+    panel.atender_a_si_se_ve();
     if recuerdo.ancha {
         panel.ensanchar(true);
     }
     panel.escuchar();
     panel.escuchar_lo_perdido(sin_llegar);
-    let suyo = panel.clone();
-    glib::spawn_future_local(async move { suyo.empezar().await });
-    // La ventana es la dueña del panel: se va con ella.
-    let dueno = RefCell::new(Some(panel));
-    ventana.connect_destroy(move |_| drop(dueno.take()));
+    glib::spawn_future_local(panel.empezar());
+    if primero {
+        ventana.connect_destroy(|_| drop(PANEL.take()));
+    }
     acciones
 }
 
@@ -850,7 +905,21 @@ impl Panel {
             Accion::NuevoProyecto => self.abrir_alta(),
             Accion::BorrarProyecto => self.abrir_baja(),
             Accion::Reglas => self.abrir_reglas(),
-            Accion::Pendiente => self.avisar(&t("Este botón aún no hace nada en la aplicación: está en la web.")),
+            Accion::MandarAlServicio { id, que } => self.mandar_al_servicio(id, que),
+            Accion::LeerServicio(id) => self.leer_servicio(&id),
+            Accion::MandarAlAgente { id, que } => self.mandar_al_agente(id, que),
+            Accion::LeerAgente { id, informe } => self.leer_agente(&id, informe),
+            Accion::PreguntarPorAgente(id) => self.preguntar_por_agente(id),
+            Accion::VerAnteriores => {
+                let todos = self.marcha.borrow().anteriores;
+                self.marcha.borrow_mut().anteriores = !todos;
+                self.pintar_proyecto();
+            }
+            Accion::Lanzar { linea, texto, modelo } => self.lanzar(linea, texto, modelo),
+            Accion::LeerInformeDe(linea) => self.leer_informe_de(linea),
+            Accion::InformesGuardados => self.ver_informes_guardados(),
+            Accion::AbrirEnlace(enlace) => self.abrir_enlace(&enlace),
+            Accion::Idioma(codigo) => self.cambiar_de_idioma(codigo),
         }
     }
 
@@ -903,8 +972,7 @@ impl Panel {
         let Some(nombre) = self.proyecto() else { return };
         let panel = self.clone();
         glib::spawn_future_local(async move {
-            let ruta = |que: &str| con_consulta(que, &[("nombre", &nombre)]);
-            let detalle = pedir::<Detalle>(&panel.cliente, ruta("/api/proyecto")).await;
+            let detalle = pedir::<Detalle>(&panel.cliente, con_consulta("/api/proyecto", &[("nombre", &nombre)])).await;
             if panel.proyecto().as_ref() != Some(&nombre) {
                 return;
             }
@@ -922,18 +990,13 @@ impl Panel {
                     let otro = panel.detalle.borrow().as_ref().is_none_or(|previo| previo.nombre != detalle.nombre);
                     panel.detalle.replace(Some(detalle));
                     if otro {
-                        panel.servicios.replace(Servicios::default());
+                        panel.marcha.borrow_mut().olvidar();
                     }
                 }
             }
             panel.pintar_proyecto();
             panel.pintar_notas();
-            if let Ok(servicios) = pedir::<Servicios>(&panel.cliente, ruta("/api/servicios")).await {
-                if panel.proyecto().as_ref() == Some(&nombre) {
-                    panel.servicios.replace(servicios);
-                    panel.pintar_proyecto();
-                }
-            }
+            panel.vigilar();
         });
     }
 
@@ -1116,9 +1179,12 @@ impl Panel {
     fn abrir_en_obsidian(self: &Rc<Self>) {
         let notas = self.detalle.borrow().as_ref().and_then(|detalle| detalle.notas.clone());
         let Some(notas) = notas else { return };
-        let enlace = con_consulta("obsidian://open", &[("path", &format!("{notas}/Ficha.md"))]);
+        self.abrir_enlace(&con_consulta("obsidian://open", &[("path", &format!("{notas}/Ficha.md"))]));
+    }
+
+    fn abrir_enlace(self: &Rc<Self>, enlace: &str) {
         let panel = self.clone();
-        gtk::UriLauncher::new(&enlace).launch(Some(&self.ventana), gio::Cancellable::NONE, move |abierto| {
+        gtk::UriLauncher::new(enlace).launch(Some(&self.ventana), gio::Cancellable::NONE, move |abierto| {
             if let Err(error) = abierto {
                 panel.avisar(error.message());
             }
@@ -1620,7 +1686,11 @@ impl Panel {
         let detalle: Vec<String> = modelo.into_iter().chain(rama.map(|rama| t_con("rama {rama}", &[("rama", &rama)]))).collect();
         self.titulo.append(&recortada(&detalle.join(" · "), &["texto", "apagado"]));
         self.titulo.append(&muelle());
-        self.lado.poner("vivo", &vivo::columna_viva(vivo.as_ref()));
+        let trabaja = datos.viva && vivo.as_ref().is_some_and(|vivo| vivo.trabajando);
+        vaciar(&self.luz_de_vivo);
+        self.luz_de_vivo.append(&luz(6, if trabaja { VERDE } else { TINTA_3 }, trabaja));
+        let otra = self.vivo_de.replace(datos.id.clone()) != datos.id;
+        self.columna_viva.poner(vivo.as_ref(), otra);
     }
 
     /// El botón de cerrar de la cabecera de la terminal: un aspa o, al pulsarla en una viva, «¿Cerrar?».
@@ -1679,11 +1749,11 @@ impl Panel {
             caras.contar(detalle.tiene_ficha.then_some(quedan));
         }
         self.lado.sin_moverse(|| {
-            let suyas = notas::junto_a_la_terminal(detalle, &busqueda, aviso, &abiertas, &self.acciones);
+            let suyas = notas::junto_a_la_terminal(detalle, &busqueda, aviso, &abiertas, &self.marcha, &self.acciones);
             self.lado.poner_largo("tareas", &suyas, "notas", otro);
         });
         self.notas.sin_moverse(|| {
-            self.notas.poner_largo("tareas", &notas::tareas(detalle, &busqueda, &self.acciones), "notas", otro);
+            self.notas.poner_largo("tareas", &notas::tareas(detalle, &busqueda, &self.marcha, &self.acciones), "notas", otro);
             self.notas.poner_largo("bitacora", &notas::bitacora(detalle), "notas", otro);
             self.notas.poner_largo("ficha", &notas::ficha(detalle, &self.acciones), "notas", otro);
         });
@@ -1729,14 +1799,14 @@ impl Panel {
         let detalle = self.detalle.borrow();
         let Some(detalle) = detalle.as_ref() else { return };
         let abiertas = self.abiertas_de(detalle);
-        let (servicios, costes, aviso) = (self.servicios.borrow(), self.costes.borrow(), self.proyectos.borrow().aviso_contexto);
+        let (marcha, costes, aviso) = (self.marcha.borrow(), self.costes.borrow(), self.proyectos.borrow().aviso_contexto);
         let (herramienta_de, motivo_de) = (self.herramienta_de.borrow(), self.motivo_de.borrow());
         let motivo = motivo_de.get(&detalle.nombre);
         let contenido = Contenido {
             detalle,
             herramienta: detalle.herramienta_elegida(herramienta_de.get(&detalle.nombre).map(String::as_str)),
             sin_poder: detalle.herramientas.iter().find(|una| !una.disponible && Some(&una.nombre) == motivo),
-            servicios: &servicios.servicios,
+            marcha: &marcha,
             coste: costes.proyectos.get(&detalle.nombre),
             aviso,
             abiertas: &abiertas,

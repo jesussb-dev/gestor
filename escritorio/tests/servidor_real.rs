@@ -9,10 +9,15 @@ use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use escritorio::datos::{Abierta, Archivadas, Baja, Cambiadas, Costes, Detalle, Proyectos, Reglas};
+use escritorio::agentes::Marcha;
+use escritorio::datos::{
+    Abierta, Agentes, Archivadas, Baja, Cambiadas, Costes, Cuotas, DelAgente, Detalle, Informe, Proyectos, Registro, Reglas,
+    Servicios,
+};
 use escritorio::encuentro::{conectar, reencontrar, Servidor};
 use escritorio::flujo::{seguir, Aviso, Suceso};
 use escritorio::http::{con_consulta, Cliente, Fallo};
+use escritorio::idioma::Textos;
 use serde_json::{json, Value};
 
 const ESPERA: Duration = Duration::from_secs(20);
@@ -291,4 +296,55 @@ fn las_reglas_de_un_proyecto_se_leen_sin_poner_nada() {
     let reglas: Reglas = cliente.pedir(&con_consulta("/api/reglas", &[("nombre", "Faro")])).unwrap();
     assert_eq!((reglas.proyecto.as_str(), reglas.activas), ("Faro", false));
     assert!(reglas.desactivar.ends_with(" Faro") && !reglas.controles.is_empty(), "{reglas:?}");
+}
+
+#[test]
+fn lo_que_esta_en_marcha_y_con_que_se_lanza_un_agente() {
+    let demo = Demo::nueva("marcha");
+    let cliente = demo.servidor().cliente;
+    let de_faro = |ruta: &str| con_consulta(ruta, &[("nombre", "Faro")]);
+    let Servicios { servicios, pendiente } = cliente.pedir(&de_faro("/api/servicios")).unwrap();
+    assert_eq!((servicios.len(), servicios[0].id.as_str(), servicios[0].puerto, pendiente), (1, "web", Some(8765), false));
+    let registro = con_consulta("/api/registro", &[("nombre", "Faro"), ("servicio", "web")]);
+    cliente.pedir::<Registro>(&registro).unwrap();
+    let marcha = Marcha { servicios: Some(servicios), ..Default::default() };
+    assert!(!marcha.con_prisa(), "nada está cambiando");
+
+    let Agentes { agentes, tope, modelos } = cliente.pedir(&de_faro("/api/agentes")).unwrap();
+    assert!(agentes.is_empty() && tope > 0);
+    assert_eq!(modelos.iter().filter(|modelo| modelo.defecto).count(), 1, "{modelos:?}");
+
+    // La demostración no lanza ninguno, y dice por qué; una tarea que ya no es esa ni se intenta.
+    let faro = detalle(&cliente, "Faro");
+    let tarea = faro.tareas.iter().find(|tarea| tarea.auto && !tarea.hecha).unwrap();
+    let lanzar = |texto: &str| {
+        let cuerpo =
+            json!({"proyecto": "Faro", "accion": "lanzar", "linea": tarea.linea, "texto": texto, "herramienta": "claude-code"});
+        cliente.mandar::<DelAgente>("/api/agente", &cuerpo).map(|_| ())
+    };
+    assert!(matches!(lanzar("otra cosa"), Err(Fallo::DelServidor { estado: 409, .. })));
+    assert!(matches!(lanzar(&tarea.texto), Err(Fallo::DelServidor { mensaje, .. }) if !mensaje.is_empty()));
+
+    let informe = con_consulta("/api/informe", &[("nombre", "Faro"), ("fichero", "no-esta.md")]);
+    assert!(matches!(cliente.pedir::<Informe>(&informe), Err(Fallo::DelServidor { estado: 404, .. })));
+
+    let Cuotas { herramientas } = cliente.pedir("/api/cuota").unwrap();
+    assert!(herramientas.iter().any(|una| una.nombre == "claude-code"), "{herramientas:?}");
+}
+
+#[test]
+fn al_cambiar_de_idioma_las_sesiones_siguen_abiertas() {
+    let demo = Demo::nueva("idioma");
+    let cliente = Arc::new(demo.servidor().cliente);
+    let abierta: Abierta = cliente.mandar("/api/sesion", &json!({"proyecto": "Faro"})).unwrap();
+    let id = abierta.terminal.unwrap().id;
+    assert!(matches!(cliente.mandar::<Value>("/api/idioma", &json!({"idioma": "xx"})), Err(Fallo::DelServidor { .. })));
+    cliente.mandar::<Value>("/api/idioma", &json!({"idioma": "en"})).unwrap();
+    let textos: Textos = cliente.pedir("/api/textos").unwrap();
+    assert!(textos.idioma == "en" && textos.idiomas.contains_key("es"), "{:?}", textos.idiomas);
+
+    // La ventana se vuelve a montar y escucha de nuevo: la sesión llega viva con la foto.
+    let foto = hasta(&escuchar(&cliente), |a| *a == Aviso::Suceso(Suceso::AlDia));
+    let suya = |aviso: &Aviso| matches!(aviso, Aviso::Suceso(Suceso::Alta { terminal }) if terminal.id == id && terminal.viva);
+    assert!(foto.iter().any(suya), "{foto:?}");
 }
