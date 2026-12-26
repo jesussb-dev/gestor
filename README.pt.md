@@ -87,7 +87,7 @@ manter ao lado as tarefas do projeto.*
 mostram as mesmas sessões. Fechar a janela não as encerra. É escrito em Rust com GTK 4 e tem seu próprio terminal (VTE).
 
 Já faz o mesmo trabalho que a web: sessões, tarefas, projetos, regras, serviços, agentes e seus relatórios, em espanhol ou
-em inglês. Faltam detalhes da cena 3D, algumas verificações e o empacotamento: [o que falta](escritorio/PARIDAD.md) (em
+em inglês. Faltam algumas verificações e o empacotamento: [o que falta](escritorio/PARIDAD.md) (em
 espanhol) está sempre atualizado. Por enquanto, ele é
 [compilado a partir do repositório](#compilar-o-aplicativo-de-desktop).
 

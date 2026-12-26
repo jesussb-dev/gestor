@@ -90,7 +90,7 @@ zeigen App und Web dieselben Sitzungen. Das Schließen des Fensters beendet sie 
 geschrieben und hat ihr eigenes Terminal (VTE).
 
 Sie leistet bereits dasselbe wie das Web: Sitzungen, Aufgaben, Projekte, Regeln, Dienste, Agenten und ihre Berichte, auf
-Spanisch oder Englisch. Es fehlen noch Details der 3D-Szene, einige Prüfungen und ein fertiges Paket:
+Spanisch oder Englisch. Es fehlen noch einige Prüfungen und ein fertiges Paket:
 [Was noch fehlt](escritorio/PARIDAD.md) (auf Spanisch) wird aktuell gehalten. Vorerst wird sie
 [aus dem Repo kompiliert](#die-desktop-app-kompilieren).
 

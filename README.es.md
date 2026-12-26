@@ -90,7 +90,7 @@ web enseñan las mismas sesiones. Cerrar la ventana no las cierra. Está escrita
 terminal (VTE).
 
 Ya hace el mismo trabajo que la web: sesiones, tareas, proyectos, reglas, servicios, agentes y sus informes, en español
-o en inglés. Quedan detalles de la escena 3D, algunas comprobaciones y empaquetarla: [lo que falta](escritorio/PARIDAD.md)
+o en inglés. Quedan algunas comprobaciones y empaquetarla: [lo que falta](escritorio/PARIDAD.md)
 está al día. De momento se [compila desde el repo](#compilar-la-aplicación-de-escritorio).
 
 Las imágenes están grabadas sobre la demostración (`managents --demo`): los proyectos son inventados y los

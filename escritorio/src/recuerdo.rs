@@ -20,6 +20,8 @@ pub struct Recuerdo {
     pub cara: Option<String>,
     /// Lo que enseñan las notas en la cabina: tareas, bitacora o ficha.
     pub pestana: Option<String>,
+    /// La escena, apagada por la persona.
+    pub sin_escena: bool,
 }
 
 pub fn fichero(demo: bool) -> PathBuf {

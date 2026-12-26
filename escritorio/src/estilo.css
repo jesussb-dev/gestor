@@ -103,7 +103,7 @@ overlay-split-view .sidebar-pane, overlay-split-view .content-pane { background:
 .numero { font-size: 32.4px; font-weight: 400; line-height: 32px; font-feature-settings: "tnum"; }
 .pie-de-proyecto { border-top: 1px solid alpha(#a8b8ff, 0.15); padding-top: 12px; }
 .leyenda { background: alpha(#030511, 0.6); border: 1px solid alpha(#a8b8ff, 0.1); border-radius: 12px; padding: 8px 11px; margin: 0 0 4px 4px; }
-.girar { margin: 4px 8px 0 0; }
+.girar { margin: 4px 34px 0 0; }
 
 /* Sesiones */
 .cabecera-de-panel { border-bottom: 1px solid alpha(#a8b8ff, 0.15); padding: 11px 19px; min-height: 33px; }
@@ -136,6 +136,8 @@ button.cierre.seguro:hover, button.de-cabecera.seguro:hover { background: alpha(
 .tecla { font-family: "JetBrains Mono", "JetBrainsMono Nerd Font", monospace; border: 1px solid alpha(#a8b8ff, 0.3); border-radius: 6px; padding: 0 5px; }
 .pie-de-terminal { border-top: 1px solid alpha(#a8b8ff, 0.15); padding: 7px 19px; font-size: 15.1px; color: #b6bfe0; }
 .carga { background: alpha(#070b1d, 0.95); border: 1px solid alpha(#a8b8ff, 0.25); border-radius: 12px; padding: 12px 16px; margin-bottom: 24px; box-shadow: 0 18px 40px alpha(#000000, 0.5); }
+.medidor-plano { padding: 15px 15px 11px; }
+.cifra-de-contexto { font-size: 39px; font-weight: 500; color: #eef1ff; }
 .cuerpo-vivo { padding: 11px 15px 15px; border-top: 1px solid alpha(#a8b8ff, 0.12); }
 .rotulo { font-size: 15.1px; font-weight: 600; letter-spacing: 2px; color: #7f8ab2; }
 .linea { border: 1px solid transparent; border-radius: 8px; padding: 3px 7px; min-height: 20px; }
