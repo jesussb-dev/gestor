@@ -13,11 +13,13 @@
 Panel web local para llevar varios proyectos con agentes de programación en la terminal, como
 [Claude Code](https://claude.com/claude-code) y [OpenCode](https://opencode.ai). Reúne en una pantalla
 de qué trata cada proyecto, sus tareas, sus sesiones, sus servicios y los **agentes autónomos** que
-trabajan en él. El panel está en español y en inglés.
+trabajan en él. El panel está en español y en inglés. Hay también una
+[aplicación de escritorio](#aplicación-de-escritorio) para Linux, aún en construcción.
 
 ![La cabina: proyectos, sesiones según su contexto, tareas y servicios](docs/imagenes/cabina.webp)
 
-*La cabina. Cada planeta es una sesión: cuanto más lejos del astro, más contexto arrastra.*
+*La cabina. Cada planeta es una sesión: cuanto más lejos del astro, más contexto arrastra. Tras un
+`/clear` sigue siendo el mismo planeta.*
 
 ## Por qué
 
@@ -39,7 +41,8 @@ editar con Obsidian. Las notas son tuyas y se leen sin ManAgents.
 - **Proyectos y tareas.** Enseña la ficha, las tareas y la bitácora de cada proyecto, y por dónde seguir.
   Las casillas se marcan desde el panel.
 - **Proyectos nuevos.** Con «+» creas la carpeta con git y sus notas. Si quieres, Claude te pregunta y
-  completa la ficha y las primeras tareas.
+  completa la ficha y las primeras tareas. «Borrar proyecto…» manda la carpeta y las notas a la papelera del
+  sistema.
 - **Sesiones.** Lista las que ya tienes con su contexto y su coste, y avisa de las que pesan demasiado.
   Las abre y reanuda en una pestaña del panel o en tu terminal.
 - **En vivo.** Junto a la sesión, enseña el contexto, los archivos y las skills que está usando.
@@ -75,6 +78,21 @@ otra, y tener al lado las tareas del proyecto.*
 ![Arrancar la web de un proyecto, ver su registro y pararla](docs/imagenes/servicios.webp)
 
 *Arrancar la web de un proyecto, ver su registro en directo y pararla.*
+
+### Aplicación de escritorio
+
+![La aplicación de escritorio con el mismo proyecto: sesiones, tareas y servicios](docs/imagenes/escritorio.webp)
+
+*La cabina en la aplicación de escritorio, sin navegador.*
+
+Es otra cara del mismo servidor: se conecta al ManAgents que esté en marcha, o arranca uno, así que la aplicación y la
+web enseñan las mismas sesiones. Cerrar la ventana no las cierra. Está escrita en Rust con GTK 4 y lleva su propia
+terminal (VTE).
+
+Está en construcción. Ya se puede abrir y reanudar sesiones, marcar y archivar tareas, buscar, crear y borrar
+proyectos y activar reglas. Arrancar servicios, lanzar agentes, leer sus informes y cambiar de idioma se hace todavía
+en la web. [Lo que falta](escritorio/PARIDAD.md) está al día. Se
+[compila desde el repo](#compilar-la-aplicación-de-escritorio).
 
 Las imágenes están grabadas sobre la demostración (`managents --demo`): los proyectos son inventados y los
 modelos, simulados.
@@ -220,6 +238,7 @@ funcionar.
 | systemd de usuario | Para agentes y servicios de tipo `proceso` | El tope de tiempo y los procesos en segundo plano |
 | Docker con Compose v2 | Opcional | Los servicios de tipo `compose` |
 | Konsole u otra terminal | Opcional | Abrir sesiones fuera del panel y «Adjuntar» a un agente. Konsole es la de por defecto; se cambia con `terminal` en la configuración |
+| Rust 1.92, GTK 4.14, libadwaita 1.5 y VTE 0.76, o posteriores | Para la aplicación de escritorio | Compilarla; el panel web no los usa |
 | Obsidian | Opcional | Leer y editar la bóveda con comodidad; vale cualquier editor |
 
 ## Instalación
@@ -235,6 +254,21 @@ van incluidas, sin CDN.
 
 Para desarrollarlo, basta con un enlace: `ln -s "$PWD/bin/managents" ~/.local/bin/managents`. Usa una
 forma o la otra, porque las dos ocupan el mismo sitio.
+
+### Compilar la aplicación de escritorio
+
+No va en el paquete de pipx:
+
+```bash
+sudo pacman -S --needed base-devel rust gtk4 libadwaita vte4    # Arch
+sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev libvte-2.91-gtk4-dev    # Ubuntu 24.04; Rust, con rustup
+git clone https://github.com/jesussb-dev/managents && cd managents
+escritorio/abrir.sh           # proyectos inventados
+escritorio/abrir.sh --real    # los tuyos
+```
+
+La primera vez tarda un par de minutos en compilar. Con `--real` usa tu bóveda y tus proyectos, así que sigue antes los
+[primeros pasos](#primeros-pasos).
 
 ## Primeros pasos
 
@@ -325,11 +359,18 @@ npm install            # una vez: instala Tailwind como herramienta de desarroll
 npm run css            # vuelve a generar managents/web/estilo.css
 ```
 
+La aplicación de escritorio está en `escritorio/`, con sus propias pruebas:
+
+```bash
+cd escritorio && cargo test --locked
+```
+
 ## Documentación
 
 - [Diseño](docs/diseno.md): cómo está hecho y por qué, la API y la configuración.
 - [La sesión en el navegador](docs/diseno-sesion-en-navegador.md): la terminal, «En vivo» y la órbita.
 - [Reglas que se cumplen](docs/diseno-reglas.md): qué cubre cada control y qué no.
+- [Aplicación de escritorio](escritorio/PARIDAD.md): qué hace ya y qué le falta respecto a la web.
 - [Claude Code](docs/herramientas/claude-code.md), [OpenCode](docs/herramientas/opencode.md) y
   [Codex](docs/herramientas/codex.md): cómo se integra cada una y qué límites tiene.
 

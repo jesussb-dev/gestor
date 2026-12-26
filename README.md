@@ -13,11 +13,12 @@
 Local web panel to run several projects with terminal coding agents such as
 [Claude Code](https://claude.com/claude-code) and [OpenCode](https://opencode.ai). On one screen it shows
 what each project is about, its tasks, its sessions, its services and the **autonomous agents** working
-on it. The panel is in English and Spanish.
+on it. The panel is in English and Spanish. There is also a [desktop app](#desktop-app) for Linux, still in progress.
 
 ![The cockpit: projects, sessions by context, tasks and services](docs/imagenes/en/cabina.webp)
 
-*The cockpit. Each planet is a session: the further from the star, the more context it carries.*
+*The cockpit. Each planet is a session: the further from the star, the more context it carries. After a
+`/clear` it is still the same planet.*
 
 ## Why
 
@@ -38,7 +39,8 @@ with Obsidian. The notes are yours and can be read without ManAgents.
 - **Projects and tasks.** Shows each project's overview, tasks and journal, and where to pick up. Boxes
   are ticked from the panel.
 - **New projects.** “+” creates the folder with git and its notes. If you like, Claude asks you questions
-  and fills in the overview and the first tasks.
+  and fills in the overview and the first tasks. “Delete project…” sends the folder and the notes to the system
+  trash.
 - **Sessions.** Lists the ones you already have with their context and cost, and warns about the ones
   that are too heavy. Opens and resumes them in a tab of the panel or in your terminal.
 - **Live.** Next to the session, it shows the context, the files and the skills it is using.
@@ -74,6 +76,21 @@ and keep the project's tasks beside it.*
 ![Starting a project's website, reading its log and stopping it](docs/imagenes/en/servicios.webp)
 
 *Starting a project's website, reading its log live and stopping it.*
+
+### Desktop app
+
+![The desktop app with the same project: sessions, tasks and services](docs/imagenes/en/escritorio.webp)
+
+*The cockpit in the desktop app, without a browser.*
+
+It is another face of the same server: it connects to the ManAgents that is running, or starts one, so the app and
+the web show the same sessions. Closing the window does not close them. It is written in Rust with GTK 4 and has its
+own terminal (VTE).
+
+It is in progress. You can already open and resume sessions, tick and archive tasks, search, create and delete
+projects, and enable rules. Starting services, launching agents, reading their reports and changing the language are
+still done on the web. [What is missing](escritorio/PARIDAD.md) (in Spanish) is kept up to date. It is
+[built from the repo](#building-the-desktop-app).
 
 The images were recorded on the demo (`managents --demo`): the projects are made up and the models are
 simulated.
@@ -220,6 +237,7 @@ formats that these tools change often: with another version, something may stop 
 | User-level systemd | For agents and `proceso` services | The time limit and the background processes |
 | Docker with Compose v2 | Optional | `compose` services |
 | Konsole or another terminal | Optional | Opening sessions outside the panel and “Attach” on an agent. Konsole is the default; change it with `terminal` in the configuration |
+| Rust 1.92, GTK 4.14, libadwaita 1.5 and VTE 0.76, or later | For the desktop app | Building it; the web panel does not use them |
 | Obsidian | Optional | Reading and editing the vault comfortably; any editor will do |
 
 ## Installation
@@ -235,6 +253,21 @@ included, with no CDN.
 
 To work on it, a link is enough: `ln -s "$PWD/bin/managents" ~/.local/bin/managents`. Use one way or the other,
 because both take the same place.
+
+### Building the desktop app
+
+It is not included in the pipx package:
+
+```bash
+sudo pacman -S --needed base-devel rust gtk4 libadwaita vte4    # Arch
+sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev libvte-2.91-gtk4-dev    # Ubuntu 24.04; Rust, with rustup
+git clone https://github.com/jesussb-dev/managents && cd managents
+escritorio/abrir.sh           # made-up projects
+escritorio/abrir.sh --real    # your projects
+```
+
+The first time it takes a couple of minutes to compile. With `--real` it uses your vault and your projects, so follow
+[Getting started](#getting-started) first.
 
 ## Getting started
 
@@ -356,6 +389,12 @@ npm install            # once: installs Tailwind as a development tool
 npm run css            # generates managents/web/estilo.css again
 ```
 
+The desktop app is in `escritorio/`, with its own tests:
+
+```bash
+cd escritorio && cargo test --locked
+```
+
 ## Documentation
 
 In Spanish:
@@ -363,6 +402,7 @@ In Spanish:
 - [Design](docs/diseno.md): how it is made and why, the API and the configuration.
 - [The session in the browser](docs/diseno-sesion-en-navegador.md): the terminal, “Live” and the orbit.
 - [Enforced rules](docs/diseno-reglas.md): what each control covers and what it does not.
+- [Desktop app](escritorio/PARIDAD.md): what it already does and what is missing compared with the web.
 - [Claude Code](docs/herramientas/claude-code.md), [OpenCode](docs/herramientas/opencode.md) and
   [Codex](docs/herramientas/codex.md): how each one is integrated and what its limits are.
 

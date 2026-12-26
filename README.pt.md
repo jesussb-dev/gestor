@@ -13,11 +13,13 @@
 Painel web local para tocar vários projetos com agentes de programação no terminal, como
 [Claude Code](https://claude.com/claude-code) e [OpenCode](https://opencode.ai). Reúne em uma tela do que
 trata cada projeto, suas tarefas, suas sessões, seus serviços e os **agentes autônomos** que trabalham nele.
-O painel está em inglês e em espanhol; este guia cita os botões em inglês.
+O painel está em inglês e em espanhol; este guia cita os botões em inglês. Há também um
+[aplicativo de desktop](#aplicativo-de-desktop) para Linux, ainda em construção.
 
 ![A cabine: projetos, sessões conforme o contexto, tarefas e serviços](docs/imagenes/en/cabina.webp)
 
-*A cabine. Cada planeta é uma sessão: quanto mais longe da estrela, mais contexto ela carrega.*
+*A cabine. Cada planeta é uma sessão: quanto mais longe da estrela, mais contexto ela carrega.
+Depois de um `/clear`, continua sendo o mesmo planeta.*
 
 ## Por quê
 
@@ -38,7 +40,7 @@ editar com o Obsidian. As notas são suas e podem ser lidas sem o ManAgents.
 - **Projetos e tarefas.** Mostra a ficha, as tarefas e o diário de cada projeto, e por onde continuar. As
   caixas são marcadas pelo painel.
 - **Projetos novos.** “+” cria a pasta com git e suas notas. Se você quiser, o Claude faz perguntas e
-  preenche a ficha e as primeiras tarefas.
+  preenche a ficha e as primeiras tarefas. “Delete project…” manda a pasta e as notas para a lixeira do sistema.
 - **Sessões.** Lista as que você já tem, com contexto e custo, e avisa sobre as pesadas demais. Abre e retoma
   sessões em uma aba do painel ou no seu terminal.
 - **Ao vivo.** Ao lado da sessão, mostra o contexto, os arquivos e as skills que ela está usando.
@@ -74,6 +76,20 @@ manter ao lado as tarefas do projeto.*
 ![Iniciar o site de um projeto, ver seu log e pará-lo](docs/imagenes/en/servicios.webp)
 
 *Iniciar o site de um projeto, ver seu log ao vivo e pará-lo.*
+
+### Aplicativo de desktop
+
+![O aplicativo de desktop com o mesmo projeto: sessões, tarefas e serviços](docs/imagenes/en/escritorio.webp)
+
+*A cabine no aplicativo de desktop, sem navegador.*
+
+É outra face do mesmo servidor: conecta-se ao ManAgents que estiver em execução, ou inicia um, então o aplicativo e a web
+mostram as mesmas sessões. Fechar a janela não as encerra. É escrito em Rust com GTK 4 e tem seu próprio terminal (VTE).
+
+Está em construção. Já dá para abrir e retomar sessões, marcar e arquivar tarefas, buscar, criar e apagar projetos e
+ativar regras. Iniciar serviços, lançar agentes, ler seus relatórios e mudar o idioma ainda se faz na web.
+[O que falta](escritorio/PARIDAD.md) (em espanhol) está sempre atualizado. Ele é
+[compilado a partir do repositório](#compilar-o-aplicativo-de-desktop).
 
 As imagens foram gravadas na demonstração (`managents --demo`): os projetos são inventados e os modelos,
 simulados.
@@ -220,6 +236,7 @@ opções e formatos que essas ferramentas mudam com frequência: com outra vers�
 | systemd de usuário | Para agentes e serviços `proceso` | O limite de tempo e os processos em segundo plano |
 | Docker com Compose v2 | Opcional | Os serviços `compose` |
 | Konsole ou outro terminal | Opcional | Abrir sessões fora do painel e “Attach” em um agente. O Konsole é o padrão; muda-se com `terminal` na configuração |
+| Rust 1.92, GTK 4.14, libadwaita 1.5 e VTE 0.76, ou posteriores | Para o aplicativo de desktop | Compilá-lo; o painel web não os usa |
 | Obsidian | Opcional | Ler e editar o cofre com conforto; serve qualquer editor |
 
 ## Instalação
@@ -235,6 +252,21 @@ incluídas, sem CDN.
 
 Para desenvolver, basta um link: `ln -s "$PWD/bin/managents" ~/.local/bin/managents`. Use uma forma ou a outra,
 porque as duas ocupam o mesmo lugar.
+
+### Compilar o aplicativo de desktop
+
+Não vem no pacote do pipx:
+
+```bash
+sudo pacman -S --needed base-devel rust gtk4 libadwaita vte4    # Arch
+sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev libvte-2.91-gtk4-dev    # Ubuntu 24.04; Rust, com rustup
+git clone https://github.com/jesussb-dev/managents && cd managents
+escritorio/abrir.sh           # projetos inventados
+escritorio/abrir.sh --real    # os seus
+```
+
+Na primeira vez, a compilação leva alguns minutos. Com `--real` ele usa seu cofre e seus projetos, então siga antes os
+[primeiros passos](#primeiros-passos).
 
 ## Primeiros passos
 
@@ -355,6 +387,12 @@ npm install            # uma vez: instala o Tailwind como ferramenta de desenvol
 npm run css            # gera managents/web/estilo.css de novo
 ```
 
+O aplicativo de desktop fica em `escritorio/`, com seus próprios testes:
+
+```bash
+cd escritorio && cargo test --locked
+```
+
 ## Documentação
 
 Em espanhol:
@@ -362,6 +400,7 @@ Em espanhol:
 - [Projeto](docs/diseno.md): como é feito e por quê, a API e a configuração.
 - [A sessão no navegador](docs/diseno-sesion-en-navegador.md): o terminal, “Live” e a órbita.
 - [Regras que são cumpridas](docs/diseno-reglas.md): o que cada controle cobre e o que não cobre.
+- [Aplicativo de desktop](escritorio/PARIDAD.md): o que já faz e o que falta em relação à web.
 - [Claude Code](docs/herramientas/claude-code.md), [OpenCode](docs/herramientas/opencode.md) e
   [Codex](docs/herramientas/codex.md): como cada um é integrado e quais são seus limites.
 

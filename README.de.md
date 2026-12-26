@@ -14,12 +14,12 @@ Lokales Web-Panel, um mehrere Projekte mit Coding-Agenten im Terminal zu führen
 [Claude Code](https://claude.com/claude-code) und [OpenCode](https://opencode.ai). Auf einem Bildschirm zeigt
 es, worum es in jedem Projekt geht, seine Aufgaben, Sitzungen und Dienste und die **autonomen Agenten**, die
 daran arbeiten. Das Panel gibt es auf Englisch und Spanisch; diese Anleitung nennt die Schaltflächen auf
-Englisch.
+Englisch. Es gibt auch eine [Desktop-App](#desktop-app) für Linux, die noch im Aufbau ist.
 
 ![Das Cockpit: Projekte, Sitzungen nach Kontext, Aufgaben und Dienste](docs/imagenes/en/cabina.webp)
 
 *Das Cockpit. Jeder Planet ist eine Sitzung: je weiter vom Stern entfernt, desto mehr Kontext schleppt sie
-mit.*
+mit. Nach einem `/clear` bleibt es derselbe Planet.*
 
 ## Warum
 
@@ -41,7 +41,8 @@ und bearbeiten kannst. Die Notizen gehören dir und sind auch ohne ManAgents les
 - **Projekte und Aufgaben.** Zeigt Übersicht, Aufgaben und Logbuch jedes Projekts und wo es weitergeht.
   Kästchen werden direkt im Panel abgehakt.
 - **Neue Projekte.** „+“ legt den Ordner mit git und seinen Notizen an. Wenn du willst, stellt Claude dir
-  Fragen und füllt die Übersicht und die ersten Aufgaben aus.
+  Fragen und füllt die Übersicht und die ersten Aufgaben aus. „Delete project…“ verschiebt den Ordner und die Notizen
+  in den Papierkorb des Systems.
 - **Sitzungen.** Listet die vorhandenen mit Kontext und Kosten auf und warnt vor zu schweren. Öffnet sie und
   setzt sie fort, in einem Tab des Panels oder in deinem Terminal.
 - **Live.** Zeigt neben der Sitzung den Kontext, die Dateien und die Skills, die sie gerade nutzt.
@@ -77,6 +78,21 @@ weitere öffnen und die Aufgaben des Projekts daneben behalten.*
 ![Die Website eines Projekts starten, ihr Protokoll lesen und sie stoppen](docs/imagenes/en/servicios.webp)
 
 *Die Website eines Projekts starten, ihr Protokoll live lesen und sie stoppen.*
+
+### Desktop-App
+
+![Die Desktop-App mit demselben Projekt: Sitzungen, Aufgaben und Dienste](docs/imagenes/en/escritorio.webp)
+
+*Das Cockpit in der Desktop-App, ohne Browser.*
+
+Sie ist ein weiteres Gesicht desselben Servers: Sie verbindet sich mit dem laufenden ManAgents oder startet eines, daher
+zeigen App und Web dieselben Sitzungen. Das Schließen des Fensters beendet sie nicht. Sie ist in Rust mit GTK 4
+geschrieben und hat ihr eigenes Terminal (VTE).
+
+Sie ist im Aufbau. Du kannst bereits Sitzungen öffnen und fortsetzen, Aufgaben abhaken und archivieren, suchen, Projekte
+anlegen und löschen und Regeln aktivieren. Dienste starten, Agenten starten, ihre Berichte lesen und die Sprache wechseln
+geht vorerst nur im Web. [Was noch fehlt](escritorio/PARIDAD.md) (auf Spanisch) wird aktuell gehalten. Sie wird
+[aus dem Repo kompiliert](#die-desktop-app-kompilieren).
 
 Die Bilder wurden mit der Demo (`managents --demo`) aufgenommen: Die Projekte sind erfunden, die Modelle
 simuliert.
@@ -229,6 +245,7 @@ funktionieren.
 | systemd auf Benutzerebene | Für Agenten und `proceso`-Dienste | Das Zeitlimit und die Hintergrundprozesse |
 | Docker mit Compose v2 | Optional | `compose`-Dienste |
 | Konsole oder ein anderes Terminal | Optional | Sitzungen außerhalb des Panels öffnen und „Attach“ bei einem Agenten. Standard ist Konsole; änderbar mit `terminal` in der Konfiguration |
+| Rust 1.92, GTK 4.14, libadwaita 1.5 und VTE 0.76 oder neuer | Für die Desktop-App | Zum Kompilieren; das Web-Panel nutzt sie nicht |
 | Obsidian | Optional | Den Vault bequem lesen und bearbeiten; jeder Editor geht |
 
 ## Installation
@@ -244,6 +261,21 @@ Es werden keine Python-Abhängigkeiten installiert. Die Web-Bibliotheken (three.
 
 Zum Entwickeln genügt ein Link: `ln -s "$PWD/bin/managents" ~/.local/bin/managents`. Nimm entweder das eine oder das
 andere, denn beide belegen denselben Platz.
+
+### Die Desktop-App kompilieren
+
+Sie ist nicht im pipx-Paket enthalten:
+
+```bash
+sudo pacman -S --needed base-devel rust gtk4 libadwaita vte4    # Arch
+sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev libvte-2.91-gtk4-dev    # Ubuntu 24.04; Rust mit rustup
+git clone https://github.com/jesussb-dev/managents && cd managents
+escritorio/abrir.sh           # erfundene Projekte
+escritorio/abrir.sh --real    # deine Projekte
+```
+
+Beim ersten Mal dauert das Kompilieren ein paar Minuten. Mit `--real` nutzt sie deinen Vault und deine Projekte; geh also
+vorher die [ersten Schritte](#erste-schritte) durch.
 
 ## Erste Schritte
 
@@ -367,6 +399,12 @@ npm install            # einmalig: installiert Tailwind als Entwicklungswerkzeug
 npm run css            # erzeugt managents/web/estilo.css neu
 ```
 
+Die Desktop-App liegt in `escritorio/`, mit eigenen Tests:
+
+```bash
+cd escritorio && cargo test --locked
+```
+
 ## Dokumentation
 
 Auf Spanisch:
@@ -374,6 +412,7 @@ Auf Spanisch:
 - [Entwurf](docs/diseno.md): wie es gebaut ist und warum, die API und die Konfiguration.
 - [Die Sitzung im Browser](docs/diseno-sesion-en-navegador.md): das Terminal, „Live“ und die Umlaufbahn.
 - [Durchgesetzte Regeln](docs/diseno-reglas.md): was jede Kontrolle abdeckt und was nicht.
+- [Desktop-App](escritorio/PARIDAD.md): was sie schon kann und was ihr gegenüber dem Web noch fehlt.
 - [Claude Code](docs/herramientas/claude-code.md), [OpenCode](docs/herramientas/opencode.md) und
   [Codex](docs/herramientas/codex.md): wie jedes eingebunden ist und wo seine Grenzen liegen.
 
