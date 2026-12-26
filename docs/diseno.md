@@ -521,8 +521,8 @@ con pipx en la primera y la última. Después arranca la demostración instalada
 fichero de la web que sirve, y mira la página en los dos idiomas. Las acciones van fijadas por commit y el flujo solo tiene permiso de
 lectura.
 
-**Animaciones del README.** Se graban con la demostración
-([receta](../herramientas/navegador/LEEME.md)). Son WebP animados: GitHub no reproduce en el README un
+**Animaciones del README.** Enseñan la aplicación de escritorio, que es la cara principal, salvo la del panel web. Se graban
+con la demostración ([receta](../herramientas/navegador/LEEME.md)). Son WebP animados: GitHub no reproduce en el README un
 vídeo guardado en el repo, y en GIF pesarían el triple.
 
 **Cabecera e idiomas del README.** Está en más idiomas que el panel: los que no son español ni inglés citan los

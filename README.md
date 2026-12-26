@@ -10,10 +10,12 @@
   <a href="README.pt.md"><img src="docs/imagenes/idiomas/pt.svg" alt="Português" height="32"></a>
 </p>
 
-Local web panel to run several projects with terminal coding agents such as
+Desktop app for Linux to run several projects with terminal coding agents such as
 [Claude Code](https://claude.com/claude-code) and [OpenCode](https://opencode.ai). On one screen it shows
 what each project is about, its tasks, its sessions, its services and the **autonomous agents** working
-on it. The panel is in English and Spanish. There is also a [desktop app](#desktop-app) for Linux.
+on it. It is in English and Spanish.
+
+[Install it](#installation) · [Try it with made-up projects](#getting-started) · [Use it from the browser](#web-panel)
 
 ![The cockpit: projects, sessions by context, tasks and services](docs/imagenes/en/cabina.webp)
 
@@ -25,9 +27,9 @@ on it. The panel is in English and Spanish. There is also a [desktop app](#deskt
 A long session with an agent is expensive: on a large project it can go over 500,000 tokens of context,
 and resuming it sends all of them again. ManAgents suggests short sessions that do not start from scratch:
 
-1. **You open a session** from the panel and it starts with a short summary of the project: what it is,
+1. **You open a session** from the app and it starts with a short summary of the project: what it is,
    the open tasks and where to pick up.
-2. **You work** in it inside the browser, seeing how much context it carries.
+2. **You work** in it without leaving the app, seeing how much context it carries.
 3. **You close it** with `/bitacora`, which writes down what was done and the next step.
 4. **Another day you open a new one**, instead of dragging the whole previous conversation along.
 
@@ -37,12 +39,12 @@ with Obsidian. The notes are yours and can be read without ManAgents.
 ## What it does
 
 - **Projects and tasks.** Shows each project's overview, tasks and journal, and where to pick up. Boxes
-  are ticked from the panel.
+  are ticked from the app.
 - **New projects.** “+” creates the folder with git and its notes. If you like, Claude asks you questions
   and fills in the overview and the first tasks. “Delete project…” sends the folder and the notes to the system
   trash.
 - **Sessions.** Lists the ones you already have with their context and cost, and warns about the ones
-  that are too heavy. Opens and resumes them in a tab of the panel or in your terminal.
+  that are too heavy. Opens and resumes them in a tab of the app or in your terminal.
 - **Live.** Next to the session, it shows the context, the files and the skills it is using.
 - **Autonomous agents.** You give them a task and they work alone, with limits and a report of what they
   did.
@@ -53,9 +55,12 @@ with Obsidian. The notes are yours and can be read without ManAgents.
 - **Cost and quota.** Keeps what was spent per project, even if you delete the conversations, and shows
   how much of your quota is used.
 
-![A session inside the panel, with the files and skills it uses live](docs/imagenes/en/sesion.webp)
+![A session inside the app, with the files and skills it uses live](docs/imagenes/en/sesion.webp)
 
-*A session in the panel. On the right, the context, the skills and the files as it touches them.*
+*A session in the app. On the right, the context, the skills and the files as it touches them.*
+
+The app starts ManAgents by itself. Closing the window leaves the sessions open, and they are still there when you open it
+again; “Quit” closes them. It is written in Rust with GTK 4 and has its own terminal (VTE), so it needs no browser.
 
 ### The project's notes
 
@@ -64,37 +69,35 @@ with Obsidian. The notes are yours and can be read without ManAgents.
 *The journal, the overview and the tasks come from the vault. The search box filters tasks and sessions,
 and what you tick is saved in your notes.*
 
-### Several sessions at once
-
-![Two sessions from different projects open in tabs, with each one's tasks](docs/imagenes/en/varias-sesiones.webp)
-
-*One tab per session, from any project. While one works you can go back to the cockpit or open another,
-and keep the project's tasks beside it.*
-
 ### Services
 
 ![Starting a project's website, reading its log and stopping it](docs/imagenes/en/servicios.webp)
 
 *Starting a project's website, reading its log live and stopping it.*
 
-### Desktop app
+### Web panel
 
-![The desktop app with the same project: sessions, tasks and services](docs/imagenes/en/escritorio.webp)
+The same work can be done from the browser, for instance where the app cannot be installed. The `managents` command starts
+the panel and opens it; Ctrl+C stops it:
 
-*The cockpit in the desktop app, without a browser.*
+```bash
+managents                 # starts on a free port and opens the browser
+managents --no-open       # only prints the link
+managents --port 8800     # on a fixed port
+```
 
-It is another face of the same server: it connects to the ManAgents that is running, or starts one, so the app and
-the web show the same sessions. Closing the window does not close them. It is written in Rust with GTK 4 and has its
-own terminal (VTE).
+![Two sessions from different projects open in tabs, with each one's tasks](docs/imagenes/en/varias-sesiones.webp)
 
-It already does the same work as the web: sessions, tasks, projects, rules, services, agents and their reports, in
-Spanish or English. [What is missing](escritorio/PARIDAD.md) (in Spanish) is kept up to date. See
-[how to install it](#installing-the-desktop-app).
+*One tab per session, from any project. While one works you can go back to the cockpit or open another,
+and keep the project's tasks beside it.*
 
-The images were recorded on the demo (`managents --demo`): the projects are made up and the models are
+The app and the panel are two faces of the same server. To use both at once, start `managents` first: the app joins it and
+both show the same sessions. [What changes between them](escritorio/PARIDAD.md) (in Spanish) is kept up to date.
+
+The images were recorded on the demo (`managents-escritorio --demo`): the projects are made up and the models are
 simulated.
 
-The panel only listens on your computer (`127.0.0.1`) and calls no model: browsing it spends no tokens.
+ManAgents only listens on your computer (`127.0.0.1`) and calls no model: browsing it spends no tokens.
 The sessions and agents you open do.
 
 ## Autonomous agents
@@ -126,7 +129,7 @@ Each agent works within these limits:
 
 - It has its own git *worktree* and branch, and does not touch your working copy.
 - It is instructed not to `git push`, merge or open a PR.
-- It stops when it reaches its time limit, 30 minutes by default, even if you close the panel.
+- It stops when it reaches its time limit, 30 minutes by default, even if you close ManAgents.
 - If it needs a decision, it leaves the question in the journal and finishes.
 
 The **report** is not what the agent says, but what ManAgents checks in its session and in git: commands it
@@ -183,7 +186,7 @@ managents reglas apagar merge-with-commit     # stop applying it in this folder'
 managents reglas desactivar MyProject
 ```
 
-“Rules…”, at the bottom of the project card in the panel, shows that same state and can enable them too. It
+“Rules…”, at the bottom of the project card, shows that same state and can enable them too. It
 also lists each rule with what it does, when it triggers and its examples, and turns on the ones that are off. Turning
 them off is done only from the terminal.
 
@@ -230,16 +233,20 @@ formats that these tools change often: with another version, something may stop 
 |---|---|---|
 | Linux | Yes | Not tested on macOS or Windows (nor with WSL) |
 | Python 3.11 or later | Yes | Tested from 3.11 to 3.14 |
-| A browser | Yes | Tested on Chrome and Firefox. The 3D scene uses WebGL; without it, the rest works |
+| GTK 4.14, libadwaita 1.5 and VTE 0.76, or later | For the app | Ubuntu 24.04 and Arch have them. To build it, also Rust 1.92 |
+| A browser | For the web panel | Tested on Chrome and Firefox. The 3D scene uses WebGL; without it, the rest works |
 | Claude Code or OpenCode | For sessions | “Create overview” and “Define it with Claude” always use Claude Code |
 | git | For agents | Their worktrees and branches; `/bitacora` uses it too |
 | User-level systemd | For agents and `proceso` services | The time limit and the background processes |
 | Docker with Compose v2 | Optional | `compose` services |
-| Konsole or another terminal | Optional | Opening sessions outside the panel and “Attach” on an agent. Konsole is the default; change it with `terminal` in the configuration |
-| GTK 4.14, libadwaita 1.5 and VTE 0.76, or later | For the desktop app | The web panel does not use them. To build it, also Rust 1.92 |
+| Konsole or another terminal | Optional | Opening sessions outside ManAgents and “Attach” on an agent. Konsole is the default; change it with `terminal` in the configuration |
 | Obsidian | Optional | Reading and editing the vault comfortably; any editor will do |
 
 ## Installation
+
+There are two pieces: the `managents` command, which does the work, and the app, which is its window.
+
+### The `managents` command
 
 With [pipx](https://pipx.pypa.io):
 
@@ -253,9 +260,11 @@ included, with no CDN.
 To work on it, a link is enough: `ln -s "$PWD/bin/managents" ~/.local/bin/managents`. Use one way or the other,
 because both take the same place.
 
+Without the app, the command is enough to use the [web panel](#web-panel).
+
 ### Installing the desktop app
 
-It is not included in the pipx package, and it needs it: install `managents` first. Then download the `.tar.gz` from
+Install the command above first: the app needs it. Then download the `.tar.gz` from
 [Releases](https://github.com/jesussb-dev/managents/releases) (x86_64, Ubuntu 24.04 or newer, or Arch) and run its installer:
 
 ```bash
@@ -268,7 +277,7 @@ managents-escritorio-*/instalar.sh
 It goes into `~/.local`, without `sudo`, and shows up in your menu as “ManAgents”. To update it, do the same with the new
 download; `instalar.sh --uninstall` removes it and leaves your notes and sessions alone.
 
-To build it instead:
+### Building the app
 
 ```bash
 sudo pacman -S --needed base-devel rust gtk4 libadwaita vte4    # Arch
@@ -287,7 +296,8 @@ The first time it takes a couple of minutes to compile. With `--real` it uses yo
 Try it first with made-up projects:
 
 ```bash
-managents --demo
+managents-escritorio --demo    # in the app
+managents --demo               # in the browser
 ```
 
 The demo lives in a temporary folder that is deleted on exit. It does not read or touch your projects,
@@ -299,17 +309,10 @@ To use it with your own:
 1. **Create the vault** in `~/Boveda`, using [`managents/ejemplo/en/Boveda`](managents/ejemplo/en/Boveda) as a
    model. Copy at least `Agente/`, `Plantillas/` and `Inicio.md`; the example projects show you the format
    (`{{proyectos}}` and `{{hace:N}}` are placeholders that the demo fills in).
-2. **Start `managents`.** It opens the browser with a link that carries the key for that run. Stop it with
-   Ctrl+C.
+2. **Open ManAgents** from your menu; it starts what it needs. To use the browser instead, run `managents`.
 3. **Choose a project.** Every folder in `~/Projects` is listed. In those with no overview, “Create
    overview” opens a session that writes it from the repo. To start one from scratch, press “+”.
 4. **Press “New session”** and work. When you finish, type `/bitacora` (installed separately, see below).
-
-```bash
-managents                 # starts on a free port and opens the browser
-managents --no-open       # only prints the link
-managents --port 8800     # on a fixed port
-```
 
 ### Language
 
@@ -322,7 +325,7 @@ Names inside the vault stay in Spanish in every language, because ManAgents look
 | Name | What it is |
 |---|---|
 | `Boveda/` | The vault |
-| `Ficha.md` | The project's overview. Its header has `proyecto` (name), `resumen` (summary; optionally `resumen_en` and `resumen_es`, for each language of the panel), `ruta` (path of the repo), `estado` (status) and `actualizada` (updated) |
+| `Ficha.md` | The project's overview. Its header has `proyecto` (name), `resumen` (summary; optionally `resumen_en` and `resumen_es`, for each language of the interface), `ruta` (path of the repo), `estado` (status) and `actualizada` (updated) |
 | `Tareas.md`, `Tareas-hechas.md` | Open tasks and done tasks |
 | `Bitacora.md` | The journal |
 | `Mapa.md` | The map: where each thing is in the repo |
@@ -370,7 +373,7 @@ If a lesson came up that is useful for other projects, it suggests it and only s
 program can check it, it asks whether to add it as a [rule](#enforced-rules) too.
 At the end it commits in the vault's repo; it does not touch the project's.
 
-The panel shows what it writes: “Next step” appears in the cockpit as “Where to pick up”, and the latest
+ManAgents shows what it writes: “Next step” appears in the cockpit as “Where to pick up”, and the latest
 entry and the first five tasks go into the summary of the next session.
 
 Installing with pipx does not include it. To have it in all your projects:

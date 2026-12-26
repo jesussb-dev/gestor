@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "managents"
 version = "0.1.1"
-description = "Local web panel to manage your projects and their coding agents (Claude Code, OpenCode), with notes in an Obsidian vault"
+description = "Desktop app and local web panel to manage your projects and their coding agents (Claude Code, OpenCode), with notes in an Obsidian vault"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE", "managents/web/vendor/**/LICENSE*"]

@@ -180,7 +180,22 @@ node herramientas/navegador/indicadores.mjs $T 400x850x24           # solo este:
 
 ## Rehacer las animaciones del README
 
-Sobre la demostración, así que no sale nada de nadie. `demo-con-agente.py` es `managents --demo` con un agente
+Casi todas son de la aplicación de escritorio. Las graba `herramientas/escritorio/grabar-readme.py` en un KWin virtual,
+sin abrir ninguna ventana en tu pantalla; hacen falta KWin, `python-gobject` y `ffmpeg`, y la aplicación compilada
+(`cargo build --release`) o su ruta en `MANAGENTS_ESCRITORIO`. Escenas: `cabina`, `sesion`, `notas`, `servicios` y
+`agente`, en `es` o en `en`:
+
+```bash
+T=$(mktemp -d)
+python3 herramientas/escritorio/grabar-readme.py $T agente es && cp $T/agente.webp docs/imagenes/      # en inglés, a docs/imagenes/en/
+```
+
+Hasta tres a la vez van a su ritmo; con cinco se pierden cuadros. `servicios`, siempre sola. El ratón pulsa en puntos fijos,
+distintos en cada idioma: si cambia el reparto de la ventana, hay que ajustarlos y mirar el resultado antes de guardarlo.
+
+### Las de la web
+
+Del panel web solo sale `varias-sesiones`, pero el guion sabe grabar todas. Sobre la demostración, así que no sale nada de nadie. `demo-con-agente.py` es `managents --demo` con un agente
 autónomo simulado: el modelo es de mentira, pero el worktree, las pruebas, el commit y el informe son de
 verdad, en su carpeta temporal. Aquí Chrome usa la gráfica: con `swiftshader` la escena va a 3 cuadros por
 segundo.
