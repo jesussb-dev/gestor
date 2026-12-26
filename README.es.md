@@ -14,7 +14,7 @@ Panel web local para llevar varios proyectos con agentes de programación en la 
 [Claude Code](https://claude.com/claude-code) y [OpenCode](https://opencode.ai). Reúne en una pantalla
 de qué trata cada proyecto, sus tareas, sus sesiones, sus servicios y los **agentes autónomos** que
 trabajan en él. El panel está en español y en inglés. Hay también una
-[aplicación de escritorio](#aplicación-de-escritorio) para Linux, aún en construcción.
+[aplicación de escritorio](#aplicación-de-escritorio) para Linux.
 
 ![La cabina: proyectos, sesiones según su contexto, tareas y servicios](docs/imagenes/cabina.webp)
 
@@ -90,8 +90,8 @@ web enseñan las mismas sesiones. Cerrar la ventana no las cierra. Está escrita
 terminal (VTE).
 
 Ya hace el mismo trabajo que la web: sesiones, tareas, proyectos, reglas, servicios, agentes y sus informes, en español
-o en inglés. Quedan algunas comprobaciones y empaquetarla: [lo que falta](escritorio/PARIDAD.md)
-está al día. De momento se [compila desde el repo](#compilar-la-aplicación-de-escritorio).
+o en inglés. [Lo que falta](escritorio/PARIDAD.md) está al día. Mira
+[cómo instalarla](#instalar-la-aplicación-de-escritorio).
 
 Las imágenes están grabadas sobre la demostración (`managents --demo`): los proyectos son inventados y los
 modelos, simulados.
@@ -237,7 +237,7 @@ funcionar.
 | systemd de usuario | Para agentes y servicios de tipo `proceso` | El tope de tiempo y los procesos en segundo plano |
 | Docker con Compose v2 | Opcional | Los servicios de tipo `compose` |
 | Konsole u otra terminal | Opcional | Abrir sesiones fuera del panel y «Adjuntar» a un agente. Konsole es la de por defecto; se cambia con `terminal` en la configuración |
-| Rust 1.92, GTK 4.14, libadwaita 1.5 y VTE 0.76, o posteriores | Para la aplicación de escritorio | Compilarla; el panel web no los usa |
+| GTK 4.14, libadwaita 1.5 y VTE 0.76, o posteriores | Para la aplicación de escritorio | El panel web no los usa. Para compilarla, también Rust 1.92 |
 | Obsidian | Opcional | Leer y editar la bóveda con comodidad; vale cualquier editor |
 
 ## Instalación
@@ -254,9 +254,22 @@ van incluidas, sin CDN.
 Para desarrollarlo, basta con un enlace: `ln -s "$PWD/bin/managents" ~/.local/bin/managents`. Usa una
 forma o la otra, porque las dos ocupan el mismo sitio.
 
-### Compilar la aplicación de escritorio
+### Instalar la aplicación de escritorio
 
-No va en el paquete de pipx:
+No va en el paquete de pipx, y lo necesita: instala antes `managents`. Después, descarga el `.tar.gz` de
+[Releases](https://github.com/jesussb-dev/managents/releases) (x86_64, desde Ubuntu 24.04, o Arch) y ejecuta su instalador:
+
+```bash
+sudo pacman -S --needed gtk4 libadwaita vte4    # Arch
+sudo apt install libgtk-4-1 libadwaita-1-0 libvte-2.91-gtk4-0    # Ubuntu 24.04
+tar xzf managents-escritorio-*.tar.gz
+managents-escritorio-*/instalar.sh
+```
+
+Va a `~/.local`, sin `sudo`, y sale en el menú como «ManAgents». Para actualizarla, haz lo mismo con la descarga nueva;
+`instalar.sh --quitar` la quita y no toca tus notas ni tus sesiones.
+
+Para compilarla tú:
 
 ```bash
 sudo pacman -S --needed base-devel rust gtk4 libadwaita vte4    # Arch
@@ -264,6 +277,7 @@ sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev libvte
 git clone https://github.com/jesussb-dev/managents && cd managents
 escritorio/abrir.sh           # proyectos inventados
 escritorio/abrir.sh --real    # los tuyos
+escritorio/instalar.sh        # la compila y la pone en el menú
 ```
 
 La primera vez tarda un par de minutos en compilar. Con `--real` usa tu bóveda y tus proyectos, así que sigue antes los

@@ -1489,7 +1489,10 @@ def _publicar(opciones, puerto, token):
     """Se apunta para la aplicación de escritorio. La demostración, solo si se le dice dónde: no es la de nadie."""
     if not opciones.encuentro:
         return None
-    datos = {"puerto": puerto, "llave": token, "pid": os.getpid(), "escritorio": opciones.escritorio}
+    datos = {
+        "puerto": puerto, "llave": token, "pid": os.getpid(), "escritorio": opciones.escritorio,
+        "contrato": encuentro.CONTRATO,
+    }
     try:
         return encuentro.publicar(opciones.encuentro, datos)
     except OSError as error:

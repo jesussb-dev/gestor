@@ -15,6 +15,11 @@ import os
 from pathlib import Path
 
 
+# Va también en `escritorio/src/encuentro.rs`: si no es el mismo, la aplicación no se conecta y dice cuál de los dos hay que
+# actualizar. Se sube en los dos al cambiar algo de lo que se dicen que el otro, sin actualizar, no entendería.
+CONTRATO = 1
+
+
 def carpeta(entorno=None):
     """La de los ficheros de esta sesión, o None si el sistema no da ninguna."""
     base = (os.environ if entorno is None else entorno).get("XDG_RUNTIME_DIR")

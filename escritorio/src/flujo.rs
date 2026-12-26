@@ -56,6 +56,8 @@ pub enum Aviso {
     Desconectado,
     /// La llave ya no vale: hay otro ManAgents en ese puerto y todavía no se sabe la suya. Se dice una vez.
     SinLlave,
+    /// El que hay ahora en marcha es de una versión que no se entiende con esta. Lo dice quien busca (`buscar`).
+    OtraVersion(String),
 }
 
 /// Lee el flujo en su propio hilo hasta que `avisar` devuelva `false` (la ventana ya no está). Antes de cada intento, `buscar`

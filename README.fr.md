@@ -14,7 +14,7 @@ Panneau web local pour mener plusieurs projets avec des agents de programmation 
 [Claude Code](https://claude.com/claude-code) et [OpenCode](https://opencode.ai). Il réunit sur un écran le
 sujet de chaque projet, ses tâches, ses sessions, ses services et les **agents autonomes** qui y
 travaillent. Le panneau est en anglais et en espagnol ; ce guide cite ses boutons en anglais.
-Il existe aussi une [application de bureau](#application-de-bureau) pour Linux, encore en construction.
+Il existe aussi une [application de bureau](#application-de-bureau) pour Linux.
 
 ![Le cockpit : projets, sessions selon leur contexte, tâches et services](docs/imagenes/en/cabina.webp)
 
@@ -89,9 +89,8 @@ l'application et le web montrent les mêmes sessions. Fermer la fenêtre ne les 
 GTK 4 et possède son propre terminal (VTE).
 
 Elle fait déjà le même travail que le web : sessions, tâches, projets, règles, services, agents et leurs rapports, en
-espagnol ou en anglais. Il reste quelques vérifications et l'empaquetage :
-[ce qui manque](escritorio/PARIDAD.md) (en espagnol) est tenu à jour. Pour l'instant, elle se
-[compile depuis le dépôt](#compiler-lapplication-de-bureau).
+espagnol ou en anglais. [Ce qui manque](escritorio/PARIDAD.md) (en espagnol) est tenu à jour. Voir
+[comment l'installer](#installer-lapplication-de-bureau).
 
 Les images ont été enregistrées sur la démonstration (`managents --demo`) : les projets sont inventés et les
 modèles, simulés.
@@ -242,7 +241,7 @@ de fonctionner.
 | systemd utilisateur | Pour les agents et les services `proceso` | La limite de temps et les processus en arrière-plan |
 | Docker avec Compose v2 | Facultatif | Les services `compose` |
 | Konsole ou un autre terminal | Facultatif | Ouvrir des sessions hors du panneau et « Attach » sur un agent. Konsole par défaut ; se change avec `terminal` dans la configuration |
-| Rust 1.92, GTK 4.14, libadwaita 1.5 et VTE 0.76, ou ultérieurs | Pour l'application de bureau | La compiler ; le panneau web ne les utilise pas |
+| GTK 4.14, libadwaita 1.5 et VTE 0.76, ou ultérieurs | Pour l'application de bureau | Le panneau web ne les utilise pas. Pour la compiler, aussi Rust 1.92 |
 | Obsidian | Facultatif | Lire et modifier le coffre confortablement ; tout éditeur convient |
 
 ## Installation
@@ -259,9 +258,22 @@ sont incluses, sans CDN.
 Pour le développer, un lien suffit : `ln -s "$PWD/bin/managents" ~/.local/bin/managents`. Choisissez l'une ou
 l'autre méthode, car les deux occupent la même place.
 
-### Compiler l'application de bureau
+### Installer l'application de bureau
 
-Elle n'est pas incluse dans le paquet pipx :
+Elle n'est pas incluse dans le paquet pipx, et elle en a besoin : installez d'abord `managents`. Téléchargez ensuite le
+`.tar.gz` depuis [Releases](https://github.com/jesussb-dev/managents/releases) (x86_64, à partir d'Ubuntu 24.04, ou Arch) et lancez son installateur :
+
+```bash
+sudo pacman -S --needed gtk4 libadwaita vte4    # Arch
+sudo apt install libgtk-4-1 libadwaita-1-0 libvte-2.91-gtk4-0    # Ubuntu 24.04
+tar xzf managents-escritorio-*.tar.gz
+managents-escritorio-*/instalar.sh
+```
+
+Elle va dans `~/.local`, sans `sudo`, et apparaît dans le menu sous le nom « ManAgents ». Pour la mettre à jour, faites de
+même avec le nouveau téléchargement ; `instalar.sh --uninstall` la retire sans toucher à vos notes ni à vos sessions.
+
+Pour la compiler vous-même :
 
 ```bash
 sudo pacman -S --needed base-devel rust gtk4 libadwaita vte4    # Arch
@@ -269,6 +281,7 @@ sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev libvte
 git clone https://github.com/jesussb-dev/managents && cd managents
 escritorio/abrir.sh           # projets inventés
 escritorio/abrir.sh --real    # vos projets
+escritorio/instalar.sh        # la compile et l'ajoute au menu
 ```
 
 La première fois, la compilation prend quelques minutes. Avec `--real`, elle utilise votre coffre et vos projets : suivez

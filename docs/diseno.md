@@ -64,7 +64,7 @@ Principios:
 | `managents/servidor.py` | API JSON, ficheros estáticos y arranque |
 | `managents/encuentro.py` | Apunta el puerto y la llave para la aplicación de escritorio |
 | `managents/web/` | La interfaz |
-| `escritorio/` | La aplicación de escritorio, en Rust; en construcción ([qué falta](../escritorio/PARIDAD.md)) |
+| `escritorio/` | La aplicación de escritorio, en Rust ([qué falta](../escritorio/PARIDAD.md)) |
 
 ## La bóveda
 
@@ -496,6 +496,16 @@ o posteriores.
   ventana no para nada; «Salir» para el ManAgents que arrancó la aplicación, nunca el que arrancó la persona.
 - GTK 4 deja las teclas muertas de Wayland al método de entrada del escritorio, y KDE sin IBus ni Fcitx no tiene: «´a»
   llegaba como «a». Al arrancar, si no hay ninguno, se le pide a GTK que las componga él (`main.rs`).
+- La aplicación y el servidor llevan un número de contrato (`CONTRATO`, en `encuentro.py` y `encuentro.rs`), que va en el fichero
+  de encuentro. Si no es el mismo, no se conecta y dice cuál hay que actualizar, también si cambia con la ventana abierta. Se
+  sube en los dos al cambiar algo que el otro, sin actualizar, no entendería. No es la versión: la mayoría no lo cambian.
+- Lo que se dice antes de dar con el servidor, o con uno viejo que no trae un texto, sale del `en.json` que va compilado
+  dentro (`idioma.rs` · `DE_SERIE`).
+- `escritorio/instalar.sh` pone el programa, el icono y la entrada del menú en la cuenta, sin `sudo`, y vale para la descarga y
+  para el repositorio. La entrada se llama como la aplicación, que es como Wayland le pone el icono, y lleva la ruta entera.
+- La descarga la hace la CI en Ubuntu 24.04 (`herramientas/ci/empaquetar.py`), con las licencias de lo que lleva dentro, y la
+  prueba allí y en Arch abriéndola desde su entrada del menú (`comprobar_paquete.sh`). Para publicar una versión: subir la de
+  `escritorio/Cargo.toml` y la de `pyproject.toml`, poner la etiqueta `v…` y publicar el borrador que deja `publicar.yml`.
 - El último proyecto, la sesión que se veía y el ancho se guardan en `~/.local/share/managents/escritorio.json`.
 - `managents-escritorio --demo` abre la demostración y la para al cerrar la ventana. Las pruebas que necesitan pantalla
   van aparte: `cargo test -- --ignored`.

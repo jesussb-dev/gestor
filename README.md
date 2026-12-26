@@ -13,7 +13,7 @@
 Local web panel to run several projects with terminal coding agents such as
 [Claude Code](https://claude.com/claude-code) and [OpenCode](https://opencode.ai). On one screen it shows
 what each project is about, its tasks, its sessions, its services and the **autonomous agents** working
-on it. The panel is in English and Spanish. There is also a [desktop app](#desktop-app) for Linux, still in progress.
+on it. The panel is in English and Spanish. There is also a [desktop app](#desktop-app) for Linux.
 
 ![The cockpit: projects, sessions by context, tasks and services](docs/imagenes/en/cabina.webp)
 
@@ -88,9 +88,8 @@ the web show the same sessions. Closing the window does not close them. It is wr
 own terminal (VTE).
 
 It already does the same work as the web: sessions, tasks, projects, rules, services, agents and their reports, in
-Spanish or English. Some checks and the packaging are still pending:
-[what is missing](escritorio/PARIDAD.md) (in Spanish) is kept up to date. For now it is
-[built from the repo](#building-the-desktop-app).
+Spanish or English. [What is missing](escritorio/PARIDAD.md) (in Spanish) is kept up to date. See
+[how to install it](#installing-the-desktop-app).
 
 The images were recorded on the demo (`managents --demo`): the projects are made up and the models are
 simulated.
@@ -237,7 +236,7 @@ formats that these tools change often: with another version, something may stop 
 | User-level systemd | For agents and `proceso` services | The time limit and the background processes |
 | Docker with Compose v2 | Optional | `compose` services |
 | Konsole or another terminal | Optional | Opening sessions outside the panel and “Attach” on an agent. Konsole is the default; change it with `terminal` in the configuration |
-| Rust 1.92, GTK 4.14, libadwaita 1.5 and VTE 0.76, or later | For the desktop app | Building it; the web panel does not use them |
+| GTK 4.14, libadwaita 1.5 and VTE 0.76, or later | For the desktop app | The web panel does not use them. To build it, also Rust 1.92 |
 | Obsidian | Optional | Reading and editing the vault comfortably; any editor will do |
 
 ## Installation
@@ -254,9 +253,22 @@ included, with no CDN.
 To work on it, a link is enough: `ln -s "$PWD/bin/managents" ~/.local/bin/managents`. Use one way or the other,
 because both take the same place.
 
-### Building the desktop app
+### Installing the desktop app
 
-It is not included in the pipx package:
+It is not included in the pipx package, and it needs it: install `managents` first. Then download the `.tar.gz` from
+[Releases](https://github.com/jesussb-dev/managents/releases) (x86_64, Ubuntu 24.04 or newer, or Arch) and run its installer:
+
+```bash
+sudo pacman -S --needed gtk4 libadwaita vte4    # Arch
+sudo apt install libgtk-4-1 libadwaita-1-0 libvte-2.91-gtk4-0    # Ubuntu 24.04
+tar xzf managents-escritorio-*.tar.gz
+managents-escritorio-*/instalar.sh
+```
+
+It goes into `~/.local`, without `sudo`, and shows up in your menu as “ManAgents”. To update it, do the same with the new
+download; `instalar.sh --uninstall` removes it and leaves your notes and sessions alone.
+
+To build it instead:
 
 ```bash
 sudo pacman -S --needed base-devel rust gtk4 libadwaita vte4    # Arch
@@ -264,6 +276,7 @@ sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev libvte
 git clone https://github.com/jesussb-dev/managents && cd managents
 escritorio/abrir.sh           # made-up projects
 escritorio/abrir.sh --real    # your projects
+escritorio/instalar.sh        # builds it and adds it to the menu
 ```
 
 The first time it takes a couple of minutes to compile. With `--real` it uses your vault and your projects, so follow

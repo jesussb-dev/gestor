@@ -89,6 +89,7 @@ class Arranque(ConCarpeta):
         proceso = self.arrancar("--escritorio")
         datos = self.esperar_datos(proceso)
         self.assertEqual((datos["pid"], datos["escritorio"]), (proceso.pid, True))
+        self.assertEqual(datos["contrato"], encuentro.CONTRATO)
         conexion = http.client.HTTPConnection("127.0.0.1", datos["puerto"], timeout=10)
         self.addCleanup(conexion.close)
         conexion.request("GET", "/api/proyectos", headers={"X-ManAgents-Token": datos["llave"]})
@@ -103,6 +104,10 @@ class Arranque(ConCarpeta):
         proceso.send_signal(signal.SIGTERM)
         self.assertEqual(proceso.wait(20), 0)
         self.assertEqual(self.fichero.read_text(), "")
+
+    def test_la_aplicacion_habla_el_mismo_contrato(self):
+        suyo = (Path(__file__).parent.parent / "escritorio" / "src" / "encuentro.rs").read_text(encoding="utf-8")
+        self.assertIn(f"pub const CONTRATO: u32 = {encuentro.CONTRATO};", suyo)
 
     def test_la_demostracion_no_se_apunta_sola(self):
         proceso = self.arrancar("--demo", "--no-abrir")

@@ -12,6 +12,8 @@ escribirlo. Lo que cambie a propósito se dice aquí.
 - [x] Si el servidor es otro (se reinició), se conecta a él sin cerrar la ventana
 - [x] Cerrar la ventana no cierra las sesiones; «Salir» sí, con confirmación si hay alguna viva (en la web, parar `managents`). Solo para el que arrancó la aplicación; el que arrancó la persona no se toca
 - [x] Al volver, está elegido el último proyecto
+- [x] Si ManAgents y la aplicación son de versiones que no se entienden, dice cuál hay que actualizar
+- [x] Se instala desde una descarga, con icono y entrada en el menú, y se quita sin dejar restos
 
 ## Sesiones abiertas
 

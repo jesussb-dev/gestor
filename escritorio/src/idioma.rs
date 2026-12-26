@@ -3,7 +3,8 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Display;
-use std::sync::RwLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{LazyLock, RwLock};
 
 use gtk::glib;
 use serde::Deserialize;
@@ -21,6 +22,34 @@ pub struct Textos {
 
 static ACTUAL: RwLock<Option<Textos>> = RwLock::new(None);
 
+/// El inglés de cuando se compiló: para lo que se dice antes de dar con el servidor, y con uno viejo que no lo trae.
+static DE_SERIE: LazyLock<BTreeMap<String, String>> =
+    LazyLock::new(|| serde_json::from_str(include_str!("../../managents/textos/en.json")).expect("en.json no se entiende"));
+
+/// Si se habla en inglés mientras no contesta el servidor.
+static EMPIEZA_EN_INGLES: AtomicBool = AtomicBool::new(false);
+
+/// El idioma hasta que conteste el servidor. `elegido`: el que se eligió en ManAgents.
+pub fn empezar(elegido: Option<&str>, entorno: impl Fn(&str) -> Option<String>) {
+    EMPIEZA_EN_INGLES.store(el_primero(elegido, entorno) != "es", Ordering::Relaxed);
+}
+
+/// Como en `managents/idioma.py`: el elegido o el del sistema y, si no es ninguno de los que hay, inglés.
+fn el_primero(elegido: Option<&str>, entorno: impl Fn(&str) -> Option<String>) -> &'static str {
+    let conocido = |uno: &str| ["es", "en"].into_iter().find(|codigo| *codigo == uno);
+    if let Some(elegido) = elegido.and_then(|uno| conocido(uno.trim())) {
+        return elegido;
+    }
+    let puesto = |clave: &str| entorno(clave).filter(|valor| !valor.is_empty()).unwrap_or_default();
+    let local = ["LC_ALL", "LC_MESSAGES", "LANG"].map(puesto).into_iter().find(|valor| !valor.is_empty()).unwrap_or_default();
+    if ["", "C", "POSIX"].contains(&local.split('.').next().unwrap_or_default()) {
+        return "en";
+    }
+    let preferidos = puesto("LANGUAGE") + ":" + &local;
+    let codigo = |uno: &str| conocido(&uno.split(['_', '-', '.']).next().unwrap_or_default().to_lowercase());
+    preferidos.split(':').find_map(codigo).unwrap_or("en")
+}
+
 pub fn poner(textos: Textos) {
     *ACTUAL.write().unwrap() = Some(textos);
 }
@@ -29,10 +58,12 @@ pub fn actual() -> Textos {
     ACTUAL.read().unwrap().clone().unwrap_or_default()
 }
 
-/// El texto en el idioma elegido; mientras no llega el catálogo, o si no lo trae, tal como está escrito.
+/// El texto en el idioma elegido; si no se encuentra, tal como está escrito.
 pub fn t(texto: &str) -> String {
     let actual = ACTUAL.read().unwrap();
-    actual.as_ref().and_then(|a| a.textos.get(texto)).map_or(texto, String::as_str).to_string()
+    let en_ingles = actual.as_ref().map_or_else(|| EMPIEZA_EN_INGLES.load(Ordering::Relaxed), |a| a.idioma == "en");
+    let suyo = actual.as_ref().and_then(|a| a.textos.get(texto));
+    suyo.or_else(|| DE_SERIE.get(texto).filter(|_| en_ingles)).map_or(texto, String::as_str).to_string()
 }
 
 /// Lo mismo, con sus `{huecos}` rellenos. Un hueco sin valor se queda como está.
@@ -126,6 +157,23 @@ pub fn en_miles_con_decimal(tokens: u64) -> String {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn hasta_que_contesta_el_servidor_se_habla_como_lo_haria_el() {
+        let con = |elegido: Option<&str>, suyas: &[(&str, &str)]| {
+            el_primero(elegido, |clave| suyas.iter().find(|(una, _)| *una == clave).map(|(_, valor)| valor.to_string()))
+        };
+        assert_eq!(con(None, &[("LANG", "es_ES.UTF-8")]), "es");
+        assert_eq!(con(None, &[("LANG", "es_ES.UTF-8"), ("LC_ALL", "")]), "es");
+        assert_eq!(con(None, &[("LANG", "es_ES.UTF-8"), ("LC_ALL", "en_US.UTF-8")]), "en");
+        assert_eq!(con(None, &[("LANG", "en_US.UTF-8"), ("LANGUAGE", "fr:es")]), "es");
+        assert_eq!(con(None, &[("LANG", "fr_FR.UTF-8")]), "en");
+        assert_eq!(con(None, &[("LANG", "C.UTF-8"), ("LANGUAGE", "es")]), "en");
+        assert_eq!(con(None, &[]), "en");
+        assert_eq!(con(Some("es\n"), &[("LANG", "en_US.UTF-8")]), "es");
+        assert_eq!(con(Some("xx"), &[("LANG", "es_ES.UTF-8")]), "es");
+        assert_eq!(DE_SERIE["Volver a intentarlo"], "Try again");
+    }
 
     #[test]
     fn los_huecos_se_rellenan_de_una_vez_y_en_el_orden_del_texto() {

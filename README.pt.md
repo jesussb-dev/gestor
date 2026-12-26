@@ -14,7 +14,7 @@ Painel web local para tocar vários projetos com agentes de programação no ter
 [Claude Code](https://claude.com/claude-code) e [OpenCode](https://opencode.ai). Reúne em uma tela do que
 trata cada projeto, suas tarefas, suas sessões, seus serviços e os **agentes autônomos** que trabalham nele.
 O painel está em inglês e em espanhol; este guia cita os botões em inglês. Há também um
-[aplicativo de desktop](#aplicativo-de-desktop) para Linux, ainda em construção.
+[aplicativo de desktop](#aplicativo-de-desktop) para Linux.
 
 ![A cabine: projetos, sessões conforme o contexto, tarefas e serviços](docs/imagenes/en/cabina.webp)
 
@@ -87,9 +87,8 @@ manter ao lado as tarefas do projeto.*
 mostram as mesmas sessões. Fechar a janela não as encerra. É escrito em Rust com GTK 4 e tem seu próprio terminal (VTE).
 
 Já faz o mesmo trabalho que a web: sessões, tarefas, projetos, regras, serviços, agentes e seus relatórios, em espanhol ou
-em inglês. Faltam algumas verificações e o empacotamento: [o que falta](escritorio/PARIDAD.md) (em
-espanhol) está sempre atualizado. Por enquanto, ele é
-[compilado a partir do repositório](#compilar-o-aplicativo-de-desktop).
+em inglês. [O que falta](escritorio/PARIDAD.md) (em espanhol) está sempre atualizado. Veja
+[como instalá-lo](#instalar-o-aplicativo-de-desktop).
 
 As imagens foram gravadas na demonstração (`managents --demo`): os projetos são inventados e os modelos,
 simulados.
@@ -236,7 +235,7 @@ opções e formatos que essas ferramentas mudam com frequência: com outra vers�
 | systemd de usuário | Para agentes e serviços `proceso` | O limite de tempo e os processos em segundo plano |
 | Docker com Compose v2 | Opcional | Os serviços `compose` |
 | Konsole ou outro terminal | Opcional | Abrir sessões fora do painel e “Attach” em um agente. O Konsole é o padrão; muda-se com `terminal` na configuração |
-| Rust 1.92, GTK 4.14, libadwaita 1.5 e VTE 0.76, ou posteriores | Para o aplicativo de desktop | Compilá-lo; o painel web não os usa |
+| GTK 4.14, libadwaita 1.5 e VTE 0.76, ou posteriores | Para o aplicativo de desktop | O painel web não os usa. Para compilá-lo, também Rust 1.92 |
 | Obsidian | Opcional | Ler e editar o cofre com conforto; serve qualquer editor |
 
 ## Instalação
@@ -253,9 +252,22 @@ incluídas, sem CDN.
 Para desenvolver, basta um link: `ln -s "$PWD/bin/managents" ~/.local/bin/managents`. Use uma forma ou a outra,
 porque as duas ocupam o mesmo lugar.
 
-### Compilar o aplicativo de desktop
+### Instalar o aplicativo de desktop
 
-Não vem no pacote do pipx:
+Não vem no pacote do pipx, e precisa dele: instale antes o `managents`. Depois, baixe o `.tar.gz` de
+[Releases](https://github.com/jesussb-dev/managents/releases) (x86_64, a partir do Ubuntu 24.04, ou Arch) e execute o instalador:
+
+```bash
+sudo pacman -S --needed gtk4 libadwaita vte4    # Arch
+sudo apt install libgtk-4-1 libadwaita-1-0 libvte-2.91-gtk4-0    # Ubuntu 24.04
+tar xzf managents-escritorio-*.tar.gz
+managents-escritorio-*/instalar.sh
+```
+
+Vai para `~/.local`, sem `sudo`, e aparece no menu como “ManAgents”. Para atualizar, faça o mesmo com o novo download;
+`instalar.sh --uninstall` o remove sem tocar nas suas notas nem nas suas sessões.
+
+Para compilá-lo você mesmo:
 
 ```bash
 sudo pacman -S --needed base-devel rust gtk4 libadwaita vte4    # Arch
@@ -263,6 +275,7 @@ sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev libvte
 git clone https://github.com/jesussb-dev/managents && cd managents
 escritorio/abrir.sh           # projetos inventados
 escritorio/abrir.sh --real    # os seus
+escritorio/instalar.sh        # compila e coloca no menu
 ```
 
 Na primeira vez, a compilação leva alguns minutos. Com `--real` ele usa seu cofre e seus projetos, então siga antes os

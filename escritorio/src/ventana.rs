@@ -1431,7 +1431,17 @@ impl Panel {
     fn escuchar(self: &Rc<Self>) {
         let (enviar, recibir) = async_channel::bounded(256);
         let fichero = self.opciones.fichero();
-        let buscar = move |cliente: &Cliente| encuentro::reencontrar(&fichero, cliente);
+        let (decir, dicho) = (enviar.clone(), RefCell::new(None));
+        let buscar = move |cliente: &Cliente| {
+            let motivo = encuentro::leer(&fichero).and_then(|apuntado| apuntado.se_entiende().err());
+            if *dicho.borrow() != motivo {
+                dicho.replace(motivo.clone());
+                if let Some(motivo) = motivo {
+                    let _ = decir.send_blocking(Aviso::OtraVersion(motivo));
+                }
+            }
+            encuentro::reencontrar(&fichero, cliente)
+        };
         flujo::seguir(self.cliente.clone(), &REINTENTOS, buscar, move |aviso| enviar.send_blocking(aviso).is_ok());
         let panel = Rc::downgrade(self);
         glib::spawn_future_local(async move {
@@ -1484,8 +1494,12 @@ impl Panel {
                 self.en_foto.set(true);
                 self.sesiones.borrow_mut().iter_mut().for_each(|sesion| sesion.vista = false);
             }
-            Aviso::Desconectado | Aviso::SinLlave => {
-                let porque = if aviso == Aviso::SinLlave { Fallo::SinLlave } else { Fallo::SinRespuesta };
+            Aviso::Desconectado | Aviso::SinLlave | Aviso::OtraVersion(_) => {
+                let porque = match aviso {
+                    Aviso::SinLlave => Fallo::SinLlave,
+                    Aviso::OtraVersion(motivo) => Fallo::OtraVersion(motivo),
+                    _ => Fallo::SinRespuesta,
+                };
                 self.cortado.replace(Some(porque));
                 self.pintar_corte();
                 self.pintar_barra();
@@ -1730,7 +1744,7 @@ impl Panel {
         self.pintar_vivo();
         let (cortado, vista) = (self.cortado.borrow(), self.vista.borrow());
         let dicho = cortado.as_ref().map(|porque| match porque {
-            Fallo::SinLlave => porque.to_string(),
+            Fallo::SinLlave | Fallo::OtraVersion(_) => porque.to_string(),
             _ => t("Se ha perdido la conexión con ManAgents. Reintentando…"),
         });
         self.corte.set_title(dicho.as_deref().unwrap_or_default());
