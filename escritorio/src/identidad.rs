@@ -2,14 +2,15 @@
 
 use gtk::prelude::*;
 
+use crate::agentes::{self, Marcha};
 use crate::cabecera::nombre_de_herramienta;
-use crate::datos::{Coste, Detalle, Herramienta, Servicio, Sesion};
+use crate::datos::{Contenedor, Coste, Detalle, Herramienta, Servicio, Sesion};
 use crate::idioma::{cifra, en_dolares, en_miles, t, t_con};
 use crate::md;
 use crate::notas::sin_etiquetas;
 use crate::piezas::{
-    bajado, barra, boton, boton_con, columna, columnas_de_coste, etiqueta, fila, icono, luz, medidor, muelle, parrafo, reparto,
-    rosco, trazos, vaciar, Renglones, CORAL, ENLACE, ORO, TINTA_3, VERDE, VIOLETA,
+    bajado, barra, boton, boton_con, columna, columnas_de_coste, dar_el_teclado, etiqueta, fila, icono, luz, medidor, muelle,
+    parrafo, reparto, rosco, sin_perder_el_teclado, trazos, vaciar, Renglones, CORAL, ENLACE, ORO, TINTA_3, VERDE, VIOLETA,
 };
 use crate::sesiones::{botones_de_reanudar, maximo_de, Contenido};
 use crate::tiempo::cuando;
@@ -37,8 +38,18 @@ fn abrir_con(d: &Detalle, elegida: &Herramienta, acciones: &Acciones) -> gtk::Bo
     fila(8, &[rotulo.upcast_ref(), grupo.upcast_ref()])
 }
 
+/// La columna se vuelve a pintar sola cuando cambia algo de lo que está en marcha: el teclado se queda donde estaba o, si
+/// ese botón ya no está (el de arrancar, al arrancar), en el registro de lo mismo.
 pub fn pintar(todo: &gtk::Box, contenido: &Contenido, acciones: &Acciones) {
-    let Contenido { detalle: d, herramienta, sin_poder, servicios, coste, aviso, abiertas } = *contenido;
+    let Some(perdido) = sin_perder_el_teclado(todo, || poner(todo, contenido, acciones)) else { return };
+    let de_que = ["pedir-borrar-", "no-borrar-", "borrar-", "arrancar-", "parar-", "conservar-", "adjuntar-"];
+    if let Some(suyo) = de_que.iter().find_map(|que| perdido.strip_prefix(que)) {
+        dar_el_teclado(todo, &format!("registro-{suyo}"));
+    }
+}
+
+fn poner(todo: &gtk::Box, contenido: &Contenido, acciones: &Acciones) {
+    let Contenido { detalle: d, herramienta, sin_poder, marcha, coste, aviso, abiertas } = *contenido;
     vaciar(todo);
     let hacer = |accion: Accion| {
         let acciones = acciones.clone();
@@ -135,6 +146,7 @@ pub fn pintar(todo: &gtk::Box, contenido: &Contenido, acciones: &Acciones) {
     }
 
     if d.servicios > 0 {
+        let servicios = marcha.servicios.as_deref().unwrap_or_default();
         let arriba = servicios.iter().filter(|servicio| servicio.estado == "en_marcha").count();
         let resumen = t_con("{arriba} de {n} en marcha", &[("arriba", &arriba), ("n", &servicios.len())]);
         let titulo = fila(
@@ -152,8 +164,29 @@ pub fn pintar(todo: &gtk::Box, contenido: &Contenido, acciones: &Acciones) {
             todo.append(&bajado(8, parrafo(&t("Preguntando a docker y a systemd…"), &["menor"])));
         }
         for (i, servicio) in servicios.iter().enumerate() {
-            todo.append(&bajado(if i == 0 { 9 } else { 8 }, un_servicio(servicio, acciones)));
+            todo.append(&bajado(if i == 0 { 9 } else { 8 }, un_servicio(&d.nombre, servicio, marcha, acciones)));
         }
+    }
+    if let Some(suyos) = agentes::bloque(&d.nombre, marcha, acciones) {
+        todo.append(&bajado(19, suyos));
+    }
+    if !d.informes.is_empty() {
+        let cuantos = etiqueta(&d.informes.len().to_string(), &["cuenta"]);
+        let dentro = fila(
+            8,
+            &[
+                icono(trazos::DOCUMENTO, 16).upcast_ref(),
+                etiqueta(&t("Informes guardados"), &["negrita"]).upcast_ref(),
+                muelle().upcast_ref(),
+                cuantos.upcast_ref(),
+                icono(trazos::FLECHA, 13).upcast_ref(),
+            ],
+        );
+        let abrir = boton_con(&dentro, &["tarjeta", "de-guardado"], hacer(Accion::InformesGuardados));
+        abrir.set_widget_name("informes-guardados");
+        let que = t("Los informes y registros de los agentes que diste por buenos, en Informes/ del proyecto");
+        abrir.set_tooltip_text(Some(&que));
+        todo.append(&bajado(13, abrir));
     }
 
     if let Some(ultima) = d.sesiones.first() {
@@ -220,37 +253,87 @@ fn aspecto(estado: &str) -> (String, &'static str, bool, &'static str) {
     }
 }
 
-fn un_servicio(servicio: &Servicio, acciones: &Acciones) -> gtk::Widget {
-    let (estado, tono, encendida, clase) = aspecto(&servicio.estado);
+/// De un contenedor, el color de su chip y si va apagado.
+fn de_contenedor(contenedor: &Contenedor) -> (&'static str, bool) {
+    match (contenedor.estado.as_str(), contenedor.salud.as_str()) {
+        ("restarting" | "dead", _) | (_, "unhealthy") => ("coral", false),
+        ("running", "starting") => ("oro", false),
+        ("running", _) => ("verde", false),
+        _ => ("menor", true),
+    }
+}
+
+fn un_servicio(proyecto: &str, servicio: &Servicio, marcha: &Marcha, acciones: &Acciones) -> gtk::Widget {
+    let ocupado = marcha.ocupado(proyecto, "servicio", &servicio.id);
+    let (mut estado, tono, encendida, mut clase) = aspecto(&servicio.estado);
+    if ocupado {
+        (estado, clase) = (t("Enviando la orden…"), "oro");
+    }
     let nombre = Renglones::nuevos(8, 0);
     nombre.append(&etiqueta(&servicio.nombre, &["texto", "negrita"]));
     if let Some(puerto) = servicio.puerto {
-        let responde = servicio.estado == "en_marcha";
-        let texto = if responde { format!("localhost:{puerto}") } else { format!(":{puerto}") };
-        nombre.append(&etiqueta(&texto, &["mono", if responde { "enlace" } else { "menor" }]));
+        if servicio.estado == "en_marcha" {
+            let suyas = acciones.clone();
+            let dentro = etiqueta(&format!("localhost:{puerto}"), &["mono", "subrayado"]);
+            let abrir = boton_con(&dentro, &["suelto", "enlace"], move || {
+                suyas(Accion::AbrirEnlace(format!("http://localhost:{puerto}/")))
+            });
+            abrir.set_widget_name(&format!("abrir-{}", servicio.id));
+            nombre.append(&abrir);
+        } else {
+            nombre.append(&etiqueta(&format!(":{puerto}"), &["mono", "menor"]));
+        }
     }
     let textos = columna(2, &[nombre.upcast_ref(), etiqueta(&estado, &["chico", "negrita", clase]).upcast_ref()]);
     if !servicio.detalle.is_empty() {
         textos.append(&parrafo(&gtk::glib::markup_escape_text(&servicio.detalle), &["menor"]));
     }
+    if servicio.estado != "parado" && !servicio.contenedores.is_empty() {
+        let chips = bajado(6, Renglones::nuevos(5, 5));
+        for contenedor in &servicio.contenedores {
+            let (clase, apagado) = de_contenedor(contenedor);
+            let chip = etiqueta(&contenedor.servicio, &["mono", "contenedor", clase]);
+            chip.set_opacity(if apagado { 0.55 } else { 1.0 });
+            let partes = [contenedor.estado.as_str(), contenedor.salud.as_str()];
+            let partes: Vec<&str> = partes.into_iter().filter(|parte| !parte.is_empty()).collect();
+            chip.set_tooltip_text(Some(&partes.join(" · ")));
+            chips.append(&chip);
+        }
+        textos.append(&chips);
+    }
     textos.set_hexpand(true);
     let punto = bajado(6, luz(9, tono, encendida));
     punto.set_valign(gtk::Align::Start);
 
-    let mandar = |trazo, texto: String| {
+    let uno = |trazo, texto: String, nombre: &str, accion: Accion| {
         let acciones = acciones.clone();
-        boton(Some(trazo), &texto, &["boton"], move || acciones(Accion::Pendiente))
+        let hecho = boton(Some(trazo), &texto, &["boton"], move || acciones(accion.clone()));
+        hecho.set_widget_name(&format!("{nombre}-{}", servicio.id));
+        hecho
     };
-    let botones = fila(8, &[]);
+    let mandar = |trazo, texto: String, que: &'static str| {
+        let hecho = uno(trazo, texto, que, Accion::MandarAlServicio { id: servicio.id.clone(), que });
+        hecho.set_sensitive(!ocupado && servicio.estado != "parando");
+        hecho
+    };
+    let mut botones: Vec<gtk::Widget> = Vec::new();
     if matches!(servicio.estado.as_str(), "parado" | "fallido" | "incompleto" | "desconocido") {
-        botones.append(&mandar(trazos::REPRODUCIR, t("Arrancar")));
+        botones.push(mandar(trazos::REPRODUCIR, t("Arrancar"), "arrancar").upcast());
     }
     if matches!(servicio.estado.as_str(), "en_marcha" | "arrancando" | "parando" | "incompleto") {
-        botones.append(&mandar(trazos::PARAR, t("Parar")));
+        botones.push(mandar(trazos::PARAR, t("Parar"), "parar").upcast());
     }
-    botones.append(&muelle());
-    botones.append(&mandar(trazos::DOCUMENTO, t("Registro")));
-    let hecho = columna(11, &[fila(9, &[punto.upcast_ref(), textos.upcast_ref()]).upcast_ref(), botones.upcast_ref()]);
+    let leer = uno(trazos::DOCUMENTO, t("Registro"), "registro", Accion::LeerServicio(servicio.id.clone())).upcast();
+    // Los tres a la vez no caben en una fila, y ensancharían la columna.
+    let botones: gtk::Widget = if botones.len() > 1 {
+        let varias = Renglones::nuevos(8, 8);
+        botones.iter().chain([&leer]).for_each(|boton| varias.append(boton));
+        varias.upcast()
+    } else {
+        botones.extend([muelle().upcast(), leer]);
+        fila(8, &botones.iter().collect::<Vec<_>>()).upcast()
+    };
+    let hecho = columna(11, &[fila(9, &[punto.upcast_ref(), textos.upcast_ref()]).upcast_ref(), &botones]);
     hecho.add_css_class("tarjeta");
     hecho.upcast()
 }
@@ -356,6 +439,17 @@ fn alturas_de_coste(sesiones: &[Sesion], aviso: u64) -> Vec<(f64, bool)> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn un_contenedor_que_corre_sin_salud_no_esta_bien() {
+        let como = |estado: &str, salud: &str| {
+            de_contenedor(&Contenedor { servicio: "db".into(), estado: estado.into(), salud: salud.into() })
+        };
+        assert_eq!([como("running", ""), como("running", "healthy")], [("verde", false); 2]);
+        assert_eq!(como("running", "starting"), ("oro", false));
+        assert_eq!([como("running", "unhealthy"), como("restarting", "")], [("coral", false); 2]);
+        assert_eq!([como("exited", ""), como("created", "")], [("menor", true); 2]);
+    }
 
     #[test]
     fn las_columnas_de_coste_van_de_la_mas_antigua_a_la_mas_reciente() {

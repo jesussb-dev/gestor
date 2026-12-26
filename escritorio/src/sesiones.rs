@@ -7,8 +7,9 @@ use std::time::Duration;
 
 use adw::prelude::*;
 
+use crate::agentes::Marcha;
 use crate::cabecera::nombre_de_herramienta;
-use crate::datos::{Coste, Detalle, Herramienta, Hilo, Servicio, Sesion};
+use crate::datos::{Coste, Detalle, Herramienta, Hilo, Sesion};
 use crate::escena::Escena;
 use crate::idioma::{cifra, coincide, en_dolares, en_miles, t, t_con};
 use crate::piezas::{
@@ -25,7 +26,7 @@ pub struct Contenido<'a> {
     /// Con la que se abre la sesión nueva, y la que se ha pulsado sin que se pueda usar.
     pub herramienta: Option<&'a Herramienta>,
     pub sin_poder: Option<&'a Herramienta>,
-    pub servicios: &'a [Servicio],
+    pub marcha: &'a Marcha,
     pub coste: Option<&'a Coste>,
     pub aviso: u64,
     /// De cada hilo abierto en el panel, la sesión que hay en su terminal.

@@ -1,9 +1,12 @@
 //! La columna de la derecha en un proyecto: sus tareas, su bitácora y su ficha.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use gtk::prelude::*;
 
+use crate::agentes::{boton_de_lanzar, Marcha};
 use crate::cabecera::nombre_de_herramienta;
 use crate::datos::{Archivada, Detalle, Sesion, Tarea};
 use crate::dialogo::copiar;
@@ -69,7 +72,9 @@ fn partes_de_tarea(texto: &str, hecha: bool, pastillas: &[(String, &'static str)
     (partes, titulo)
 }
 
-fn una_tarea(tarea: &Tarea, turno: Option<usize>, acciones: &Acciones) -> gtk::Widget {
+type LaMarcha = Rc<RefCell<Marcha>>;
+
+fn una_tarea(proyecto: &str, tarea: &Tarea, turno: Option<usize>, marcha: &LaMarcha, acciones: &Acciones) -> gtk::Widget {
     let numero = turno.map_or_else(|| gtk::Label::builder().width_request(21).build(), numero);
     let mut pastillas = Vec::new();
     if tarea.auto {
@@ -94,20 +99,31 @@ fn una_tarea(tarea: &Tarea, turno: Option<usize>, acciones: &Acciones) -> gtk::W
     });
     partes.add_controller(pulsar);
     partes.set_cursor_from_name(Some("pointer"));
+    // Sus botones van fuera de lo que marca la tarea al pulsarlo.
+    let todo = columna(0, &[partes.upcast_ref()]);
+    todo.set_hexpand(true);
     if tarea.auto && !tarea.hecha {
-        let acciones = acciones.clone();
-        let lanzar = boton(Some(trazos::AGENTE), &t("Lanzar agente"), &["boton", "lanzar"], move || acciones(Accion::Pendiente));
-        lanzar.set_halign(gtk::Align::Start);
-        lanzar.set_margin_start(4);
-        partes.append(&bajado(4, lanzar));
+        todo.append(&bajado(6, boton_de_lanzar(proyecto, tarea, marcha, acciones)));
     }
-    let hecha = fila(8, &[numero.upcast_ref(), casilla.upcast_ref(), partes.upcast_ref()]);
+    if tarea.revisar && (tarea.informe.is_some() || tarea.borrador.is_some()) {
+        let suyas = acciones.clone();
+        let ver = boton(Some(trazos::HECHO), &t("Ver el informe"), &["boton"], move || suyas(Accion::LeerInformeDe(linea)));
+        ver.set_tooltip_text(Some(&if tarea.informe.is_some() {
+            t("El informe conservado de su agente")
+        } else {
+            t("El informe que dejó el agente al acabar, aún sin conservar")
+        }));
+        ver.set_widget_name(&format!("informe-de-{linea}"));
+        ver.set_halign(gtk::Align::Start);
+        todo.append(&bajado(6, ver));
+    }
+    let hecha = fila(8, &[numero.upcast_ref(), casilla.upcast_ref(), todo.upcast_ref()]);
     hecha.add_css_class("tarea");
     hecha.upcast()
 }
 
 /// Todas, o solo las que contienen lo que se busca.
-pub fn tareas(detalle: &Detalle, busqueda: &str, acciones: &Acciones) -> gtk::Widget {
+pub fn tareas(detalle: &Detalle, busqueda: &str, marcha: &LaMarcha, acciones: &Acciones) -> gtk::Widget {
     if detalle.tareas.is_empty() {
         let nada = vacio(&t("No hay tareas. Se apuntan en Tareas.md, una línea por tarea."));
         if detalle.archivadas == 0 {
@@ -150,7 +166,7 @@ pub fn tareas(detalle: &Detalle, busqueda: &str, acciones: &Acciones) -> gtk::Wi
         }
         for (i, tarea) in suyas.into_iter().enumerate() {
             let turno = abiertas.iter().take(5).position(|linea| *linea == tarea.linea).map(|n| n + 1);
-            let una = una_tarea(tarea, turno, acciones);
+            let una = una_tarea(&detalle.nombre, tarea, turno, marcha, acciones);
             if i > 0 {
                 una.add_css_class("con-raya");
             }
@@ -226,6 +242,7 @@ pub fn junto_a_la_terminal(
     busqueda: &str,
     aviso: u64,
     abiertas: &HashMap<String, String>,
+    marcha: &LaMarcha,
     acciones: &Acciones,
 ) -> gtk::Widget {
     let dicho = if busqueda.is_empty() {
@@ -237,7 +254,7 @@ pub fn junto_a_la_terminal(
     let de_quien = fila(8, &[astro.upcast_ref(), recortada(&dicho, &["menor"]).upcast_ref()]);
     de_quien.add_css_class("aclaracion");
     let suyas = if detalle.tiene_ficha {
-        tareas(detalle, busqueda, acciones)
+        tareas(detalle, busqueda, marcha, acciones)
     } else {
         vacio(&t("Esta carpeta no tiene ficha en la bóveda: sus tareas aparecerán aquí cuando la tenga."))
     };
@@ -388,85 +405,89 @@ pub fn ficha(detalle: &Detalle, acciones: &Acciones) -> gtk::Widget {
 pub fn markdown(texto: &str, sin_titulo: bool, acciones: Option<&Acciones>) -> gtk::Widget {
     let todo = columna(10, &[]);
     for (i, bloque) in md::bloques(texto).into_iter().enumerate() {
-        match bloque {
-            Bloque::Titulo(1, _) if sin_titulo && i == 0 => {}
-            Bloque::Titulo(nivel, titulo) => {
-                let titulo = parrafo(&md::en_linea(&titulo), &[if nivel <= 2 { "h3" } else { "h4" }]);
-                titulo.set_hexpand(true);
-                let entero = fila(10, &[]);
-                if nivel <= 2 {
-                    entero.append(&rombo(7.2));
-                }
-                entero.append(&titulo);
-                // El primero va arriba del todo; los demás se separan de lo que acaba.
-                let primero = todo.first_child().is_none();
-                todo.append(&bajado(
-                    if primero {
-                        0
-                    } else if nivel <= 2 {
-                        16
-                    } else {
-                        8
-                    },
-                    entero,
-                ))
-            }
-            Bloque::Parrafo(texto) => todo.append(&parrafo(&md::en_linea(&texto), &["texto", "secundario"])),
-            Bloque::Codigo(codigo) => {
-                let letra = etiqueta(&codigo, &["codigo"]);
-                letra.set_selectable(true);
-                let desplaza = gtk::ScrolledWindow::builder()
-                    .child(&letra)
-                    .vscrollbar_policy(gtk::PolicyType::Never)
-                    .css_classes(["bloque-de-codigo"])
-                    .build();
-                let marco = gtk::Overlay::builder().child(&desplaza).css_classes(["con-copiar"]).build();
-                if let Some(acciones) = acciones {
-                    let copiar = copiar(&codigo, acciones);
-                    copiar.set_halign(gtk::Align::End);
-                    copiar.set_valign(gtk::Align::Start);
-                    marco.add_overlay(&copiar);
-                }
-                todo.append(&marco);
-            }
-            Bloque::Lista(numerada, elementos) => {
-                let lista = columna(6, &[]);
-                for (n, (nivel, elemento)) in elementos.iter().enumerate() {
-                    let marca: gtk::Widget = if numerada {
-                        etiqueta(&format!("{}.", n + 1), &["texto", "apagado", "cifras"]).upcast()
-                    } else {
-                        let punto = Lienzo::nuevo(9, 24, |_, foto, _, alto| {
-                            pintar_redondo(foto, 2.0, alto / 2.0 - 2.5, 5.0, 5.0, &color(TINTA_3))
-                        });
-                        punto.upcast()
-                    };
-                    marca.set_valign(gtk::Align::Start);
-                    let contenido = parrafo(&md::en_linea(elemento), &["texto", "secundario"]);
-                    contenido.set_hexpand(true);
-                    let entera = fila(8, &[&marca, contenido.upcast_ref()]);
-                    entera.set_margin_start(16 * *nivel as i32);
-                    lista.append(&entera);
-                }
-                todo.append(&lista);
-            }
-            Bloque::Tabla { cabecera, filas } => {
-                let rejilla = gtk::Grid::builder().css_classes(["tabla"]).build();
-                let ancho = cabecera.len().max(1);
-                for (y, celdas) in std::iter::once(&cabecera).filter(|c| !c.is_empty()).chain(&filas).enumerate() {
-                    let de_cabecera = y == 0 && !cabecera.is_empty();
-                    for (x, celda) in celdas.iter().enumerate() {
-                        let puesta =
-                            parrafo(&md::en_linea(celda), &["texto", if de_cabecera { "negrita" } else { "secundario" }]);
-                        puesta.set_yalign(0.0);
-                        puesta.set_hexpand(x + 1 == ancho);
-                        rejilla.attach(&puesta, x as i32, y as i32, 1, 1);
-                    }
-                }
-                todo.append(&rejilla);
-            }
+        if !(sin_titulo && i == 0 && matches!(bloque, Bloque::Titulo(1, _))) {
+            poner_bloque(&todo, bloque, acciones);
         }
     }
     todo.upcast()
+}
+
+pub fn poner_bloque(todo: &gtk::Box, bloque: Bloque, acciones: Option<&Acciones>) {
+    match bloque {
+        Bloque::Titulo(nivel, titulo) => {
+            let titulo = parrafo(&md::en_linea(&titulo), &[if nivel <= 2 { "h3" } else { "h4" }]);
+            titulo.set_hexpand(true);
+            let entero = fila(10, &[]);
+            if nivel <= 2 {
+                entero.append(&rombo(7.2));
+            }
+            entero.append(&titulo);
+            // El primero va arriba del todo; los demás se separan de lo que acaba.
+            let primero = todo.first_child().is_none();
+            todo.append(&bajado(
+                if primero {
+                    0
+                } else if nivel <= 2 {
+                    16
+                } else {
+                    8
+                },
+                entero,
+            ))
+        }
+        Bloque::Parrafo(texto) => todo.append(&parrafo(&md::en_linea(&texto), &["texto", "secundario"])),
+        Bloque::Codigo(codigo) => {
+            let letra = etiqueta(&codigo, &["codigo"]);
+            letra.set_selectable(true);
+            let desplaza = gtk::ScrolledWindow::builder()
+                .child(&letra)
+                .vscrollbar_policy(gtk::PolicyType::Never)
+                .css_classes(["bloque-de-codigo"])
+                .build();
+            let marco = gtk::Overlay::builder().child(&desplaza).css_classes(["con-copiar"]).build();
+            if let Some(acciones) = acciones {
+                let copiar = copiar(&codigo, acciones);
+                copiar.set_halign(gtk::Align::End);
+                copiar.set_valign(gtk::Align::Start);
+                marco.add_overlay(&copiar);
+            }
+            todo.append(&marco);
+        }
+        Bloque::Lista(numerada, elementos) => {
+            let lista = columna(6, &[]);
+            for (n, (nivel, elemento)) in elementos.iter().enumerate() {
+                let marca: gtk::Widget = if numerada {
+                    etiqueta(&format!("{}.", n + 1), &["texto", "apagado", "cifras"]).upcast()
+                } else {
+                    let punto = Lienzo::nuevo(9, 24, |_, foto, _, alto| {
+                        pintar_redondo(foto, 2.0, alto / 2.0 - 2.5, 5.0, 5.0, &color(TINTA_3))
+                    });
+                    punto.upcast()
+                };
+                marca.set_valign(gtk::Align::Start);
+                let contenido = parrafo(&md::en_linea(elemento), &["texto", "secundario"]);
+                contenido.set_hexpand(true);
+                let entera = fila(8, &[&marca, contenido.upcast_ref()]);
+                entera.set_margin_start(16 * *nivel as i32);
+                lista.append(&entera);
+            }
+            todo.append(&lista);
+        }
+        Bloque::Tabla { cabecera, filas } => {
+            let rejilla = gtk::Grid::builder().css_classes(["tabla"]).build();
+            let ancho = cabecera.len().max(1);
+            for (y, celdas) in std::iter::once(&cabecera).filter(|c| !c.is_empty()).chain(&filas).enumerate() {
+                let de_cabecera = y == 0 && !cabecera.is_empty();
+                for (x, celda) in celdas.iter().enumerate() {
+                    let puesta = parrafo(&md::en_linea(celda), &["texto", if de_cabecera { "negrita" } else { "secundario" }]);
+                    puesta.set_yalign(0.0);
+                    puesta.set_hexpand(x + 1 == ancho);
+                    rejilla.attach(&puesta, x as i32, y as i32, 1, 1);
+                }
+            }
+            todo.append(&rejilla);
+        }
+    }
 }
 
 #[cfg(test)]

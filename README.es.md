@@ -89,10 +89,9 @@ Es otra cara del mismo servidor: se conecta al ManAgents que esté en marcha, o 
 web enseñan las mismas sesiones. Cerrar la ventana no las cierra. Está escrita en Rust con GTK 4 y lleva su propia
 terminal (VTE).
 
-Está en construcción. Ya se puede abrir y reanudar sesiones, marcar y archivar tareas, buscar, crear y borrar
-proyectos y activar reglas. Arrancar servicios, lanzar agentes, leer sus informes y cambiar de idioma se hace todavía
-en la web. [Lo que falta](escritorio/PARIDAD.md) está al día. Se
-[compila desde el repo](#compilar-la-aplicación-de-escritorio).
+Ya hace el mismo trabajo que la web: sesiones, tareas, proyectos, reglas, servicios, agentes y sus informes, en español
+o en inglés. Quedan detalles de la escena 3D, algunas comprobaciones y empaquetarla: [lo que falta](escritorio/PARIDAD.md)
+está al día. De momento se [compila desde el repo](#compilar-la-aplicación-de-escritorio).
 
 Las imágenes están grabadas sobre la demostración (`managents --demo`): los proyectos son inventados y los
 modelos, simulados.

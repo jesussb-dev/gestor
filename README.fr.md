@@ -88,9 +88,9 @@ C'est un autre visage du même serveur : elle se connecte au ManAgents en marche
 l'application et le web montrent les mêmes sessions. Fermer la fenêtre ne les ferme pas. Elle est écrite en Rust avec
 GTK 4 et possède son propre terminal (VTE).
 
-Elle est en construction. On peut déjà ouvrir et reprendre des sessions, cocher et archiver des tâches, chercher, créer
-et supprimer des projets et activer des règles. Démarrer des services, lancer des agents, lire leurs rapports et changer
-de langue se fait encore sur le web. [Ce qui manque](escritorio/PARIDAD.md) (en espagnol) est tenu à jour. Elle se
+Elle fait déjà le même travail que le web : sessions, tâches, projets, règles, services, agents et leurs rapports, en
+espagnol ou en anglais. Il reste des détails de la scène 3D, quelques vérifications et l'empaquetage :
+[ce qui manque](escritorio/PARIDAD.md) (en espagnol) est tenu à jour. Pour l'instant, elle se
 [compile depuis le dépôt](#compiler-lapplication-de-bureau).
 
 Les images ont été enregistrées sur la démonstration (`managents --demo`) : les projets sont inventés et les

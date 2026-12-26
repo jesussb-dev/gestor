@@ -6,8 +6,8 @@ use gtk::{cairo, graphene, pango};
 use crate::datos::{Archivo, Skill, Vivo};
 use crate::idioma::{en_miles, en_miles_con_decimal, t, t_con};
 use crate::piezas::{
-    bajado, color, columna, etiqueta, fila, luz, muelle, parrafo, recortada, Lienzo, Renglones, CORAL, ENLACE, NIEBLA, ORO,
-    TINTA_2, VERDE, VIOLETA,
+    bajado, color, columna, etiqueta, fila, luz, muelle, parrafo, recortada, vaciar, Lienzo, Renglones, CORAL, ENLACE, NIEBLA,
+    ORO, TINTA_2, VERDE, VIOLETA,
 };
 use crate::tiempo::hace;
 
@@ -332,7 +332,37 @@ fn los_archivos(vivo: Option<&Vivo>, todo: &gtk::Box) {
 }
 
 /// Lo de arriba (la órbita) se queda; lo de abajo, que puede ser largo, se desplaza.
-pub fn columna_viva(vivo: Option<&Vivo>) -> gtk::Widget {
+/// La cara «En vivo»: la órbita y, debajo, las listas, que se desplazan.
+pub struct Columna {
+    pub nodo: gtk::Box,
+    orbita: gtk::Box,
+    listas: gtk::Viewport,
+}
+
+impl Columna {
+    pub fn nueva() -> Columna {
+        let (orbita, listas) = (columna(0, &[]), gtk::Viewport::default());
+        let desplaza =
+            gtk::ScrolledWindow::builder().child(&listas).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build();
+        Columna { nodo: columna(0, &[orbita.upcast_ref(), desplaza.upcast_ref()]), orbita, listas }
+    }
+
+    pub fn poner(&self, vivo: Option<&Vivo>, desde_arriba: bool) {
+        vaciar(&self.orbita);
+        self.orbita.append(&orbita(vivo));
+        self.refrescar(vivo);
+        if let Some(medida) = self.listas.vadjustment().filter(|_| desde_arriba) {
+            medida.set_value(0.0);
+        }
+    }
+
+    /// Solo las listas, que dicen hace cuánto; siguen por donde iban.
+    pub fn refrescar(&self, vivo: Option<&Vivo>) {
+        self.listas.set_child(Some(&listas(vivo)));
+    }
+}
+
+fn listas(vivo: Option<&Vivo>) -> gtk::Box {
     let clave = |marca: gtk::Widget, texto: String| fila(6, &[&marca, etiqueta(&texto, &["menor"]).upcast_ref()]);
     let rombo = Lienzo::nuevo(11, 11, |_, foto, ancho, alto| {
         foto.translate(&graphene::Point::new(ancho / 2.0, alto / 2.0));
@@ -357,6 +387,5 @@ pub fn columna_viva(vivo: Option<&Vivo>) -> gtk::Widget {
     las_skills(vivo, &cuerpo);
     los_archivos(vivo, &cuerpo);
     cuerpo.add_css_class("cuerpo-vivo");
-    let desplaza = gtk::ScrolledWindow::builder().child(&cuerpo).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build();
-    columna(0, &[orbita(vivo).upcast_ref(), desplaza.upcast_ref()]).upcast()
+    cuerpo
 }

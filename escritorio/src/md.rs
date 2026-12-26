@@ -172,6 +172,83 @@ pub fn bloques(texto: &str) -> Vec<Bloque> {
     hechos
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Clase {
+    Encargo,
+    Herramienta,
+    Error,
+    Texto,
+}
+
+/// Un apunte del registro de un agente. `nombre`: el del encargo o el de la herramienta.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Apunte {
+    pub clase: Clase,
+    pub hora: String,
+    pub nombre: String,
+    pub texto: String,
+}
+
+/// «[10:42:07] resto»: la hora y lo que sigue.
+fn con_hora(linea: &str) -> Option<(&str, &str)> {
+    let (hora, resto) = linea.strip_prefix('[')?.split_once("] ")?;
+    let bien = hora.len() == 8 && hora.bytes().enumerate().all(|(i, c)| if i % 3 == 2 { c == b':' } else { c.is_ascii_digit() });
+    bien.then_some((hora, resto))
+}
+
+/// El registro de un agente, apunte a apunte. Las líneas sin hora siguen al de antes. `encargos`: cómo empieza un encargo
+/// en cada idioma («Encargo:»).
+pub fn apuntes(texto: &str, encargos: &[String]) -> Vec<Apunte> {
+    let lineas: Vec<&str> = texto.trim_end_matches('\n').split('\n').collect();
+    let con_horas = lineas.iter().any(|linea| con_hora(linea).is_some());
+    let mut hechos: Vec<Apunte> = Vec::new();
+    for linea in lineas {
+        let (hora, resto) = con_hora(linea).unwrap_or(("", linea));
+        if let Some(ultimo) = hechos.last_mut().filter(|_| con_horas && hora.is_empty()) {
+            ultimo.texto.push('\n');
+            ultimo.texto += linea;
+            continue;
+        }
+        let encargo = encargos.iter().find_map(|marca| Some((marca, resto.strip_prefix(marca.as_str())?.strip_prefix(' ')?)));
+        let herramienta = resto.strip_prefix("▸ ").and_then(|suyo| suyo.split_once(':')).filter(|(nombre, _)| !nombre.is_empty());
+        let (clase, nombre, texto) = match (encargo, herramienta, resto.strip_prefix("✗ ")) {
+            (Some((marca, texto)), ..) => (Clase::Encargo, marca.trim_end_matches(':'), texto),
+            (_, Some((nombre, texto)), _) => (Clase::Herramienta, nombre, texto.strip_prefix(' ').unwrap_or(texto)),
+            (.., Some(texto)) => (Clase::Error, "", texto),
+            _ => (Clase::Texto, "", resto),
+        };
+        hechos.push(Apunte { clase, hora: hora.into(), nombre: nombre.into(), texto: texto.into() });
+    }
+    hechos
+}
+
+/// Un elemento de un informe: lo medido es «**Rótulo:** valor»; lo que afirma el agente, «**1.** ✓ texto», con la marca de
+/// su prueba.
+#[derive(Debug, PartialEq)]
+pub enum DeInforme<'a> {
+    Medido(&'a str, &'a str),
+    Afirmado(&'a str, char, &'a str),
+    Suelto(&'a str),
+}
+
+pub fn de_informe(elemento: &str) -> DeInforme<'_> {
+    let Some((fuerte, resto)) = elemento.strip_prefix("**").and_then(|dentro| dentro.split_once("**")) else {
+        return DeInforme::Suelto(elemento);
+    };
+    if fuerte.trim_end().ends_with(':') {
+        return DeInforme::Medido(fuerte, resto.trim_start());
+    }
+    let numero = fuerte.strip_suffix('.').is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()));
+    let marca = resto.strip_prefix(' ').and_then(|resto| {
+        let marca = resto.chars().next().filter(|marca| "✓✗—".contains(*marca))?;
+        Some((marca, resto[marca.len_utf8()..].strip_prefix(' ')?))
+    });
+    match marca {
+        Some((marca, texto)) if numero => DeInforme::Afirmado(fuerte, marca, texto),
+        _ => DeInforme::Suelto(elemento),
+    }
+}
+
 const TITULO_MINIMO: usize = 12; // «Informe: …» no deja un título que diga algo
 
 /// Las tareas son frases largas: su título llega hasta donde empieza el detalle (dos puntos, punto y coma, punto o un
@@ -231,6 +308,35 @@ mod pruebas {
 
     fn llano(texto: &str) -> String {
         gtk::pango::parse_markup(&en_linea(texto), '\0').unwrap().1.to_string()
+    }
+
+    #[test]
+    fn el_registro_de_un_agente_se_parte_en_apuntes() {
+        let texto = "[10:00:01] Encargo: haz\n  esto\n[10:00:02] Miro.\n[10:00:03] ▸ Bash: ls: a\n[10:00:04] ✗ falla\n\n";
+        let uno = |clase, hora: &str, nombre: &str, texto: &str| Apunte {
+            clase,
+            hora: hora.into(),
+            nombre: nombre.into(),
+            texto: texto.into(),
+        };
+        let esperados = [
+            uno(Clase::Encargo, "10:00:01", "Encargo", "haz\n  esto"),
+            uno(Clase::Texto, "10:00:02", "", "Miro."),
+            uno(Clase::Herramienta, "10:00:03", "Bash", "ls: a"),
+            uno(Clase::Error, "10:00:04", "", "falla"),
+        ];
+        assert_eq!(apuntes(texto, &["Task:".into(), "Encargo:".into()]), esperados);
+        // Sin horas en ninguna, cada línea es un apunte.
+        assert_eq!(apuntes("uno\n[no es hora] dos", &[]).len(), 2);
+    }
+
+    #[test]
+    fn de_un_informe_se_distingue_lo_medido_de_lo_afirmado() {
+        assert_eq!(de_informe("**Duración:** 3 min"), DeInforme::Medido("Duración:", "3 min"));
+        assert_eq!(de_informe("**12.** ✗ No pasa"), DeInforme::Afirmado("12.", '✗', "No pasa"));
+        for suelto in ["**1.** sin marca", "**Ojo** ✓ no es una afirmación", "sin negrita", "**sin cerrar"] {
+            assert_eq!(de_informe(suelto), DeInforme::Suelto(suelto));
+        }
     }
 
     #[test]
