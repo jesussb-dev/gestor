@@ -10,11 +10,12 @@
   <a href="README.pt.md"><img src="docs/imagenes/idiomas/pt-actual.svg" alt="Português" height="32"></a>
 </p>
 
-Painel web local para tocar vários projetos com agentes de programação no terminal, como
-[Claude Code](https://claude.com/claude-code) e [OpenCode](https://opencode.ai). Reúne em uma tela do que
+Aplicativo de desktop para Linux que serve para tocar vários projetos com agentes de programação no terminal,
+como [Claude Code](https://claude.com/claude-code) e [OpenCode](https://opencode.ai). Reúne em uma tela do que
 trata cada projeto, suas tarefas, suas sessões, seus serviços e os **agentes autônomos** que trabalham nele.
-O painel está em inglês e em espanhol; este guia cita os botões em inglês. Há também um
-[aplicativo de desktop](#aplicativo-de-desktop) para Linux.
+Está em inglês e em espanhol; este guia cita os botões em inglês.
+
+[Instalar](#instalação) · [Experimentar com projetos inventados](#primeiros-passos) · [Usar no navegador](#painel-web)
 
 ![A cabine: projetos, sessões conforme o contexto, tarefas e serviços](docs/imagenes/en/cabina.webp)
 
@@ -26,9 +27,9 @@ Depois de um `/clear`, continua sendo o mesmo planeta.*
 Uma sessão longa com um agente custa caro: em um projeto grande, pode passar de 500.000 tokens de contexto, e
 retomá-la envia todos de novo. O ManAgents propõe sessões curtas que não começam do zero:
 
-1. **Você abre uma sessão** pelo painel e ela começa com um resumo curto do projeto: o que é, as tarefas
+1. **Você abre uma sessão** pelo aplicativo e ela começa com um resumo curto do projeto: o que é, as tarefas
    abertas e por onde continuar.
-2. **Você trabalha** nela dentro do navegador, vendo quanto contexto ela carrega.
+2. **Você trabalha** nela sem sair do aplicativo, vendo quanto contexto ela carrega.
 3. **Você a encerra** com `/bitacora`, que anota o que foi feito e o próximo passo.
 4. **Em outro dia você abre uma nova**, em vez de carregar toda a conversa anterior.
 
@@ -38,11 +39,11 @@ editar com o Obsidian. As notas são suas e podem ser lidas sem o ManAgents.
 ## O que ele faz
 
 - **Projetos e tarefas.** Mostra a ficha, as tarefas e o diário de cada projeto, e por onde continuar. As
-  caixas são marcadas pelo painel.
+  caixas são marcadas pelo aplicativo.
 - **Projetos novos.** “+” cria a pasta com git e suas notas. Se você quiser, o Claude faz perguntas e
   preenche a ficha e as primeiras tarefas. “Delete project…” manda a pasta e as notas para a lixeira do sistema.
 - **Sessões.** Lista as que você já tem, com contexto e custo, e avisa sobre as pesadas demais. Abre e retoma
-  sessões em uma aba do painel ou no seu terminal.
+  sessões em uma aba do aplicativo ou no seu terminal.
 - **Ao vivo.** Ao lado da sessão, mostra o contexto, os arquivos e as skills que ela está usando.
 - **Agentes autônomos.** Você passa uma tarefa e eles trabalham sozinhos, com limites e um relatório do que
   fizeram.
@@ -53,9 +54,12 @@ editar com o Obsidian. As notas são suas e podem ser lidas sem o ManAgents.
 - **Custo e cota.** Guarda o que foi gasto por projeto, mesmo que você apague as conversas, e mostra quanto da
   sua cota já foi usado.
 
-![Uma sessão dentro do painel, com os arquivos e as skills que ela usa ao vivo](docs/imagenes/en/sesion.webp)
+![Uma sessão dentro do aplicativo, com os arquivos e as skills que ela usa ao vivo](docs/imagenes/en/sesion.webp)
 
-*Uma sessão no painel. À direita, o contexto, as skills e os arquivos conforme ela mexe neles.*
+*Uma sessão no aplicativo. À direita, o contexto, as skills e os arquivos conforme ela mexe neles.*
+
+O aplicativo inicia o ManAgents sozinho. Fechar a janela deixa as sessões abertas, e elas continuam lá quando você o abre de
+novo; “Quit” as encerra. É escrito em Rust com GTK 4 e tem seu próprio terminal (VTE), então não precisa de navegador.
 
 ### As notas do projeto
 
@@ -64,36 +68,36 @@ editar com o Obsidian. As notas são suas e podem ser lidas sem o ManAgents.
 *O diário, a ficha e as tarefas vêm do cofre. A busca filtra tarefas e sessões, e o que você marca fica salvo
 nas suas notas.*
 
-### Várias sessões ao mesmo tempo
-
-![Duas sessões de projetos diferentes abertas em abas, com as tarefas de cada uma](docs/imagenes/en/varias-sesiones.webp)
-
-*Uma aba por sessão, de qualquer projeto. Enquanto uma trabalha, você pode voltar à cabine ou abrir outra, e
-manter ao lado as tarefas do projeto.*
-
 ### Os serviços
 
 ![Iniciar o site de um projeto, ver seu log e pará-lo](docs/imagenes/en/servicios.webp)
 
 *Iniciar o site de um projeto, ver seu log ao vivo e pará-lo.*
 
-### Aplicativo de desktop
+### Painel web
 
-![O aplicativo de desktop com o mesmo projeto: sessões, tarefas e serviços](docs/imagenes/en/escritorio.webp)
+O mesmo trabalho pode ser feito no navegador, por exemplo onde o aplicativo não puder ser instalado. O comando `managents`
+inicia o painel e o abre; Ctrl+C o encerra:
 
-*A cabine no aplicativo de desktop, sem navegador.*
+```bash
+managents                 # inicia em uma porta livre e abre o navegador
+managents --no-open       # só imprime o link
+managents --port 8800     # em uma porta fixa
+```
 
-É outra face do mesmo servidor: conecta-se ao ManAgents que estiver em execução, ou inicia um, então o aplicativo e a web
-mostram as mesmas sessões. Fechar a janela não as encerra. É escrito em Rust com GTK 4 e tem seu próprio terminal (VTE).
+![Duas sessões de projetos diferentes abertas em abas, com as tarefas de cada uma](docs/imagenes/en/varias-sesiones.webp)
 
-Já faz o mesmo trabalho que a web: sessões, tarefas, projetos, regras, serviços, agentes e seus relatórios, em espanhol ou
-em inglês. [O que falta](escritorio/PARIDAD.md) (em espanhol) está sempre atualizado. Veja
-[como instalá-lo](#instalar-o-aplicativo-de-desktop).
+*Uma aba por sessão, de qualquer projeto. Enquanto uma trabalha, você pode voltar à cabine ou abrir outra, e
+manter ao lado as tarefas do projeto.*
 
-As imagens foram gravadas na demonstração (`managents --demo`): os projetos são inventados e os modelos,
+O aplicativo e o painel são duas faces do mesmo servidor. Para usar os dois ao mesmo tempo, inicie antes o `managents`: o
+aplicativo se conecta a ele e os dois mostram as mesmas sessões. [O que muda entre eles](escritorio/PARIDAD.md) (em espanhol)
+está sempre atualizado.
+
+As imagens foram gravadas na demonstração (`managents-escritorio --demo`): os projetos são inventados e os modelos,
 simulados.
 
-O painel só escuta no seu computador (`127.0.0.1`) e não chama nenhum modelo: navegar por ele não gasta
+O ManAgents só escuta no seu computador (`127.0.0.1`) e não chama nenhum modelo: navegar por ele não gasta
 tokens. As sessões e os agentes que você abre, sim.
 
 ## Agentes autônomos
@@ -125,7 +129,7 @@ Cada agente trabalha dentro destes limites:
 
 - Tem seu próprio *worktree* do git e sua branch, e não mexe na sua cópia de trabalho.
 - Tem instruções para não fazer `git push`, nem merge, nem abrir um PR.
-- Para ao atingir seu limite de tempo, 30 minutos por padrão, mesmo que você feche o painel.
+- Para ao atingir seu limite de tempo, 30 minutos por padrão, mesmo que você feche o ManAgents.
 - Se faltar uma decisão, deixa a pergunta no diário e termina.
 
 O **relatório** não é o que o agente conta, mas o que o ManAgents verifica na sessão dele e no git: comandos
@@ -182,7 +186,7 @@ managents reglas apagar merge-com-commit     # deixa de aplicá-la no projeto de
 managents reglas desactivar MeuProjeto
 ```
 
-“Rules…”, no fim do cartão do projeto no painel, mostra esse mesmo estado e também os ativa. Lista
+“Rules…”, no fim do cartão do projeto, mostra esse mesmo estado e também os ativa. Lista
 ainda cada regra com o que faz, quando dispara e os seus exemplos, e liga as que estão desligadas. Desligá-las só se faz
 no terminal.
 
@@ -229,16 +233,20 @@ opções e formatos que essas ferramentas mudam com frequência: com outra vers�
 |---|---|---|
 | Linux | Sim | Não testado no macOS nem no Windows (nem com WSL) |
 | Python 3.11 ou posterior | Sim | Testado de 3.11 a 3.14 |
-| Um navegador | Sim | Testado no Chrome e no Firefox. A cena 3D usa WebGL; sem ele, o resto funciona |
+| GTK 4.14, libadwaita 1.5 e VTE 0.76, ou posteriores | Para o aplicativo | O Ubuntu 24.04 e o Arch já os têm. Para compilá-lo, também Rust 1.92 |
+| Um navegador | Para o painel web | Testado no Chrome e no Firefox. A cena 3D usa WebGL; sem ele, o resto funciona |
 | Claude Code ou OpenCode | Para as sessões | “Create overview” e “Define it with Claude” usam sempre o Claude Code |
 | git | Para os agentes | Seus worktrees e branches; `/bitacora` também o usa |
 | systemd de usuário | Para agentes e serviços `proceso` | O limite de tempo e os processos em segundo plano |
 | Docker com Compose v2 | Opcional | Os serviços `compose` |
-| Konsole ou outro terminal | Opcional | Abrir sessões fora do painel e “Attach” em um agente. O Konsole é o padrão; muda-se com `terminal` na configuração |
-| GTK 4.14, libadwaita 1.5 e VTE 0.76, ou posteriores | Para o aplicativo de desktop | O painel web não os usa. Para compilá-lo, também Rust 1.92 |
+| Konsole ou outro terminal | Opcional | Abrir sessões fora do ManAgents e “Attach” em um agente. O Konsole é o padrão; muda-se com `terminal` na configuração |
 | Obsidian | Opcional | Ler e editar o cofre com conforto; serve qualquer editor |
 
 ## Instalação
+
+São duas peças: o comando `managents`, que faz o trabalho, e o aplicativo, que é a janela dele.
+
+### O comando `managents`
 
 Com [pipx](https://pipx.pypa.io):
 
@@ -252,9 +260,11 @@ incluídas, sem CDN.
 Para desenvolver, basta um link: `ln -s "$PWD/bin/managents" ~/.local/bin/managents`. Use uma forma ou a outra,
 porque as duas ocupam o mesmo lugar.
 
+Sem o aplicativo, o comando basta para usar o [painel web](#painel-web).
+
 ### Instalar o aplicativo de desktop
 
-Não vem no pacote do pipx, e precisa dele: instale antes o `managents`. Depois, baixe o `.tar.gz` de
+Instale antes o comando acima: o aplicativo precisa dele. Depois, baixe o `.tar.gz` de
 [Releases](https://github.com/jesussb-dev/managents/releases) (x86_64, a partir do Ubuntu 24.04, ou Arch) e execute o instalador:
 
 ```bash
@@ -267,7 +277,7 @@ managents-escritorio-*/instalar.sh
 Vai para `~/.local`, sem `sudo`, e aparece no menu como “ManAgents”. Para atualizar, faça o mesmo com o novo download;
 `instalar.sh --uninstall` o remove sem tocar nas suas notas nem nas suas sessões.
 
-Para compilá-lo você mesmo:
+### Compilar o aplicativo
 
 ```bash
 sudo pacman -S --needed base-devel rust gtk4 libadwaita vte4    # Arch
@@ -286,7 +296,8 @@ Na primeira vez, a compilação leva alguns minutos. Com `--real` ele usa seu co
 Experimente antes com projetos inventados:
 
 ```bash
-managents --demo
+managents-escritorio --demo    # no aplicativo
+managents --demo               # no navegador
 ```
 
 A demonstração vive em uma pasta temporária que é apagada ao sair. Não lê nem mexe nos seus projetos, não gasta
@@ -298,17 +309,10 @@ Para usá-lo com os seus:
 1. **Crie o cofre** em `~/Boveda`, com [`managents/ejemplo/en/Boveda`](managents/ejemplo/en/Boveda) (em inglês) como
    modelo. Copie pelo menos `Agente/`, `Plantillas/` e `Inicio.md`; os projetos de exemplo mostram o formato
    (`{{proyectos}}` e `{{hace:N}}` são espaços que a demonstração preenche).
-2. **Inicie o `managents`.** Ele abre o navegador com um link que leva a chave dessa execução. Para encerrar,
-   Ctrl+C.
+2. **Abra o ManAgents** pelo menu; ele inicia o que for preciso. Se preferir o navegador, execute `managents`.
 3. **Escolha um projeto.** Aparecem todas as pastas de `~/Projects`. Nas que não têm ficha, “Create overview”
    abre uma sessão que a escreve a partir do repositório. Para começar um do zero, clique em “+”.
 4. **Clique em “New session”** e trabalhe. Ao terminar, digite `/bitacora` (instalada à parte, veja abaixo).
-
-```bash
-managents                 # inicia em uma porta livre e abre o navegador
-managents --no-open       # só imprime o link
-managents --port 8800     # em uma porta fixa
-```
 
 ### Idioma
 
@@ -321,7 +325,7 @@ Os nomes dentro do cofre ficam em espanhol em todos os idiomas, porque o ManAgen
 | Nome | O que é |
 |---|---|
 | `Boveda/` | O cofre |
-| `Ficha.md` | A ficha do projeto. Seu cabeçalho tem `proyecto` (nome), `resumen` (resumo; opcionalmente `resumen_en` e `resumen_es`, para cada idioma do painel), `ruta` (caminho do repositório), `estado` (estado) e `actualizada` (atualizada) |
+| `Ficha.md` | A ficha do projeto. Seu cabeçalho tem `proyecto` (nome), `resumen` (resumo; opcionalmente `resumen_en` e `resumen_es`, para cada idioma da interface), `ruta` (caminho do repositório), `estado` (estado) e `actualizada` (atualizada) |
 | `Tareas.md`, `Tareas-hechas.md` | Tarefas abertas e tarefas concluídas |
 | `Bitacora.md` | O diário |
 | `Mapa.md` | O mapa: onde está cada coisa no repositório |
@@ -368,7 +372,7 @@ Se surgiu uma lição útil para outros projetos, ela a propõe e só a salva se
 conseguir verificá-la, ela pergunta se deve adicioná-la também como [regra](#regras-que-são-cumpridas). No final,
 faz um commit no repositório do cofre; no do projeto ela não mexe.
 
-O painel mostra o que ela escreve: “Next step” aparece na cabine como “Where to pick up”, e a última entrada e
+O ManAgents mostra o que ela escreve: “Next step” aparece na cabine como “Where to pick up”, e a última entrada e
 as cinco primeiras tarefas entram no resumo da sessão seguinte.
 
 A instalação com pipx não a inclui. Para tê-la em todos os seus projetos:
@@ -389,7 +393,7 @@ python3 -m unittest discover -s tests -t .
 ```
 
 O código e seus comentários estão em espanhol. Cada texto da tela está em espanhol no código e traduzido em
-`managents/textos/en.json`; um teste falha se faltar algum. Para adicionar um idioma ao painel, veja o começo de
+`managents/textos/en.json`; um teste falha se faltar algum. Para adicionar um idioma à interface, veja o começo de
 [`managents/idioma.py`](managents/idioma.py).
 
 Os estilos usam Tailwind e já estão compilados em `managents/web/estilo.css`. Só se você mudar classes da

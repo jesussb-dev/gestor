@@ -3,8 +3,8 @@
 
 El modelo es de mentira; lo demás es de verdad, en la carpeta temporal de la demostración: el
 worktree, los ficheros, las pruebas que pasa, el commit y las notas que deja. Así el registro y el
-informe que se graban los escribe ManAgents con lo que encuentra. Sin argumentos arranca el panel; con
-ellos hace de `claude`.
+informe que se graban los escribe ManAgents con lo que encuentra. Sin argumentos, o con los que le pasa la
+aplicación de escritorio, arranca el panel; con otros hace de `claude`.
 """
 
 import json
@@ -55,7 +55,7 @@ class Pagina(unittest.TestCase):
 '''
 
 
-def arrancar():
+def arrancar(argumentos):
     from managents import agentes, demo, servicios, servidor
 
     preparar = demo.preparar
@@ -79,7 +79,7 @@ def arrancar():
     # El diario de systemd guarda lo de las grabaciones anteriores con el mismo nombre de unidad: solo lo de esta.
     consultar, desde = servicios.Operador._consultar, f"--since=@{int(time.time())}"
     servicios.Operador._consultar = lambda self, orden, *mas: consultar(self, [*orden, desde] if orden[0] == "journalctl" else orden, *mas)
-    servidor.main(["--demo", "--no-abrir"])
+    servidor.main(argumentos)
 
 
 def apuntar(agente):
@@ -175,7 +175,9 @@ def trabajar(instrucciones, encargo):
 
 
 if len(sys.argv) == 1:
-    arrancar()
+    arrancar(["--demo", "--no-abrir"])
+elif sys.argv[1] == "--escritorio":  # la arranca la aplicación, con `MANAGENTS_ORDEN`
+    arrancar(sys.argv[1:])
 elif sys.argv[1] == "trabajar":
     trabajar(*sys.argv[2:])
 elif sys.argv[1] == "agents":

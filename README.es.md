@@ -10,11 +10,12 @@
   <a href="README.pt.md"><img src="docs/imagenes/idiomas/pt.svg" alt="Português" height="32"></a>
 </p>
 
-Panel web local para llevar varios proyectos con agentes de programación en la terminal, como
-[Claude Code](https://claude.com/claude-code) y [OpenCode](https://opencode.ai). Reúne en una pantalla
-de qué trata cada proyecto, sus tareas, sus sesiones, sus servicios y los **agentes autónomos** que
-trabajan en él. El panel está en español y en inglés. Hay también una
-[aplicación de escritorio](#aplicación-de-escritorio) para Linux.
+Aplicación de escritorio para Linux con la que llevar varios proyectos con agentes de programación en la
+terminal, como [Claude Code](https://claude.com/claude-code) y [OpenCode](https://opencode.ai). Reúne en una
+pantalla de qué trata cada proyecto, sus tareas, sus sesiones, sus servicios y los **agentes autónomos** que
+trabajan en él. Está en español y en inglés.
+
+[Instalarla](#instalación) · [Probarla con proyectos inventados](#primeros-pasos) · [Usarla desde el navegador](#panel-web)
 
 ![La cabina: proyectos, sesiones según su contexto, tareas y servicios](docs/imagenes/cabina.webp)
 
@@ -27,9 +28,9 @@ Una sesión larga con un agente gasta mucho: en un proyecto grande puede pasar d
 contexto, y reanudarla vuelve a enviarlos todos. ManAgents propone sesiones cortas que no empiezan de
 cero:
 
-1. **Abres una sesión** desde el panel y arranca con un resumen corto del proyecto: qué es, las tareas
+1. **Abres una sesión** desde la aplicación y arranca con un resumen corto del proyecto: qué es, las tareas
    abiertas y por dónde seguir.
-2. **Trabajas** en ella dentro del navegador, viendo cuánto contexto lleva.
+2. **Trabajas** en ella sin salir de la aplicación, viendo cuánto contexto lleva.
 3. **La cierras** con `/bitacora`, que apunta lo hecho y el siguiente paso.
 4. **Otro día abres una nueva**, en lugar de cargar con toda la conversación anterior.
 
@@ -39,12 +40,12 @@ editar con Obsidian. Las notas son tuyas y se leen sin ManAgents.
 ## Qué hace
 
 - **Proyectos y tareas.** Enseña la ficha, las tareas y la bitácora de cada proyecto, y por dónde seguir.
-  Las casillas se marcan desde el panel.
+  Las casillas se marcan desde la aplicación.
 - **Proyectos nuevos.** Con «+» creas la carpeta con git y sus notas. Si quieres, Claude te pregunta y
   completa la ficha y las primeras tareas. «Borrar proyecto…» manda la carpeta y las notas a la papelera del
   sistema.
 - **Sesiones.** Lista las que ya tienes con su contexto y su coste, y avisa de las que pesan demasiado.
-  Las abre y reanuda en una pestaña del panel o en tu terminal.
+  Las abre y reanuda en una pestaña de la aplicación o en tu terminal.
 - **En vivo.** Junto a la sesión, enseña el contexto, los archivos y las skills que está usando.
 - **Agentes autónomos.** Les encargas una tarea y trabajan solos, con límites y un informe de lo que
   hicieron.
@@ -55,9 +56,12 @@ editar con Obsidian. Las notas son tuyas y se leen sin ManAgents.
 - **Coste y cuota.** Guarda lo gastado por proyecto, aunque borres las conversaciones, y enseña cuánta
   cuota llevas usada.
 
-![Una sesión dentro del panel, con los archivos y las skills que usa en vivo](docs/imagenes/sesion.webp)
+![Una sesión dentro de la aplicación, con los archivos y las skills que usa en vivo](docs/imagenes/sesion.webp)
 
-*Una sesión en el panel. A la derecha, el contexto, las skills y los archivos que va tocando.*
+*Una sesión en la aplicación. A la derecha, el contexto, las skills y los archivos que va tocando.*
+
+La aplicación arranca ManAgents por su cuenta. Cerrar la ventana deja las sesiones abiertas, y siguen ahí al volver a
+abrirla; «Salir» las cierra. Está escrita en Rust con GTK 4 y lleva su propia terminal (VTE), así que no necesita navegador.
 
 ### Las notas del proyecto
 
@@ -66,37 +70,35 @@ editar con Obsidian. Las notas son tuyas y se leen sin ManAgents.
 *La bitácora, la ficha y las tareas salen de la bóveda. El buscador filtra tareas y sesiones, y lo que
 marcas se guarda en tus notas.*
 
-### Varias sesiones a la vez
-
-![Dos sesiones de proyectos distintos abiertas en pestañas, con las tareas de cada una](docs/imagenes/varias-sesiones.webp)
-
-*Una pestaña por sesión, de cualquier proyecto. Mientras una trabaja puedes volver a la cabina o abrir
-otra, y tener al lado las tareas del proyecto.*
-
 ### Los servicios
 
 ![Arrancar la web de un proyecto, ver su registro y pararla](docs/imagenes/servicios.webp)
 
 *Arrancar la web de un proyecto, ver su registro en directo y pararla.*
 
-### Aplicación de escritorio
+### Panel web
 
-![La aplicación de escritorio con el mismo proyecto: sesiones, tareas y servicios](docs/imagenes/escritorio.webp)
+El mismo trabajo se puede hacer desde el navegador, por ejemplo donde no se pueda instalar la aplicación. La orden
+`managents` arranca el panel y lo abre; se para con Ctrl+C:
 
-*La cabina en la aplicación de escritorio, sin navegador.*
+```bash
+managents                 # arranca en un puerto libre y abre el navegador
+managents --no-abrir      # solo imprime el enlace
+managents --puerto 8800   # en un puerto fijo
+```
 
-Es otra cara del mismo servidor: se conecta al ManAgents que esté en marcha, o arranca uno, así que la aplicación y la
-web enseñan las mismas sesiones. Cerrar la ventana no las cierra. Está escrita en Rust con GTK 4 y lleva su propia
-terminal (VTE).
+![Dos sesiones de proyectos distintos abiertas en pestañas, con las tareas de cada una](docs/imagenes/varias-sesiones.webp)
 
-Ya hace el mismo trabajo que la web: sesiones, tareas, proyectos, reglas, servicios, agentes y sus informes, en español
-o en inglés. [Lo que falta](escritorio/PARIDAD.md) está al día. Mira
-[cómo instalarla](#instalar-la-aplicación-de-escritorio).
+*Una pestaña por sesión, de cualquier proyecto. Mientras una trabaja puedes volver a la cabina o abrir
+otra, y tener al lado las tareas del proyecto.*
 
-Las imágenes están grabadas sobre la demostración (`managents --demo`): los proyectos son inventados y los
+La aplicación y el panel son dos caras del mismo servidor. Para usar las dos a la vez, arranca antes `managents`: la
+aplicación se une a él y las dos enseñan las mismas sesiones. [Lo que cambia entre ellas](escritorio/PARIDAD.md) está al día.
+
+Las imágenes están grabadas sobre la demostración (`managents-escritorio --demo`): los proyectos son inventados y los
 modelos, simulados.
 
-El panel escucha solo en tu equipo (`127.0.0.1`) y no llama a ningún modelo: navegar por él no gasta
+ManAgents escucha solo en tu equipo (`127.0.0.1`) y no llama a ningún modelo: navegar por él no gasta
 tokens. Los gastan las sesiones y los agentes que abras.
 
 ## Agentes autónomos
@@ -128,7 +130,7 @@ Cada agente trabaja con estos límites:
 
 - Tiene su propio *worktree* de git y su rama, sin tocar tu copia de trabajo.
 - Tiene instrucciones de no hacer `git push`, ni mezclar, ni abrir una PR.
-- Se para al llegar a su tope de tiempo, 30 minutos por defecto, aunque cierres el panel.
+- Se para al llegar a su tope de tiempo, 30 minutos por defecto, aunque cierres ManAgents.
 - Si le falta una decisión, la deja escrita en la bitácora y termina.
 
 El **informe** no es lo que cuenta el agente, sino lo que ManAgents comprueba en su sesión y en git: órdenes
@@ -184,7 +186,7 @@ managents reglas apagar fusion-con-commit     # deja de aplicarla en el proyecto
 managents reglas desactivar MiProyecto
 ```
 
-«Reglas…», al final de la ficha del proyecto en el panel, enseña ese mismo estado y también los activa. Lista
+«Reglas…», al final de la ficha del proyecto, enseña ese mismo estado y también los activa. Lista
 además cada regla con lo que hace, cuándo salta y sus ejemplos, y enciende las apagadas. Apagarlas va solo por la terminal.
 
 **Fusionar solo con las pruebas en verde.** Si GitHub protege la rama principal, las pruebas las exige el servidor. Si
@@ -231,16 +233,20 @@ funcionar.
 |---|---|---|
 | Linux | Sí | No se ha probado en macOS ni en Windows (tampoco con WSL) |
 | Python 3.11 o posterior | Sí | Probado de 3.11 a 3.14 |
-| Un navegador | Sí | Probado en Chrome y Firefox. La escena 3D usa WebGL; sin él, el resto funciona |
+| GTK 4.14, libadwaita 1.5 y VTE 0.76, o posteriores | Para la aplicación | Ubuntu 24.04 y Arch los traen. Para compilarla, también Rust 1.92 |
+| Un navegador | Para el panel web | Probado en Chrome y Firefox. La escena 3D usa WebGL; sin él, el resto funciona |
 | Claude Code u OpenCode | Para las sesiones | «Crear ficha» y «Definirlo con Claude» usan siempre Claude Code |
 | git | Para los agentes | Sus worktrees y ramas; también lo usa `/bitacora` |
 | systemd de usuario | Para agentes y servicios de tipo `proceso` | El tope de tiempo y los procesos en segundo plano |
 | Docker con Compose v2 | Opcional | Los servicios de tipo `compose` |
-| Konsole u otra terminal | Opcional | Abrir sesiones fuera del panel y «Adjuntar» a un agente. Konsole es la de por defecto; se cambia con `terminal` en la configuración |
-| GTK 4.14, libadwaita 1.5 y VTE 0.76, o posteriores | Para la aplicación de escritorio | El panel web no los usa. Para compilarla, también Rust 1.92 |
+| Konsole u otra terminal | Opcional | Abrir sesiones fuera de ManAgents y «Adjuntar» a un agente. Konsole es la de por defecto; se cambia con `terminal` en la configuración |
 | Obsidian | Opcional | Leer y editar la bóveda con comodidad; vale cualquier editor |
 
 ## Instalación
+
+Son dos piezas: la orden `managents`, que hace el trabajo, y la aplicación, que es su ventana.
+
+### La orden `managents`
 
 Con [pipx](https://pipx.pypa.io):
 
@@ -254,9 +260,11 @@ van incluidas, sin CDN.
 Para desarrollarlo, basta con un enlace: `ln -s "$PWD/bin/managents" ~/.local/bin/managents`. Usa una
 forma o la otra, porque las dos ocupan el mismo sitio.
 
+Sin la aplicación, con la orden basta para usar el [panel web](#panel-web).
+
 ### Instalar la aplicación de escritorio
 
-No va en el paquete de pipx, y lo necesita: instala antes `managents`. Después, descarga el `.tar.gz` de
+Instala antes la orden de arriba: la aplicación la necesita. Después, descarga el `.tar.gz` de
 [Releases](https://github.com/jesussb-dev/managents/releases) (x86_64, desde Ubuntu 24.04, o Arch) y ejecuta su instalador:
 
 ```bash
@@ -269,7 +277,7 @@ managents-escritorio-*/instalar.sh
 Va a `~/.local`, sin `sudo`, y sale en el menú como «ManAgents». Para actualizarla, haz lo mismo con la descarga nueva;
 `instalar.sh --quitar` la quita y no toca tus notas ni tus sesiones.
 
-Para compilarla tú:
+### Compilar la aplicación
 
 ```bash
 sudo pacman -S --needed base-devel rust gtk4 libadwaita vte4    # Arch
@@ -288,7 +296,8 @@ La primera vez tarda un par de minutos en compilar. Con `--real` usa tu bóveda 
 Pruébalo antes con proyectos inventados:
 
 ```bash
-managents --demo
+managents-escritorio --demo    # en la aplicación
+managents --demo               # en el navegador
 ```
 
 La demostración vive en una carpeta temporal que se borra al salir. No lee ni toca tus proyectos, no
@@ -300,17 +309,10 @@ Para usarlo con los tuyos:
 1. **Crea la bóveda** en `~/Boveda`, con [`managents/ejemplo/es/Boveda`](managents/ejemplo/es/Boveda) como modelo.
    Copia al menos `Agente/`, `Plantillas/` e `Inicio.md`; los proyectos de ejemplo te enseñan el formato
    (`{{proyectos}}` y `{{hace:N}}` son huecos que rellena la demostración).
-2. **Arranca `managents`.** Abre el navegador con un enlace que lleva la llave de ese arranque. Se para con
-   Ctrl+C.
+2. **Abre ManAgents** desde el menú; arranca solo lo que necesita. Si prefieres el navegador, ejecuta `managents`.
 3. **Elige un proyecto.** Salen todas las carpetas de `~/Projects`. En las que no tienen ficha, «Crear
    ficha» abre una sesión que la redacta a partir del repo. Para empezar uno de cero, pulsa «+».
 4. **Pulsa «Nueva sesión»** y trabaja. Al acabar, escribe `/bitacora` (se instala aparte, ver abajo).
-
-```bash
-managents                 # arranca en un puerto libre y abre el navegador
-managents --no-abrir      # solo imprime el enlace
-managents --puerto 8800   # en un puerto fijo
-```
 
 ManAgents arranca en el idioma del sistema, o en inglés si no tiene textos en él. El botón redondo de la
 cabecera lo cambia sin cerrar las sesiones y lo recuerda. Las notas nuevas, los encargos a los agentes y sus
@@ -341,7 +343,7 @@ Si ha salido una lección que sirva para otros proyectos, te la propone y solo l
 programa puede comprobarla, te pregunta si la añade también como [regla](#reglas-que-se-cumplen).
 Al final hace un commit en el repo de la bóveda; el del proyecto no lo toca.
 
-El panel enseña lo que escribe: «Seguir por» sale en la cabina como «Por dónde seguir», y la última
+ManAgents enseña lo que escribe: «Seguir por» sale en la cabina como «Por dónde seguir», y la última
 entrada y las cinco primeras tareas entran en el resumen de la sesión siguiente.
 
 La instalación con pipx no la incluye. Para tenerla en todos tus proyectos:
