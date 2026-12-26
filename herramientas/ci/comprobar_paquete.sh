@@ -11,6 +11,7 @@ mkdir -p "$HOME/.local/bin" "$cuenta/paquete"
 mkdir -m 700 "$XDG_RUNTIME_DIR"
 nombre=io.github.jesussb_dev.ManAgents
 panel=$XDG_RUNTIME_DIR/managents/panel.json
+objeto=/$(tr . / <<< "$nombre")
 recoger() {
   python3 -c 'import json, os, signal, sys; os.kill(json.load(open(sys.argv[1]))["pid"], signal.SIGTERM)' "$panel" 2> /dev/null || true
   pkill -f "^$HOME/.local/bin/managents-escritorio" || true
@@ -29,7 +30,7 @@ desktop-file-validate "$HOME/.local/share/applications/$nombre.desktop"
 PATH=/usr/local/bin:/usr/bin:/bin gio launch "$HOME/.local/share/applications/$nombre.desktop" > "$cuenta/registro" 2>&1 &
 for _ in $(seq 60); do
   # Las órdenes se ponen con la ventana ya montada.
-  if gdbus call --session --dest "$nombre" --object-path "/${nombre//./\/}" --method org.gtk.Actions.List 2> /dev/null |
+  if gdbus call --session --dest "$nombre" --object-path "$objeto" --method org.gtk.Actions.List 2> /dev/null |
     grep -q nueva-sesion && [ -s "$panel" ]; then
     echo "Instalada, abierta desde el menú y conectada."
     exit 0
