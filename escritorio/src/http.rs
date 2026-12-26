@@ -23,6 +23,8 @@ pub enum Fallo {
     SinRespuesta,
     /// La llave es de otro arranque.
     SinLlave,
+    /// Hay uno en marcha, pero de una versión que no se entiende con esta. Lleva qué hacer.
+    OtraVersion(String),
     /// Lo que el servidor dice que ha pasado, ya en el idioma de la persona.
     DelServidor { estado: u16, mensaje: String },
 }
@@ -32,7 +34,7 @@ impl std::fmt::Display for Fallo {
         match self {
             Fallo::SinRespuesta => f.write_str(&t("ManAgents no responde. Comprueba que sigue en marcha en su terminal.")),
             Fallo::SinLlave => f.write_str(&t("ManAgents se ha reiniciado y esta ventana sigue con la llave de antes.")),
-            Fallo::DelServidor { mensaje, .. } => f.write_str(mensaje),
+            Fallo::OtraVersion(mensaje) | Fallo::DelServidor { mensaje, .. } => f.write_str(mensaje),
         }
     }
 }

@@ -36,6 +36,8 @@ fn main() -> ExitCode {
     if falta_quien_componga(|variable| std::env::var(variable).ok()) {
         std::env::set_var("GTK_IM_MODULE", "gtk-im-context-simple");
     }
+    let elegido = std::fs::read_to_string(glib::home_dir().join(".local/share/managents/idioma")).ok();
+    escritorio::idioma::empezar(elegido.as_deref(), |variable| std::env::var(variable).ok());
     cargar_letra();
     let nombre = if demo { format!("{NOMBRE}.Demo") } else { NOMBRE.into() };
     let aplicacion = adw::Application::builder().application_id(nombre).build();
