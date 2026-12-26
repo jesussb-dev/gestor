@@ -86,6 +86,14 @@ class Instalar(unittest.TestCase):
         self.instalar()
         self.assertIsNone(abierta.poll())
 
+    def test_avisa_a_kde_con_el_icono_ya_puesto(self):
+        apunte = self.raiz / "avisos"
+        self.truco("gdbus", f"[ -f '{self.icono}' ] && echo puesto \"$@\" >> '{apunte}' || echo quitado \"$@\" >> '{apunte}'; exit 1")
+        self.instalar()  # aunque el aviso falle, queda instalada
+        self.instalar("--quitar")
+        aviso = "emit --session --object-path /KIconLoader --signal org.kde.KIconLoader.iconChanged 0"
+        self.assertEqual(apunte.read_text().splitlines(), [f"puesto {aviso}", f"quitado {aviso}"])
+
     def test_si_faltan_bibliotecas_lo_dice_y_no_toca_nada(self):
         self.truco("ldd", "echo '	libadwaita-1.so.0 => not found'")
         for sistema, orden in [("ID=arch", "pacman"), ("ID=linuxmint\nID_LIKE='ubuntu debian'", "apt"), ("ID=otra", "GTK 4.14")]:

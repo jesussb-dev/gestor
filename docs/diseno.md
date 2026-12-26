@@ -503,6 +503,7 @@ o posteriores.
   dentro (`idioma.rs` · `DE_SERIE`).
 - `escritorio/instalar.sh` pone el programa, el icono y la entrada del menú en la cuenta, sin `sudo`, y vale para la descarga y
   para el repositorio. La entrada se llama como la aplicación, que es como Wayland le pone el icono, y lleva la ruta entera.
+  Al acabar avisa a KDE, que si no, no enseña el icono en lo que ya estaba abierto hasta volver a entrar.
 - La descarga la hace la CI en Ubuntu 24.04 (`herramientas/ci/empaquetar.py`), con las licencias de lo que lleva dentro, y la
   prueba allí y en Arch abriéndola desde su entrada del menú (`comprobar_paquete.sh`). Para publicar una versión: subir la de
   `escritorio/Cargo.toml` y la de `pyproject.toml`, poner la etiqueta `v…` y publicar el borrador que deja `publicar.yml`.
