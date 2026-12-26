@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=ManAgents
+Comment=Manage your projects and their coding agents
+Comment[es]=Gestiona tus proyectos y sus agentes de programación
+Exec=managents-escritorio
+Icon=io.github.jesussb_dev.ManAgents
+Terminal=false
+StartupNotify=true
+StartupWMClass=io.github.jesussb_dev.ManAgents
+Categories=Development;
+Keywords=Claude;OpenCode;agents;projects;sessions;
+Keywords[es]=Claude;OpenCode;agentes;proyectos;sesiones;

@@ -64,6 +64,8 @@ fn main() -> ExitCode {
 
 fn abrir(aplicacion: &adw::Application, opciones: Opciones, con_escena: bool) {
     adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark);
+    // En X11; en Wayland el icono sale de la entrada del menú, que se llama como la aplicación.
+    gtk::Window::set_default_icon_name(NOMBRE);
     let estilo = gtk::CssProvider::new();
     estilo.connect_parsing_error(|_, donde, error| eprintln!("estilo.css: {}: {error}", donde.start_location().lines() + 1));
     estilo.load_from_string(include_str!("estilo.css"));
