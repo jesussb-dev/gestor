@@ -14,7 +14,7 @@ Lokales Web-Panel, um mehrere Projekte mit Coding-Agenten im Terminal zu führen
 [Claude Code](https://claude.com/claude-code) und [OpenCode](https://opencode.ai). Auf einem Bildschirm zeigt
 es, worum es in jedem Projekt geht, seine Aufgaben, Sitzungen und Dienste und die **autonomen Agenten**, die
 daran arbeiten. Das Panel gibt es auf Englisch und Spanisch; diese Anleitung nennt die Schaltflächen auf
-Englisch. Es gibt auch eine [Desktop-App](#desktop-app) für Linux, die noch im Aufbau ist.
+Englisch. Es gibt auch eine [Desktop-App](#desktop-app) für Linux.
 
 ![Das Cockpit: Projekte, Sitzungen nach Kontext, Aufgaben und Dienste](docs/imagenes/en/cabina.webp)
 
@@ -90,9 +90,8 @@ zeigen App und Web dieselben Sitzungen. Das Schließen des Fensters beendet sie 
 geschrieben und hat ihr eigenes Terminal (VTE).
 
 Sie leistet bereits dasselbe wie das Web: Sitzungen, Aufgaben, Projekte, Regeln, Dienste, Agenten und ihre Berichte, auf
-Spanisch oder Englisch. Es fehlen noch einige Prüfungen und ein fertiges Paket:
-[Was noch fehlt](escritorio/PARIDAD.md) (auf Spanisch) wird aktuell gehalten. Vorerst wird sie
-[aus dem Repo kompiliert](#die-desktop-app-kompilieren).
+Spanisch oder Englisch. [Was noch fehlt](escritorio/PARIDAD.md) (auf Spanisch) wird aktuell gehalten. So wird sie
+[installiert](#die-desktop-app-installieren).
 
 Die Bilder wurden mit der Demo (`managents --demo`) aufgenommen: Die Projekte sind erfunden, die Modelle
 simuliert.
@@ -245,7 +244,7 @@ funktionieren.
 | systemd auf Benutzerebene | Für Agenten und `proceso`-Dienste | Das Zeitlimit und die Hintergrundprozesse |
 | Docker mit Compose v2 | Optional | `compose`-Dienste |
 | Konsole oder ein anderes Terminal | Optional | Sitzungen außerhalb des Panels öffnen und „Attach“ bei einem Agenten. Standard ist Konsole; änderbar mit `terminal` in der Konfiguration |
-| Rust 1.92, GTK 4.14, libadwaita 1.5 und VTE 0.76 oder neuer | Für die Desktop-App | Zum Kompilieren; das Web-Panel nutzt sie nicht |
+| GTK 4.14, libadwaita 1.5 und VTE 0.76 oder neuer | Für die Desktop-App | Das Web-Panel nutzt sie nicht. Zum Kompilieren auch Rust 1.92 |
 | Obsidian | Optional | Den Vault bequem lesen und bearbeiten; jeder Editor geht |
 
 ## Installation
@@ -262,9 +261,22 @@ Es werden keine Python-Abhängigkeiten installiert. Die Web-Bibliotheken (three.
 Zum Entwickeln genügt ein Link: `ln -s "$PWD/bin/managents" ~/.local/bin/managents`. Nimm entweder das eine oder das
 andere, denn beide belegen denselben Platz.
 
-### Die Desktop-App kompilieren
+### Die Desktop-App installieren
 
-Sie ist nicht im pipx-Paket enthalten:
+Sie ist nicht im pipx-Paket enthalten und braucht es: Installiere zuerst `managents`. Lade dann das `.tar.gz` von
+[Releases](https://github.com/jesussb-dev/managents/releases) herunter (x86_64, ab Ubuntu 24.04, oder Arch) und starte das Installationsskript:
+
+```bash
+sudo pacman -S --needed gtk4 libadwaita vte4    # Arch
+sudo apt install libgtk-4-1 libadwaita-1-0 libvte-2.91-gtk4-0    # Ubuntu 24.04
+tar xzf managents-escritorio-*.tar.gz
+managents-escritorio-*/instalar.sh
+```
+
+Sie landet in `~/.local`, ohne `sudo`, und erscheint im Menü als „ManAgents“. Zum Aktualisieren machst du dasselbe mit dem
+neuen Download; `instalar.sh --uninstall` entfernt sie und lässt deine Notizen und Sitzungen unberührt.
+
+Um sie selbst zu kompilieren:
 
 ```bash
 sudo pacman -S --needed base-devel rust gtk4 libadwaita vte4    # Arch
@@ -272,6 +284,7 @@ sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev libvte
 git clone https://github.com/jesussb-dev/managents && cd managents
 escritorio/abrir.sh           # erfundene Projekte
 escritorio/abrir.sh --real    # deine Projekte
+escritorio/instalar.sh        # kompiliert sie und fügt sie dem Menü hinzu
 ```
 
 Beim ersten Mal dauert das Kompilieren ein paar Minuten. Mit `--real` nutzt sie deinen Vault und deine Projekte; geh also

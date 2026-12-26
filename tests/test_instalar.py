@@ -22,7 +22,7 @@ class Instalar(unittest.TestCase):
         self.paquete = self.raiz / "paquete"
         shutil.copytree(ESCRITORIO / "recursos", self.paquete / "recursos")
         shutil.copy(ESCRITORIO / "instalar.sh", self.paquete)
-        shutil.copy(shutil.which("sleep"), self.paquete / "managents-escritorio")
+        shutil.copy(shutil.which("bash"), self.paquete / "managents-escritorio")
         self.programa = self.casa / ".local/bin/managents-escritorio"
         self.entrada = self.casa / f".local/share/applications/{NOMBRE}.desktop"
         self.icono = self.casa / f".local/share/icons/hicolor/scalable/apps/{NOMBRE}.svg"
@@ -81,9 +81,8 @@ class Instalar(unittest.TestCase):
 
     def test_se_actualiza_con_la_aplicacion_abierta(self):
         self.instalar()
-        abierta = subprocess.Popen([self.programa, "30"])
-        self.addCleanup(abierta.wait)
-        self.addCleanup(abierta.kill)
+        abierta = subprocess.Popen([self.programa, "-c", "read algo"], stdin=subprocess.PIPE)
+        self.addCleanup(abierta.communicate)
         self.instalar()
         self.assertIsNone(abierta.poll())
 
