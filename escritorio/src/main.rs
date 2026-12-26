@@ -7,6 +7,7 @@ use adw::prelude::*;
 use escritorio::encuentro::{conectar_o_arrancar, Opciones, Servidor, LANZADO};
 use escritorio::idioma::t;
 use escritorio::piezas::{boton, columna, etiqueta, parrafo};
+use escritorio::recuerdo::{self, Recuerdo};
 use escritorio::ventana::{montar, Accion, Acciones};
 use gtk::{gdk, gio, glib};
 
@@ -46,6 +47,8 @@ fn main() -> ExitCode {
         eprintln!("managents-escritorio: {otro}\nmanagents-escritorio [--demo] [--sin-escena]");
         return ExitCode::from(2);
     }
+    // La que apagó la persona sigue apagada; con `--sin-escena`, solo esta vez.
+    let sin_escena = sin_escena || Recuerdo::leer(&recuerdo::fichero(demo)).sin_escena;
     // Quién pinta la ventana se decide al arrancar. Con escena, OpenGL; sin ella, el procesador, que gasta la mitad de memoria.
     if std::env::var_os("GSK_RENDERER").is_none() {
         std::env::set_var("GSK_RENDERER", if sin_escena { "cairo" } else { "gl" });
@@ -143,6 +146,7 @@ fn poner_ordenes(ventana: &adw::ApplicationWindow, acciones: &Acciones) {
         ("elegir-herramienta", Accion::ElegirHerramienta),
         ("buscar", Accion::Buscar),
         ("idioma", Accion::Idioma),
+        ("escena", |cual| Accion::Escena(cual != "no")),
         ("arrancar-servicio", |id| Accion::MandarAlServicio { id, que: "arrancar" }),
         ("parar-servicio", |id| Accion::MandarAlServicio { id, que: "parar" }),
         ("leer-servicio", Accion::LeerServicio),

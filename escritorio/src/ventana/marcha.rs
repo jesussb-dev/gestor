@@ -346,7 +346,23 @@ impl Panel {
         self.abrir_registro(|abierto| abierto.ver_guardados(&proyecto, guardados));
     }
 
-    // ---------- Idioma ----------
+    // ---------- Escena e idioma ----------
+
+    pub(super) fn volver_a_montar(&self, con_escena: bool) {
+        montar(&self.ventana, self.cliente.clone(), self.opciones.clone(), con_escena);
+    }
+
+    pub(super) fn poner_escena(&self, puesta: bool) {
+        if puesta == self.escena.is_some() || self.ventana.visible_dialog().is_some() {
+            return;
+        }
+        self.recordar(|recuerdo| recuerdo.sin_escena = !puesta);
+        // Quién pinta la ventana se decide al arrancar (`main.rs`): por el procesador, la escena iría a tirones.
+        if puesta && self.ventana.renderer().is_some_and(|quien| quien.type_().name() == "GskCairoRenderer") {
+            return self.avisar(&t("La escena 3D vuelve la próxima vez que abras la aplicación."));
+        }
+        self.volver_a_montar(puesta);
+    }
 
     /// Los textos ya puestos son del idioma de antes: se vuelve a montar la ventana entera, que se queda donde estaba. Las
     /// sesiones son del servidor y llegan otra vez con la foto.
@@ -364,7 +380,7 @@ impl Panel {
                 Err(fallo) => panel.avisar(&fallo.to_string()),
                 Ok(textos) => {
                     idioma::poner(textos);
-                    montar(&panel.ventana, panel.cliente.clone(), panel.opciones.clone(), panel.escena.is_some());
+                    panel.volver_a_montar(panel.escena.is_some());
                 }
             }
         });

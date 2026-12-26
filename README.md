@@ -88,7 +88,7 @@ the web show the same sessions. Closing the window does not close them. It is wr
 own terminal (VTE).
 
 It already does the same work as the web: sessions, tasks, projects, rules, services, agents and their reports, in
-Spanish or English. A few details of the 3D scene, some checks and the packaging are still pending:
+Spanish or English. Some checks and the packaging are still pending:
 [what is missing](escritorio/PARIDAD.md) (in Spanish) is kept up to date. For now it is
 [built from the repo](#building-the-desktop-app).
 

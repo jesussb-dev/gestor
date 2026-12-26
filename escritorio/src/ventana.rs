@@ -121,6 +121,10 @@ pub enum Accion {
     /// Una dirección, en el navegador.
     AbrirEnlace(String),
     Idioma(String),
+    /// Encender o apagar la escena 3D, y recordarlo.
+    Escena(bool),
+    /// Este equipo no da OpenGL: se sigue sin escena.
+    SinGrafica,
 }
 
 pub type Acciones = Rc<dyn Fn(Accion)>;
@@ -465,7 +469,7 @@ pub fn montar(ventana: &adw::ApplicationWindow, cliente: Arc<Cliente>, opciones:
     let lado = [("vivo", luz_de_vivo.clone().upcast(), t("En vivo")), ("tareas", marca(trazos::HECHO), t("Tareas"))];
     let lado = Caras::nuevas(&lado, &acciones);
     lado.nodo.first_child().unwrap().add_css_class("bajas");
-    let columna_viva = vivo::Columna::nueva();
+    let columna_viva = vivo::Columna::nueva(con_escena);
     lado.poner("vivo", columna_viva.nodo.upcast_ref());
     con_aire(&lado.nodo, [15, 19, 19, 15]);
     let con_lado = partida(&de_la_terminal, &lado.nodo, gtk::PackType::End, [370.0, 578.0, 0.286]);
@@ -482,7 +486,14 @@ pub fn montar(ventana: &adw::ApplicationWindow, cliente: Arc<Cliente>, opciones:
 
     // Al fondo, la escena; mientras no se ve, el degradado de la web.
     let paneles = [del_proyecto.clone().upcast(), centro.panel.clone().upcast(), notas.nodo.clone().upcast()];
-    let escena = con_escena.then(|| Rc::new(Escena::nueva(centro.visor.upcast_ref(), centro.leyenda.upcast_ref(), &paneles)));
+    let suyas = acciones.clone();
+    // Se sabe al ir a pintarla, con la ventana a medio poner: se deja para después.
+    let al_fallar = move || {
+        let suyas = suyas.clone();
+        glib::idle_add_local_once(move || suyas(Accion::SinGrafica));
+    };
+    let escena =
+        con_escena.then(|| Rc::new(Escena::nueva(centro.visor.upcast_ref(), centro.leyenda.upcast_ref(), &paneles, al_fallar)));
     if let Some(escena) = &escena {
         centro.unir(escena);
     }
@@ -920,6 +931,8 @@ impl Panel {
             Accion::InformesGuardados => self.ver_informes_guardados(),
             Accion::AbrirEnlace(enlace) => self.abrir_enlace(&enlace),
             Accion::Idioma(codigo) => self.cambiar_de_idioma(codigo),
+            Accion::Escena(puesta) => self.poner_escena(puesta),
+            Accion::SinGrafica => self.volver_a_montar(false),
         }
     }
 

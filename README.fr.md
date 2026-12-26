@@ -89,7 +89,7 @@ l'application et le web montrent les mêmes sessions. Fermer la fenêtre ne les 
 GTK 4 et possède son propre terminal (VTE).
 
 Elle fait déjà le même travail que le web : sessions, tâches, projets, règles, services, agents et leurs rapports, en
-espagnol ou en anglais. Il reste des détails de la scène 3D, quelques vérifications et l'empaquetage :
+espagnol ou en anglais. Il reste quelques vérifications et l'empaquetage :
 [ce qui manque](escritorio/PARIDAD.md) (en espagnol) est tenu à jour. Pour l'instant, elle se
 [compile depuis le dépôt](#compiler-lapplication-de-bureau).
 

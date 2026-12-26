@@ -10,7 +10,7 @@ use adw::prelude::*;
 use crate::agentes::Marcha;
 use crate::cabecera::nombre_de_herramienta;
 use crate::datos::{Coste, Detalle, Herramienta, Hilo, Sesion};
-use crate::escena::Escena;
+use crate::escena::{Escena, SIN_GRAFICA};
 use crate::idioma::{cifra, coincide, en_dolares, en_miles, t, t_con};
 use crate::piezas::{
     boton, boton_con, boton_de_icono, buscar_por_nombre, color, columna, cuenta, etiqueta, fila, franja, icono, luz, medidor,
@@ -166,10 +166,17 @@ impl Centro {
         girar.set_halign(gtk::Align::End);
         girar.set_valign(gtk::Align::Start);
         girar.set_can_target(false);
+        let suyas = acciones.clone();
+        let apagar = boton_de_icono(trazos::SIN_PLANETA, 16, &t("Apagar la escena 3D"), &["de-cabecera"], move || {
+            suyas(Accion::Escena(false))
+        });
+        apagar.set_halign(gtk::Align::End);
+        apagar.set_valign(gtk::Align::Start);
         let hueco = gtk::Box::builder().hexpand(true).vexpand(true).build();
         let visor = gtk::Overlay::builder().child(&hueco).visible(con_escena).css_classes(["visor"]).build();
         visor.add_overlay(&leyenda);
         visor.add_overlay(&girar);
+        visor.add_overlay(&apagar);
         visor.update_property(&[gtk::accessible::Property::Label(&t(
             "Las sesiones del proyecto, en órbita según el contexto que arrastran",
         ))]);
@@ -211,6 +218,11 @@ impl Centro {
         let titulo = etiqueta(&t("Sesiones"), &["texto", "gorda"]);
         let cabecera = fila(9, &[titulo.upcast_ref(), lista.cuantas.upcast_ref(), muelle().upcast_ref(), selector.upcast_ref()]);
         cabecera.add_css_class("cabecera-de-panel");
+        if !con_escena && !SIN_GRAFICA.get() {
+            let (suyas, rotulo) = (acciones.clone(), t("Encender la escena 3D"));
+            let encender = boton_de_icono(trazos::PLANETA, 16, &rotulo, &["de-cabecera"], move || suyas(Accion::Escena(true)));
+            cabecera.insert_child_after(&encender, Some(&lista.cuantas));
+        }
         lista.caja.add_css_class("lista-de-sesiones");
         let desplaza = gtk::ScrolledWindow::builder()
             .child(&lista.caja)

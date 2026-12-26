@@ -68,11 +68,16 @@ Cambia a propósito:
 
 - [x] Astro, planetas por contexto, coste y color; umbral, halo de abierta, fijación de la elegida y leyenda
 - [x] Girar arrastrando, doble clic para volver, elegir en la escena o en la lista
-- [ ] Que la cámara libre también la leyenda con la fijación del elegido, que abulta más que su planeta
-- [ ] Órbita en vivo: aro, umbral, 12 lunas, 6 rombos y rótulos
-- [ ] Apagarla; sin gráfica, medidor plano; quieta con «reducir movimiento» y si la ventana no se ve
-- [ ] Baja sola de resolución si el equipo va justo
+- [x] Que la cámara libre también la leyenda con la fijación del elegido, que abulta más que su planeta
+- [x] Órbita en vivo: aro, umbral, 12 lunas, 6 rombos y rótulos
+- [x] Apagarla; sin gráfica, medidor plano; quieta con «reducir movimiento» y si la ventana no se ve
+- [x] Baja sola de resolución si el equipo va justo
+- [ ] En una pantalla de 1000 px de ancho, con una sesión abierta, «En vivo» se sale por la derecha (la cabina cabe)
 
 ## Diferencias a propósito
 
 - Bajo los paneles no se pintan estrellas: GTK no desenfoca lo que hay detrás.
+- La escena se apaga con un botón, no con la dirección. Si se arrancó apagada, vuelve la próxima vez que se abre.
+- El planeta de la órbita en vivo no lleva los velos tenues que giran en la web.
+- Si llega una skill con los seis rombos puestos, ocupa el sitio del que se va; en la web cae encima de otro.
+- En una pantalla densa el tope de resolución es el mismo que en la web, vez y media, pero al volver a la cabina prueba a subir.

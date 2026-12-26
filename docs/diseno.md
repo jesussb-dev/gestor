@@ -459,8 +459,16 @@ o posteriores.
   tamaños, en `estilo.css`: la letra va un 8 % mayor que el número de la web porque allí la agranda `size-adjust`.
 - La escena (`escena.rs` y `escena.glsl`) llena la ventana por detrás de todo y centra el sistema en el hueco del visor, con
   la cámara, las semillas y los colores de la web. Bajo los paneles no pinta estrellas, porque GTK no desenfoca lo de detrás.
-  Con poco alto se queda solo el cielo, y en el modo sesión no se pinta. Con `--sin-escena` pinta el procesador, que gasta
-  bastante menos memoria.
+  Con poco alto se queda solo el cielo, y en el modo sesión no se pinta.
+- La escena se apaga con el botón de su esquina, y se recuerda; con `--sin-escena`, solo esa vez. Sin ella la ventana la pinta
+  el procesador, que gasta bastante menos memoria, y «En vivo» enseña un medidor plano en vez de la órbita. Quién pinta se
+  decide al arrancar: si se arrancó apagada, vuelve al abrir otra vez. Si el equipo no da OpenGL, se sigue sin ella.
+- Si la gráfica no llega, la escena se pinta con menos píxeles y se agranda (`escena.rs` · `Calidad`, `agrandar`). Baja con
+  dos medidas malas seguidas, porque una puede ser de otro programa, y al volver a verse prueba un paso más arriba.
+- La órbita en vivo (`orbita.rs`) lleva las medidas, la cámara y los ritmos de la web, pero la dibuja GTK, sin sombreadores
+  propios. Lo caro no es dibujarla sino repintar la ventana: unas 30 veces por segundo si pasa algo y 12 si solo se mece.
+- El reloj de las dos (`piezas.rs` · `dar_cuerda`) se para si no se ven y con «reducir movimiento», que GTK dice en dos
+  ajustes: el de las animaciones y, desde la 4.22, uno propio.
 - Apuntar a un planeta enseña su ficha y pulsarlo lo elige, también en la lista, y al revés. Al elegir otro proyecto, su
   sistema se va sin esperar a los datos, y los planetas del nuevo salen todos en 0,6 s, sean 5 o 50 (`escena.rs` ·
   `dar_paso`, `espera_de`).

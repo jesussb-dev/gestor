@@ -1,6 +1,7 @@
 //! Piezas pequeñas que se repiten: texto, cajas, iconos de trazo y medidores.
 
 use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
@@ -218,6 +219,69 @@ impl Lienzo {
         hecho.set_can_target(false);
         hecho
     }
+}
+
+/// El ajuste de «reducir movimiento», que GTK tiene desde la 4.22; antes solo había el de las animaciones.
+const REDUCIR: &str = "gtk-interface-reduced-motion";
+
+/// Si la persona no ha pedido al escritorio que las cosas se estén quietas.
+pub fn con_movimiento(donde: &impl IsA<gtk::Widget>) -> bool {
+    let ajustes = donde.settings();
+    let reducir = ajustes.find_property(REDUCIR).map(|_| ajustes.property_value(REDUCIR));
+    let reducir = reducir.and_then(|valor| glib::EnumValue::from_value(&valor).map(|(_, elegido)| elegido.value() == 1));
+    ajustes.is_gtk_enable_animations() && !reducir.unwrap_or(false)
+}
+
+/// Llama a `paso` en cada cuadro de la pantalla, con los segundos desde el anterior. Con «reducir movimiento» lo llama una
+/// vez con `None` (todo a su sitio, y quieto) y se para; también se para, sin más, mientras `area` o su ventana no se ven.
+pub fn dar_cuerda(area: &impl IsA<gtk::Widget>, paso: impl Fn(Option<f32>) + 'static) {
+    let (paso, tic) = (Rc::new(paso), Rc::new(RefCell::new(None::<gtk::TickCallbackId>)));
+    let decidir = Rc::new(move |area: &gtk::Widget| {
+        let con_movimiento = con_movimiento(area);
+        let a_la_vista = area.root().and_downcast::<gtk::Window>().is_some_and(|ventana| !ventana.is_suspended());
+        if area.is_mapped() && !con_movimiento {
+            paso(None);
+        }
+        let corre = area.is_mapped() && con_movimiento && a_la_vista;
+        if !corre {
+            if let Some(tic) = tic.take() {
+                tic.remove();
+            }
+        } else if tic.borrow().is_none() {
+            let (paso, antes) = (paso.clone(), Cell::new(None::<i64>));
+            let suyo = area.add_tick_callback(move |_, reloj| {
+                let va = reloj.frame_time();
+                paso(Some(antes.replace(Some(va)).map_or(0.0, |previo| (va - previo) as f32 / 1e6)));
+                glib::ControlFlow::Continue
+            });
+            tic.replace(Some(suyo));
+        }
+    });
+    // Se atiende a los ajustes y a la ventana solo mientras se ve: a las dos les sobrevive.
+    let atento: Rc<RefCell<Vec<(glib::Object, glib::SignalHandlerId)>>> = Rc::default();
+    let (suyo, suyos) = (decidir.clone(), atento.clone());
+    area.as_ref().connect_map(move |area| {
+        let (cambia, este) = (suyo.clone(), area.downgrade());
+        let cambia = Rc::new(move || {
+            if let Some(este) = este.upgrade() {
+                cambia(&este);
+            }
+        });
+        for ajuste in ["gtk-enable-animations", REDUCIR] {
+            let (otra, ajustes) = (cambia.clone(), area.settings());
+            let id = ajustes.connect_notify_local(Some(ajuste), move |_, _| otra());
+            suyos.borrow_mut().push((ajustes.upcast(), id));
+        }
+        if let Some(ventana) = area.root().and_downcast::<gtk::Window>() {
+            let id = ventana.connect_suspended_notify(move |_| cambia());
+            suyos.borrow_mut().push((ventana.upcast(), id));
+        }
+        suyo(area);
+    });
+    area.as_ref().connect_unmap(move |area| {
+        atento.take().into_iter().for_each(|(quien, id)| quien.disconnect(id));
+        decidir(area);
+    });
 }
 
 pub fn color(hex: &str) -> gdk::RGBA {
@@ -580,5 +644,8 @@ pub mod trazos {
     pub const BUSCAR: &[&str] = &["M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z", "M20 20l-4-4"];
     pub const ACTUALIZAR: &[&str] = &["M20 11a8 8 0 0 0-14.900-3", "M4 5v4h4", "M4 13a8 8 0 0 0 14.900 3", "M20 19v-4h-4"];
     pub const APAGAR: &[&str] = &["M12 4v8", "M7.500 7a7 7 0 1 0 9 0"];
+    pub const PLANETA: &[&str] =
+        &["M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z", "M7.300 13.700C3.900 15.900 2 18 2.600 18.900c.9 1.300 5.900-.8 11.100-4.300s8.600-7.400 7.700-8.700c-.6-.9-3.300-.2-6.700 1.500"];
+    pub const SIN_PLANETA: &[&str] = &["M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z", "M4 4l16 16"];
     pub const MENU: &[&str] = &["M5 7h14", "M5 12h14", "M5 17h14"];
 }
