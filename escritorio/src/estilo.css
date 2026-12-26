@@ -78,9 +78,12 @@ button.cierre:hover { background: alpha(#a8b8ff, 0.15); color: #eef1ff; }
 button.volver { background: #030511; border: 1px solid alpha(#a8b8ff, 0.3); border-radius: 99px; box-shadow: none; padding: 3px 11px 3px 8px; min-height: 25px; font-size: 17.3px; font-weight: 600; color: #eef1ff; }
 button.volver:hover, button.de-puntos:hover { border-color: #f2c14e; color: #f2c14e; }
 button.de-puntos { background: #030511; border: 1px dashed alpha(#a8b8ff, 0.3); border-radius: 99px; box-shadow: none; padding: 0; min-width: 24px; min-height: 24px; color: #b6bfe0; }
-button.buscador { background: alpha(#a8b8ff, 0.05); border: 1px solid alpha(#a8b8ff, 0.15); border-radius: 99px; box-shadow: none; padding: 5px 11px; min-height: 26px; font-size: 17.3px; font-weight: 400; color: #7f8ab2; }
+entry.buscador { background: alpha(#a8b8ff, 0.05); border: 1px solid alpha(#a8b8ff, 0.15); border-radius: 99px; box-shadow: none; outline: none; padding: 0 11px; min-height: 34px; font-size: 17.3px; font-weight: 400; color: #eef1ff; caret-color: #f2c14e; }
+entry.buscador:focus-within { border-color: #f2c14e; }
+entry.buscador > image { color: #7f8ab2; -gtk-icon-size: 15px; margin: 0 6px 0 0; }
+entry placeholder { color: #7f8ab2; }
 button.redondo { background: alpha(#a8b8ff, 0.05); border: 1px solid alpha(#a8b8ff, 0.15); border-radius: 99px; box-shadow: none; padding: 0; min-width: 32px; min-height: 32px; color: #b6bfe0; }
-button.redondo:hover, button.buscador:hover { border-color: alpha(#a8b8ff, 0.4); color: #eef1ff; }
+button.redondo:hover, entry.buscador:hover:not(:focus-within) { border-color: alpha(#a8b8ff, 0.4); color: #eef1ff; }
 .idioma { font-size: 15.1px; font-weight: 600; }
 button.acceso { background: alpha(#5cc8b8, 0.08); border: 1px solid alpha(#5cc8b8, 0.45); border-radius: 99px; box-shadow: none; padding: 5px 13px 5px 11px; min-height: 26px; font-size: 17.3px; font-weight: 600; color: #eef1ff; }
 button.acceso:hover { border-color: #5cc8b8; background: alpha(#5cc8b8, 0.15); }
@@ -167,3 +170,29 @@ button.cierre.seguro:hover, button.de-cabecera.seguro:hover { background: alpha(
 .tabla > label { padding: 7px 14px 7px 0; border-bottom: 1px solid alpha(#a8b8ff, 0.16); }
 .vacio { padding: 11px; }
 .inicio { padding: 32px; }
+.titulo-de-grupo:first-child { margin-top: 0; }
+.avisos-de-sesiones { border-bottom: 1px solid alpha(#a8b8ff, 0.15); padding: 8px 19px; }
+.encontradas { border-top: 1px solid alpha(#a8b8ff, 0.12); margin-top: 24px; padding: 16px 8px 0; }
+
+/* Preguntas, avisos y ventanas de encima */
+.recuadro { border: 1px solid alpha(#a8b8ff, 0.2); border-radius: 8px; padding: 9px 12px; }
+.recuadro.de-coral { border-color: alpha(#ff6b4a, 0.45); background: alpha(#ff6b4a, 0.08); }
+.recuadro.de-oro { border-color: alpha(#f2c14e, 0.4); background: alpha(#f2c14e, 0.08); }
+.recuadro.de-verde { border-color: alpha(#5cc8b8, 0.5); background: alpha(#5cc8b8, 0.08); }
+button.boton.de-icono.borra:hover { color: #ff6b4a; border-color: #ff6b4a; }
+button.boton.de-peligro { color: #ff6b4a; border-color: alpha(#ff6b4a, 0.6); background: alpha(#ff6b4a, 0.1); font-weight: 600; }
+button.boton.de-peligro:hover { color: #ff6b4a; border-color: #ff6b4a; background: alpha(#ff6b4a, 0.2); }
+button.boton.fuerte { color: #1d1602; border-color: #f2c14e; background: #f2c14e; font-weight: 700; }
+button.boton.fuerte:hover { background: #ffd873; }
+button.boton:disabled { opacity: 0.5; }
+.con-copiar > button.de-copiar { margin: 8px; padding: 1px 8px; min-height: 18px; font-size: 13.8px; color: #b6bfe0; background: #0b1026; opacity: 0; }
+.con-copiar:hover > button.de-copiar, .con-copiar > button.de-copiar:focus-visible { opacity: 1; }
+button.de-copiar { padding: 1px 8px; min-height: 18px; font-size: 13.8px; }
+.titulo-de-dialogo { padding: 14px 20px; border-bottom: 1px solid alpha(#a8b8ff, 0.15); }
+.cuerpo-de-dialogo { padding: 16px 20px 20px; }
+.pie-de-dialogo { padding: 12px 20px; border-top: 1px solid alpha(#a8b8ff, 0.15); }
+entry.campo { background: alpha(#050816, 0.6); border: 1px solid alpha(#a8b8ff, 0.25); border-radius: 8px; box-shadow: none; outline: none; padding: 0 12px; min-height: 38px; font-size: 17.3px; font-weight: 400; color: #eef1ff; caret-color: #f2c14e; }
+entry.campo:focus-within { border-color: #f2c14e; }
+.definir check { margin-right: 6px; }
+.orden { background: alpha(#050816, 0.6); border-radius: 6px; padding: 2px 7px; color: #b6bfe0; }
+.detalle-de-regla { margin: 12px 0 0 22px; padding-top: 12px; border-top: 1px solid alpha(#a8b8ff, 0.12); }

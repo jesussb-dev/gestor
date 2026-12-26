@@ -3,30 +3,34 @@
 //! modo sesión, la terminal y, a su lado, «En vivo» o las tareas.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
 use adw::prelude::*;
+use gtk::gdk::ModifierType;
 use gtk::{gio, glib};
 use serde_json::{json, Value};
 
 use crate::cabecera::{nombre_de_herramienta, Cabecera};
-use crate::datos::{self, Abierta, Cargando, Costes, Cuotas, Detalle, Proyecto, Proyectos, Servicios, Vivo};
+use crate::datos::{
+    self, Abierta, Archivadas, Baja, Cambiadas, Cargando, Costes, Cuotas, Detalle, Proyecto, Proyectos, Reglas, Servicios, Vivo,
+};
+use crate::dialogo::Dialogo;
 use crate::encuentro::{self, Opciones};
 use crate::escena::{color_de_proyecto, Escena};
 use crate::flujo::{self, Aviso, Suceso, REINTENTOS};
 use crate::http::{con_consulta, Cliente, Fallo};
 use crate::idioma::{t, t_con};
 use crate::piezas::{
-    barra, boton_con, boton_de_icono, columna, cuenta, etiqueta, fila, icono, luz, muelle, parrafo, recortada, trazos, vaciar,
-    CORAL, TINTA_3, VERDE,
+    barra, boton, boton_con, boton_de_icono, buscar_por_nombre, columna, cuenta, etiqueta, fila, icono, luz, muelle, parrafo,
+    recortada, trazos, vaciar, CORAL, TINTA_3, VERDE,
 };
 use crate::recuerdo::{self, Recuerdo};
 use crate::sesiones::{Centro, Contenido};
 use crate::terminal::{Cola, Despues, Envio, Terminal};
-use crate::{identidad, notas, vivo};
+use crate::{alta, baja, identidad, notas, reglas, vivo};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Vista {
@@ -62,7 +66,26 @@ pub enum Accion {
     Ensanchar,
     /// Una de las caras de la columna de la derecha: vivo, tareas, bitacora o ficha.
     VerCara(String),
-    /// Un botón que en la maqueta aún no hace nada.
+    /// Solo las tareas y sesiones del proyecto que contienen ese texto.
+    Buscar(String),
+    /// Quita la búsqueda y devuelve el teclado a donde estaba.
+    DejarDeBuscar,
+    Marcar {
+        linea: u32,
+        /// Tal como está escrita: si en el fichero ya no es esa, no se marca nada.
+        texto: String,
+        hecha: bool,
+    },
+    Archivar,
+    VerArchivadas,
+    /// Una conversación, ya confirmada en la lista.
+    Borrar(String),
+    Copiar(String),
+    Obsidian,
+    NuevoProyecto,
+    BorrarProyecto,
+    Reglas,
+    /// Un botón que aún no hace nada aquí, pero sí en la web.
     Pendiente,
 }
 
@@ -149,6 +172,14 @@ struct Panel {
     pedida: RefCell<Option<(String, Value)>>,
     /// Lo que no ha llegado a una terminal, desde el hilo de sus teclas.
     perdidas: async_channel::Sender<(String, Fallo)>,
+    /// Lo que se busca, tal como se ha escrito; vacía, si no se busca.
+    busqueda: RefCell<String>,
+    /// Las tareas que se están marcando, por su línea.
+    marcando: RefCell<HashSet<u32>>,
+    /// Se ha pedido lo que enseña una ventana y aún no ha llegado: otro clic no abre otra.
+    abriendo: Cell<bool>,
+    /// De qué proyecto son las notas que se ven.
+    notas_de: RefCell<String>,
     /// Lo que enseña cada parte: si no cambia, no se vuelve a pintar (se perdería el clic que estuviera a medias).
     pintado: RefCell<[String; 3]>,
 }
@@ -160,13 +191,16 @@ struct Caras {
     botones: Vec<(&'static str, gtk::ToggleButton)>,
     /// Cuántas tareas quedan, en su pestaña.
     tareas: gtk::Box,
+    /// La que se veía antes de buscar: con una búsqueda se ven las tareas encontradas.
+    antes: Rc<Cell<Option<&'static str>>>,
 }
 
 impl Caras {
-    fn nuevas(cuales: &[(&'static str, gtk::Widget, String)]) -> Caras {
+    fn nuevas(cuales: &[(&'static str, gtk::Widget, String)], acciones: &Acciones) -> Caras {
         let (pestanas, pila, tareas) = (fila(4, &[]), gtk::Stack::builder().vexpand(true).build(), fila(0, &[]));
         pestanas.add_css_class("pestanas");
         let mut botones: Vec<(&'static str, gtk::ToggleButton)> = Vec::new();
+        let antes: Rc<Cell<Option<&'static str>>> = Rc::default();
         for (cual, marca, rotulo) in cuales {
             let dentro = fila(8, &[marca, etiqueta(rotulo, &[]).upcast_ref()]);
             if *cual == "tareas" {
@@ -182,6 +216,13 @@ impl Caras {
                     pila.set_visible_child_name(cual);
                 }
             });
+            // Pulsar una pestaña acaba la búsqueda, si la hay, y se queda en ella.
+            let (suya, acciones) = (antes.clone(), acciones.clone());
+            boton.connect_clicked(move |_| {
+                if suya.take().is_some() {
+                    acciones(Accion::Buscar(String::new()));
+                }
+            });
             pestanas.append(&boton);
             pila.add_named(&gtk::Box::new(gtk::Orientation::Vertical, 0), Some(cual));
             botones.push((cual, boton));
@@ -189,7 +230,7 @@ impl Caras {
         let nodo = columna(0, &[pestanas.upcast_ref(), pila.upcast_ref()]);
         nodo.add_css_class("panel");
         nodo.set_overflow(gtk::Overflow::Hidden);
-        Caras { nodo, pila, botones, tareas }
+        Caras { nodo, pila, botones, tareas, antes }
     }
 
     fn ver(&self, cual: &str) {
@@ -209,15 +250,61 @@ impl Caras {
         hueco.append(contenido);
     }
 
-    fn contar(&self, tareas: usize) {
+    /// Con su barra de desplazamiento. Si ya la tenía, sigue por donde iba, salvo que lo que llega sea de otro proyecto.
+    fn poner_largo(&self, cual: &str, contenido: &gtk::Widget, clase: &str, desde_arriba: bool) {
+        contenido.add_css_class(clase);
+        let hueco: gtk::Box = self.pila.child_by_name(cual).and_downcast().expect("una cara que no existe");
+        let Some(desplaza) = hueco.first_child().and_downcast::<gtk::ScrolledWindow>() else {
+            return self.poner(cual, &desplazable(contenido));
+        };
+        if let Some(vista) = desplaza.child().and_downcast::<gtk::Viewport>() {
+            vista.set_child(Some(contenido));
+        }
+        if desde_arriba {
+            desplaza.vadjustment().set_value(0.0);
+        }
+    }
+
+    /// Pinta sus tareas otra vez sin que se muevan ni pierdan el teclado: sigue en la misma casilla o, al archivar, en
+    /// el botón que enseña a dónde han ido.
+    fn sin_moverse(&self, pintar: impl FnOnce()) {
+        let foco = self.nodo.root().and_then(|raiz| raiz.focus()).filter(|foco| foco.is_ancestor(&self.nodo));
+        let foco = foco.map(|foco| foco.widget_name());
+        pintar();
+        let Some(foco) = foco else { return };
+        let suyo = buscar_por_nombre(self.nodo.upcast_ref(), &foco)
+            .or_else(|| buscar_por_nombre(self.nodo.upcast_ref(), "archivadas").filter(|_| foco == "archivar"));
+        let Some(suyo) = suyo else { return };
+        // Recién puesta aún no tiene sitio: al darle el teclado, la columna se iría arriba a buscarla.
+        let vista = suyo.ancestor(gtk::Viewport::static_type()).and_downcast::<gtk::Viewport>();
+        vista.iter().for_each(|vista| vista.set_scroll_to_focus(false));
+        suyo.grab_focus();
+        vista.iter().for_each(|vista| vista.set_scroll_to_focus(true));
+    }
+
+    fn buscar(&self, si: bool) {
+        if si && self.antes.get().is_none() {
+            let ahora = self.pila.visible_child_name();
+            self.antes.set(self.botones.iter().map(|(cual, _)| *cual).find(|cual| ahora.as_deref() == Some(cual)));
+            self.ver("tareas");
+        } else if !si {
+            if let Some(antes) = self.antes.take() {
+                self.ver(antes);
+            }
+        }
+    }
+
+    /// Sin ficha no se cuenta nada.
+    fn contar(&self, tareas: Option<usize>) {
         vaciar(&self.tareas);
-        self.tareas.append(&cuenta(tareas));
+        if let Some(tareas) = tareas {
+            self.tareas.append(&cuenta(tareas));
+        }
     }
 }
 
-/// Un contenido con sus márgenes y su barra de desplazamiento.
-fn desplazable(contenido: &impl IsA<gtk::Widget>, clase: &str) -> gtk::Widget {
-    contenido.add_css_class(clase);
+/// Un contenido con su barra de desplazamiento.
+fn desplazable(contenido: &impl IsA<gtk::Widget>) -> gtk::Widget {
     let hecho = gtk::ScrolledWindow::builder().child(contenido).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true);
     hecho.build().upcast()
 }
@@ -231,12 +318,12 @@ fn con_aire(widget: &impl IsA<gtk::Widget>, [arriba, derecha, abajo, izquierda]:
 }
 
 /// Una petición en otro hilo, para no parar la ventana.
-async fn pedir<T: serde::de::DeserializeOwned + Send + 'static>(cliente: &Arc<Cliente>, ruta: String) -> Result<T, Fallo> {
+pub async fn pedir<T: serde::de::DeserializeOwned + Send + 'static>(cliente: &Arc<Cliente>, ruta: String) -> Result<T, Fallo> {
     let cliente = cliente.clone();
     gio::spawn_blocking(move || cliente.pedir(&ruta)).await.unwrap_or(Err(Fallo::SinRespuesta))
 }
 
-async fn mandar<T: serde::de::DeserializeOwned + Send + 'static>(
+pub async fn mandar<T: serde::de::DeserializeOwned + Send + 'static>(
     cliente: &Arc<Cliente>,
     ruta: &'static str,
     cuerpo: Value,
@@ -290,16 +377,18 @@ pub fn montar(ventana: &adw::ApplicationWindow, cliente: Arc<Cliente>, opciones:
     // La cabina.
     let identidad = columna(0, &[]);
     let del_proyecto = gtk::Box::builder().css_classes(["panel"]).overflow(gtk::Overflow::Hidden).build();
-    del_proyecto.append(&desplazable(&identidad, "del-proyecto"));
+    del_proyecto.append(&desplazable(&identidad));
+    identidad.add_css_class("del-proyecto");
     identidad.set_hexpand(true);
     con_aire(&del_proyecto, [15, 15, 19, 19]);
     let centro = Centro::nuevo(con_escena, &acciones);
     con_aire(&centro.nodo, [15, 0, 19, 0]);
-    let notas = Caras::nuevas(&[
+    let notas = [
         ("tareas", marca(trazos::HECHO), t("Tareas")),
         ("bitacora", marca(trazos::LIBRO), t("Bitácora")),
         ("ficha", marca(trazos::DOCUMENTO), t("Ficha")),
-    ]);
+    ];
+    let notas = Caras::nuevas(&notas, &acciones);
     con_aire(&notas.nodo, [15, 19, 19, 15]);
     let con_notas = partida(&centro.nodo, &notas.nodo, gtk::PackType::End, [DE_NOTAS, DE_NOTAS, 0.5]);
     let con_identidad = partida(&con_notas, &del_proyecto, gtk::PackType::Start, [DE_IDENTIDAD, DE_IDENTIDAD, 0.5]);
@@ -329,8 +418,8 @@ pub fn montar(ventana: &adw::ApplicationWindow, cliente: Arc<Cliente>, opciones:
     de_la_terminal.add_css_class("panel");
     de_la_terminal.set_overflow(gtk::Overflow::Hidden);
     con_aire(&de_la_terminal, [15, 0, 19, 19]);
-    let lado =
-        Caras::nuevas(&[("vivo", luz(6, VERDE, true).upcast(), t("En vivo")), ("tareas", marca(trazos::HECHO), t("Tareas"))]);
+    let lado = [("vivo", luz(6, VERDE, true).upcast(), t("En vivo")), ("tareas", marca(trazos::HECHO), t("Tareas"))];
+    let lado = Caras::nuevas(&lado, &acciones);
     lado.nodo.first_child().unwrap().add_css_class("bajas");
     con_aire(&lado.nodo, [15, 19, 19, 15]);
     let con_lado = partida(&de_la_terminal, &lado.nodo, gtk::PackType::End, [370.0, 578.0, 0.286]);
@@ -338,6 +427,7 @@ pub fn montar(ventana: &adw::ApplicationWindow, cliente: Arc<Cliente>, opciones:
     let vistas = gtk::Stack::builder().vexpand(true).build();
     vistas.add_named(&con_identidad, Some("cabina"));
     vistas.add_named(&con_lado, Some("sesion"));
+    vistas.add_named(&sin_proyectos(&acciones), Some("vacia"));
     let cabecera = Cabecera::nueva(&acciones);
     let corte = adw::Banner::builder().button_label(t("Arrancarlo otra vez")).build();
     let suyas = acciones.clone();
@@ -381,6 +471,10 @@ pub fn montar(ventana: &adw::ApplicationWindow, cliente: Arc<Cliente>, opciones:
         }
         for sobra in cabecera.prescindibles.iter().filter(|_| plegadas.len() > 1) {
             corte.add_setter(sobra, "visible", Some(&false.to_value()));
+        }
+        if plegadas.len() > 1 {
+            corte.add_setter(&cabecera.buscador, "width-chars", Some(&3.to_value()));
+            corte.add_setter(&cabecera.buscador, "max-width-chars", Some(&3.to_value()));
         }
         ventana.add_breakpoint(corte);
     };
@@ -436,12 +530,18 @@ pub fn montar(ventana: &adw::ApplicationWindow, cliente: Arc<Cliente>, opciones:
         espera: Cell::new(0),
         pedida: RefCell::default(),
         perdidas,
+        busqueda: RefCell::default(),
+        marcando: RefCell::default(),
+        abriendo: Cell::new(false),
+        notas_de: RefCell::default(),
         pintado: RefCell::default(),
     });
     hueco.replace(Rc::downgrade(&panel));
     panel.atender_al_tamano();
     panel.lado.ver(recuerdo.cara.as_deref().unwrap_or("vivo"));
+    panel.notas.ver(recuerdo.pestana.as_deref().unwrap_or("tareas"));
     panel.atender_a_la_cara();
+    panel.atender_al_teclado();
     if recuerdo.ancha {
         panel.ensanchar(true);
     }
@@ -460,6 +560,21 @@ fn el_primero_que_se_ve(proyectos: &[Proyecto], recordado: Option<&str>) -> Opti
     let recordado = proyectos.iter().find(|proyecto| Some(proyecto.nombre.as_str()) == recordado);
     let elegido = recordado.or_else(|| proyectos.iter().find(|proyecto| proyecto.tiene_ficha)).or(proyectos.first());
     elegido.map(|proyecto| proyecto.nombre.clone())
+}
+
+/// Lo que se ve cuando no hay ninguno.
+fn sin_proyectos(acciones: &Acciones) -> gtk::Box {
+    let como = t("Aparecen aquí las carpetas de tu directorio de proyectos y las fichas de la bóveda.");
+    let suyas = acciones.clone();
+    let crear = boton(Some(trazos::MAS), &t("Crear el primero"), &["boton"], move || suyas(Accion::NuevoProyecto));
+    crear.set_halign(gtk::Align::Start);
+    let titulo = etiqueta(&t("Todavía no hay proyectos"), &["h3"]);
+    let hecho = columna(12, &[titulo.upcast_ref(), parrafo(&como, &["texto", "secundario"]).upcast_ref(), crear.upcast_ref()]);
+    hecho.add_css_class("panel");
+    hecho.add_css_class("inicio");
+    hecho.set_halign(gtk::Align::Center);
+    hecho.set_valign(gtk::Align::Center);
+    hecho
 }
 
 /// Python da en negativo la señal que mató al proceso.
@@ -575,11 +690,36 @@ impl Panel {
         self.lado.pila.connect_visible_child_name_notify(move |pila| {
             let Some(panel) = panel.upgrade() else { return };
             let cara = pila.visible_child_name().map(String::from);
+            // Al buscar se ven las tareas, pero no se han elegido.
+            if !panel.busqueda.borrow().is_empty() {
+                return;
+            }
             if cara.as_deref() == Some("tareas") && panel.en_sesion() {
                 panel.cargar();
             }
             panel.recordar(|recuerdo| recuerdo.cara = cara);
         });
+        let panel = Rc::downgrade(self);
+        self.notas.pila.connect_visible_child_name_notify(move |pila| {
+            if let Some(panel) = panel.upgrade().filter(|panel| panel.busqueda.borrow().is_empty()) {
+                panel.recordar(|recuerdo| recuerdo.pestana = pila.visible_child_name().map(String::from));
+            }
+        });
+    }
+
+    /// «/» lleva al buscador, salvo que se esté escribiendo: ahí la tecla no llega hasta la ventana.
+    fn atender_al_teclado(self: &Rc<Self>) {
+        let (teclas, panel) = (gtk::EventControllerKey::new(), Rc::downgrade(self));
+        teclas.connect_key_pressed(move |_, tecla, _, con| {
+            let con_otra = con.intersects(ModifierType::CONTROL_MASK | ModifierType::ALT_MASK | ModifierType::SUPER_MASK);
+            let panel = panel.upgrade().filter(|panel| panel.ventana.visible_dialog().is_none());
+            let Some(panel) = panel.filter(|_| tecla.to_unicode() == Some('/') && !con_otra) else {
+                return glib::Propagation::Proceed;
+            };
+            panel.cabecera.buscador.grab_focus();
+            glib::Propagation::Stop
+        });
+        self.ventana.add_controller(teclas);
     }
 
     /// La terminal a todo lo ancho, sin la columna de al lado.
@@ -603,14 +743,25 @@ impl Panel {
             Err(fallo) => self.avisar(&fallo.to_string()),
             Ok(proyectos) => {
                 let elegido = el_primero_que_se_ve(&proyectos.proyectos, self.recuerdo.borrow().proyecto.as_deref());
+                let esta = |nombre: &str| proyectos.proyectos.iter().any(|proyecto| proyecto.nombre == nombre);
+                let falta = match &*self.vista.borrow() {
+                    Vista::Nada => true,
+                    Vista::Proyecto(nombre) => !esta(nombre),
+                    Vista::Terminal(_) => false,
+                };
                 self.proyectos.replace(proyectos);
                 if let Ok(costes) = pedir(&self.cliente, "/api/coste".into()).await {
                     self.costes.replace(costes);
                 }
                 self.clone().cargar_cuota().await;
-                let en_nada = *self.vista.borrow() == Vista::Nada;
-                if let Some(elegido) = elegido.filter(|_| en_nada) {
-                    self.hacer(Accion::VerProyecto(elegido));
+                match elegido {
+                    Some(elegido) if falta => self.hacer(Accion::VerProyecto(elegido)),
+                    None if falta => {
+                        self.vista.replace(Vista::Nada);
+                        self.detalle.replace(None);
+                        self.vistas.set_visible_child_name("vacia");
+                    }
+                    _ => {}
                 }
                 self.pintar_barra();
             }
@@ -670,8 +821,36 @@ impl Panel {
                 self.recordar(|recuerdo| recuerdo.ancha = ancha);
                 self.enfocar();
             }
-            Accion::VerCara(cual) => if self.en_sesion() { &self.lado } else { &self.notas }.ver(&cual),
-            Accion::Pendiente => self.avisar(&t("En esta maqueta, ese botón aún no hace nada.")),
+            Accion::VerCara(cual) => {
+                let (caras, columna) =
+                    if self.en_sesion() { (&self.lado, &self.con_lado) } else { (&self.notas, &self.con_notas) };
+                caras.ver(&cual);
+                if columna.is_collapsed() {
+                    columna.set_show_sidebar(true);
+                }
+            }
+            Accion::Buscar(texto) => self.buscar(&texto),
+            Accion::DejarDeBuscar => {
+                self.buscar("");
+                if self.en_sesion() {
+                    self.enfocar();
+                } else {
+                    GtkWindowExt::set_focus(&self.ventana, None::<&gtk::Widget>);
+                }
+            }
+            Accion::Marcar { linea, texto, hecha } => self.marcar(linea, texto, hecha),
+            Accion::Archivar => self.archivar(),
+            Accion::VerArchivadas => self.abrir_archivadas(),
+            Accion::Borrar(id) => self.borrar_conversacion(id),
+            Accion::Copiar(texto) => {
+                self.ventana.clipboard().set_text(&texto);
+                self.avisar(&t("Copiado al portapapeles."));
+            }
+            Accion::Obsidian => self.abrir_en_obsidian(),
+            Accion::NuevoProyecto => self.abrir_alta(),
+            Accion::BorrarProyecto => self.abrir_baja(),
+            Accion::Reglas => self.abrir_reglas(),
+            Accion::Pendiente => self.avisar(&t("Este botón aún no hace nada en la aplicación: está en la web.")),
         }
     }
 
@@ -685,8 +864,12 @@ impl Panel {
     }
 
     fn ver(self: &Rc<Self>, vista: Vista) {
+        let estaba_en_sesion = self.en_sesion();
         let otra = self.vista.replace(vista.clone()) != vista;
         let en_sesion = self.en_sesion();
+        if en_sesion != estaba_en_sesion {
+            self.buscar(""); // lo que se buscaba era de lo que se estaba viendo
+        }
         self.vistas.set_visible_child_name(if en_sesion { "sesion" } else { "cabina" });
         if let Some(escena) = &self.escena {
             escena.nodo.set_visible(!en_sesion);
@@ -750,6 +933,194 @@ impl Panel {
                     panel.servicios.replace(servicios);
                     panel.pintar_proyecto();
                 }
+            }
+        });
+    }
+
+    // ---------- Buscar ----------
+
+    fn buscar(self: &Rc<Self>, texto: &str) {
+        if self.cabecera.buscador.text() != texto {
+            return self.cabecera.buscador.set_text(texto); // y vuelve por aquí
+        }
+        let busqueda = texto.trim();
+        if self.busqueda.replace(busqueda.into()) == busqueda {
+            return;
+        }
+        [&self.notas, &self.lado].into_iter().for_each(|caras| caras.buscar(!busqueda.is_empty()));
+        // Con la terminal a todo lo ancho, la columna sale mientras se busca.
+        self.con_lado.set_show_sidebar(!busqueda.is_empty() || !self.recuerdo.borrow().ancha);
+        self.centro.buscar(busqueda);
+        self.pintar_notas();
+    }
+
+    // ---------- Tareas y sesiones del proyecto ----------
+
+    /// Marca una tarea y enseña cómo queda el fichero. Si su línea ya no está, no se ha escrito nada: se dice y se relee.
+    fn marcar(self: &Rc<Self>, linea: u32, texto: String, hecha: bool) {
+        let Some(proyecto) = self.proyecto_que_se_ve() else { return };
+        if !self.marcando.borrow_mut().insert(linea) {
+            return;
+        }
+        let panel = self.clone();
+        glib::spawn_future_local(async move {
+            let cuerpo = json!({ "proyecto": proyecto, "linea": linea, "texto": texto, "hecha": hecha });
+            let contestado = mandar::<Cambiadas>(&panel.cliente, "/api/tarea", cuerpo).await;
+            panel.marcando.borrow_mut().remove(&linea);
+            match contestado {
+                Ok(cambiadas) => panel.poner_tareas(&proyecto, cambiadas).await,
+                Err(fallo) => {
+                    panel.avisar(&fallo.to_string());
+                    // La casilla pulsada dice lo que no es: se vuelve a pintar aunque las tareas sigan igual.
+                    panel.repintar_notas();
+                    panel.cargar();
+                }
+            }
+        });
+    }
+
+    fn archivar(self: &Rc<Self>) {
+        let Some(proyecto) = self.proyecto_que_se_ve() else { return };
+        let panel = self.clone();
+        glib::spawn_future_local(async move {
+            match mandar::<Cambiadas>(&panel.cliente, "/api/archivar", json!({ "proyecto": proyecto })).await {
+                Err(fallo) => panel.avisar(&fallo.to_string()),
+                Ok(cambiadas) => {
+                    panel.avisar(&match cambiadas.movidas.unwrap_or_default() {
+                        1 => t("Tarea archivada en Tareas-hechas.md."),
+                        n => t_con("{movidas} tareas archivadas en Tareas-hechas.md.", &[("movidas", &n)]),
+                    });
+                    panel.poner_tareas(&proyecto, cambiadas).await;
+                }
+            }
+        });
+    }
+
+    async fn poner_tareas(self: &Rc<Self>, proyecto: &str, cambiadas: Cambiadas) {
+        if let Some(detalle) = self.detalle.borrow_mut().as_mut().filter(|detalle| detalle.nombre == proyecto) {
+            detalle.tareas = cambiadas.tareas;
+            detalle.archivadas = cambiadas.archivadas.unwrap_or(detalle.archivadas);
+        }
+        self.repintar_notas();
+        self.pintar_proyecto();
+        // La cuenta de la barra.
+        if let Ok(proyectos) = pedir::<Proyectos>(&self.cliente, "/api/proyectos".into()).await {
+            self.proyectos.replace(proyectos);
+            self.pintar_barra();
+        }
+    }
+
+    fn borrar_conversacion(self: &Rc<Self>, id: String) {
+        let Some(proyecto) = self.proyecto_que_se_ve() else { return };
+        let panel = self.clone();
+        glib::spawn_future_local(async move {
+            match mandar::<Value>(&panel.cliente, "/api/borrar", json!({ "proyecto": proyecto, "sesion": id })).await {
+                Ok(_) => panel.avisar(&t("Conversación borrada. Su coste sigue en el libro.")),
+                Err(fallo) => panel.avisar(&fallo.to_string()),
+            }
+            panel.hacer(Accion::Actualizar);
+        });
+    }
+
+    /// El que está pintado, si es el que se mira: mientras llega otro, sus botones son aún los del de antes.
+    fn proyecto_que_se_ve(&self) -> Option<String> {
+        let pintado = self.detalle.borrow().as_ref().map(|detalle| detalle.nombre.clone());
+        pintado.filter(|pintado| self.proyecto().as_ref() == Some(pintado))
+    }
+
+    // ---------- Las ventanas de encima ----------
+
+    /// Pide lo que enseña una ventana y la abre, si al llegar se sigue mirando ese proyecto.
+    fn consultar<T>(self: &Rc<Self>, ruta: &str, abrir: impl FnOnce(&Rc<Self>, T) + 'static)
+    where
+        T: serde::de::DeserializeOwned + Send + 'static,
+    {
+        let Some(proyecto) = self.proyecto_que_se_ve() else { return };
+        if self.ventana.visible_dialog().is_some() || self.abriendo.replace(true) {
+            return;
+        }
+        let (panel, ruta) = (self.clone(), con_consulta(ruta, &[("nombre", &proyecto)]));
+        glib::spawn_future_local(async move {
+            let datos = pedir::<T>(&panel.cliente, ruta).await;
+            panel.abriendo.set(false);
+            match datos {
+                Err(fallo) => panel.avisar(&fallo.to_string()),
+                Ok(datos) if panel.proyecto().as_ref() == Some(&proyecto) => abrir(&panel, datos),
+                Ok(_) => {}
+            }
+        });
+    }
+
+    fn abrir_archivadas(self: &Rc<Self>) {
+        self.consultar("/api/archivadas", |panel, Archivadas { archivadas }| {
+            let Some(proyecto) = panel.proyecto() else { return };
+            let dialogo = Dialogo::nuevo(&t("Tareas archivadas"), 760);
+            dialogo.cuerpo.append(&notas::archivadas(&archivadas));
+            let cerrar = dialogo.boton_de_cerrar(&t("Cerrar"));
+            dialogo.botones(&[&cerrar]);
+            let de_donde = t_con(
+                "Las de {proyecto}, en Tareas-hechas.md de su carpeta de la bóveda. Llegan con «Archivar» o con /bitacora.",
+                &[("proyecto", &proyecto)],
+            );
+            dialogo.pie.prepend(&parrafo(&glib::markup_escape_text(&de_donde), &["menor"]));
+            dialogo.nodo.set_focus(Some(&cerrar));
+            dialogo.nodo.present(Some(&panel.ventana));
+        });
+    }
+
+    fn abrir_alta(self: &Rc<Self>) {
+        if self.ventana.visible_dialog().is_some() {
+            return;
+        }
+        let (panel, carpeta) = (self.clone(), self.proyectos.borrow().carpeta.clone());
+        alta::abrir(&self.ventana, self.cliente.clone(), &carpeta, move |creado| {
+            let (proyecto, definir) = match creado {
+                Ok(creado) => creado,
+                Err(fallo) => return panel.avisar(&fallo.to_string()),
+            };
+            let panel = panel.clone();
+            glib::spawn_future_local(async move {
+                panel.ver(Vista::Proyecto(proyecto.clone()));
+                panel.avisar(&t_con("Proyecto «{proyecto}» creado.", &[("proyecto", &proyecto)]));
+                panel.clone().empezar().await;
+                // El proyecto ya está: si la sesión no se abre, se dice aparte y se puede seguir con «Nueva sesión».
+                if definir && panel.proyecto() == Some(proyecto) {
+                    panel.abrir("/api/definir", json!({}));
+                }
+            });
+        });
+    }
+
+    fn abrir_baja(self: &Rc<Self>) {
+        self.consultar("/api/baja", |panel, datos: Baja| {
+            let suyo = panel.clone();
+            baja::abrir(&panel.ventana, panel.cliente.clone(), datos, move |borrado| match borrado {
+                Err(fallo) => suyo.avisar(&fallo.to_string()),
+                Ok(proyecto) => {
+                    suyo.avisar(&t_con("Proyecto «{proyecto}» borrado: está en la papelera.", &[("proyecto", &proyecto)]));
+                    // Ya no está en la lista: se pasa al primero que quede.
+                    glib::spawn_future_local(suyo.clone().empezar());
+                }
+            });
+        });
+    }
+
+    fn abrir_reglas(self: &Rc<Self>) {
+        self.consultar("/api/reglas", |panel, datos: Reglas| {
+            let suyo = panel.clone();
+            let al_perder = move |fallo: Fallo| suyo.avisar(&fallo.to_string());
+            reglas::abrir(&panel.ventana, panel.cliente.clone(), datos, &panel.acciones, al_perder);
+        });
+    }
+
+    fn abrir_en_obsidian(self: &Rc<Self>) {
+        let notas = self.detalle.borrow().as_ref().and_then(|detalle| detalle.notas.clone());
+        let Some(notas) = notas else { return };
+        let enlace = con_consulta("obsidian://open", &[("path", &format!("{notas}/Ficha.md"))]);
+        let panel = self.clone();
+        gtk::UriLauncher::new(&enlace).launch(Some(&self.ventana), gio::Cancellable::NONE, move |abierto| {
+            if let Err(error) = abierto {
+                panel.avisar(error.message());
             }
         });
     }
@@ -1294,16 +1665,28 @@ impl Panel {
     fn pintar_notas(self: &Rc<Self>) {
         let detalle = self.detalle.borrow();
         let Some(detalle) = detalle.as_ref() else { return };
-        if !self.cambia(2, format!("{detalle:?}")) {
+        let (busqueda, aviso) = (self.busqueda.borrow(), self.proyectos.borrow().aviso_contexto);
+        // Las sesiones encontradas dicen si están abiertas.
+        let abiertas = if busqueda.is_empty() { HashMap::new() } else { self.abiertas_de(detalle) };
+        let mut suyas: Vec<_> = abiertas.iter().collect();
+        suyas.sort();
+        if !self.cambia(2, format!("{detalle:?}{busqueda}{suyas:?}")) {
             return;
         }
-        let abiertas = detalle.tareas.iter().filter(|tarea| !tarea.hecha).count();
+        let otro = self.notas_de.replace(detalle.nombre.clone()) != detalle.nombre;
+        let quedan = detalle.tareas.iter().filter(|tarea| !tarea.hecha).count();
         for caras in [&self.notas, &self.lado] {
-            caras.contar(abiertas);
-            caras.poner("tareas", &desplazable(&notas::tareas(detalle, &self.acciones), "notas"));
+            caras.contar(detalle.tiene_ficha.then_some(quedan));
         }
-        self.notas.poner("bitacora", &desplazable(&notas::bitacora(detalle), "notas"));
-        self.notas.poner("ficha", &desplazable(&notas::ficha(detalle), "notas"));
+        self.lado.sin_moverse(|| {
+            let suyas = notas::junto_a_la_terminal(detalle, &busqueda, aviso, &abiertas, &self.acciones);
+            self.lado.poner_largo("tareas", &suyas, "notas", otro);
+        });
+        self.notas.sin_moverse(|| {
+            self.notas.poner_largo("tareas", &notas::tareas(detalle, &busqueda, &self.acciones), "notas", otro);
+            self.notas.poner_largo("bitacora", &notas::bitacora(detalle), "notas", otro);
+            self.notas.poner_largo("ficha", &notas::ficha(detalle, &self.acciones), "notas", otro);
+        });
         // Sin ficha no hay pestañas que valgan: se dice qué falta.
         self.notas.nodo.first_child().unwrap().set_visible(detalle.tiene_ficha);
         if !detalle.tiene_ficha {
@@ -1316,13 +1699,18 @@ impl Panel {
                 ],
             );
             self.notas.ver("tareas");
-            self.notas.poner("tareas", &desplazable(&falta, "sin-notas"));
+            self.notas.poner_largo("tareas", falta.upcast_ref(), "sin-notas", otro);
         }
     }
 
-    fn pintar_proyecto(self: &Rc<Self>) {
-        let detalle = self.detalle.borrow();
-        let Some(detalle) = detalle.as_ref() else { return };
+    /// Aunque enseñen lo mismo que ya enseñaban.
+    fn repintar_notas(self: &Rc<Self>) {
+        self.pintado.borrow_mut()[2].clear();
+        self.pintar_notas();
+    }
+
+    /// De cada hilo del proyecto abierto en el panel, la sesión que hay en su terminal.
+    fn abiertas_de(&self, detalle: &Detalle) -> HashMap<String, String> {
         let mut abiertas = HashMap::new();
         for suya in self.sesiones.borrow_mut().iter_mut().filter(|s| s.datos.viva) {
             if let Some(sesion) = &suya.datos.sesion {
@@ -1331,6 +1719,16 @@ impl Panel {
                 abiertas.insert(planeta, sesion.clone());
             }
         }
+        abiertas
+    }
+
+    fn pintar_proyecto(self: &Rc<Self>) {
+        if !self.busqueda.borrow().is_empty() {
+            self.pintar_notas();
+        }
+        let detalle = self.detalle.borrow();
+        let Some(detalle) = detalle.as_ref() else { return };
+        let abiertas = self.abiertas_de(detalle);
         let (servicios, costes, aviso) = (self.servicios.borrow(), self.costes.borrow(), self.proyectos.borrow().aviso_contexto);
         let (herramienta_de, motivo_de) = (self.herramienta_de.borrow(), self.motivo_de.borrow());
         let motivo = motivo_de.get(&detalle.nombre);

@@ -454,7 +454,8 @@ mismas sesiones. Se compila en `escritorio/` con Rust, GTK 4.14, libadwaita 1.5 
 o posteriores.
 
 - Copia el reparto, las medidas y los textos de la web. La ventana está en `ventana.rs` y cada parte en su fichero:
-  `cabecera.rs`, `identidad.rs` (la columna del proyecto), `sesiones.rs` (el centro), `notas.rs` y `vivo.rs`. Los colores y
+  `cabecera.rs`, `identidad.rs` (la columna del proyecto), `sesiones.rs` (el centro), `notas.rs` y `vivo.rs`. Las ventanas de
+  encima parten de `dialogo.rs`: `alta.rs`, `baja.rs` y `reglas.rs`. Los colores y
   tamaños, en `estilo.css`: la letra va un 8 % mayor que el número de la web porque allí la agranda `size-adjust`.
 - La escena (`escena.rs` y `escena.glsl`) llena la ventana por detrás de todo y centra el sistema en el hueco del visor, con
   la cámara, las semillas y los colores de la web. Bajo los paneles no pinta estrellas, porque GTK no desenfoca lo de detrás.
@@ -463,6 +464,11 @@ o posteriores.
 - Apuntar a un planeta enseña su ficha y pulsarlo lo elige, también en la lista, y al revés. Al elegir otro proyecto, su
   sistema se va sin esperar a los datos, y los planetas del nuevo salen todos en 0,6 s, sean 5 o 50 (`escena.rs` ·
   `dar_paso`, `espera_de`).
+- Buscar se hace en la aplicación, sin preguntar al servidor: filtra tareas, sesiones y planetas. «/» lleva al buscador, salvo
+  en un campo o en la terminal, donde la tecla es suya; Escape lo quita y devuelve el teclado a la terminal si se venía de ella.
+- Las notas se repintan enteras al cambiar una tarea, sin moverse de sitio ni soltar el teclado (`ventana.rs` ·
+  `sin_moverse`). Una ventana suelta el teclado antes de cambiar lo que lleva dentro (`dialogo.rs` · `vaciar`): si no, GTK lo
+  sigue dando por suyo del botón que ya no está y el campo nuevo no lo coge.
 - VTE contesta a las consultas que lleva la salida guardada de una sesión. `terminal.rs` tira esas respuestas hasta que ha
   leído la foto entera: si no, le llegarían a la herramienta como tecleadas.
 - Las teclas y el tamaño de cada sesión salen por una cola con su hilo (`terminal.rs` · `Cola`): junta lo seguido y manda de

@@ -751,7 +751,7 @@
   "Solo en este proyecto y desde tu terminal:": "In this project only, and from your terminal:",
   "Encender {regla}": "Turn on {regla}",
   "Encender": "Turn on",
-  "En esta maqueta, ese botón aún no hace nada.": "In this mock-up, that button does nothing yet.",
+  "Este botón aún no hace nada en la aplicación: está en la web.": "This button does nothing in the app yet: use the web panel.",
   "sin carpeta": "no folder",
   "Volver a intentarlo": "Try again",
   "Arrancarlo otra vez": "Start it again",

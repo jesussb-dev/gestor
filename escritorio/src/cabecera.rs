@@ -10,8 +10,8 @@ use crate::datos::{Cuota, CuotaDe, Proyecto, Terminal, Ventana};
 use crate::escena::color_de_proyecto;
 use crate::idioma::{t, t_con};
 use crate::piezas::{
-    barra, boton_con, boton_de_icono, color, cuenta, etiqueta, fila, icono, luz, recortada, trazos, vaciar, Lienzo, CORAL, ORO,
-    TINTA_3, VERDE, VIOLETA,
+    barra, boton_con, boton_de_icono, buscar_por_nombre, color, cuenta, etiqueta, fila, icono, luz, recortada, trazos, vaciar,
+    Lienzo, CORAL, ORO, TINTA_3, VERDE, VIOLETA,
 };
 use crate::tiempo::a_la_hora;
 use crate::ventana::{Accion, Acciones};
@@ -32,8 +32,9 @@ pub struct Cabecera {
     pub sacar_notas: gtk::Button,
     /// Solo se ve si ManAgents lo arrancó la aplicación: cerrar la ventana lo deja en marcha.
     pub salir: gtk::Button,
+    pub buscador: gtk::SearchEntry,
     /// Lo que se quita con la ventana estrecha, para que quepan los proyectos.
-    pub prescindibles: [gtk::Widget; 3],
+    pub prescindibles: [gtk::Widget; 2],
     acciones: Acciones,
 }
 
@@ -53,14 +54,6 @@ fn estrella() -> Lienzo {
     hecha
 }
 
-fn buscar_por_nombre(donde: &gtk::Widget, nombre: &str) -> Option<gtk::Widget> {
-    if donde.widget_name() == nombre {
-        return Some(donde.clone());
-    }
-    let hijos = std::iter::successors(donde.first_child(), |hijo| hijo.next_sibling());
-    hijos.into_iter().find_map(|hijo| buscar_por_nombre(&hijo, nombre))
-}
-
 pub fn nombre_de_herramienta(nombre: &str) -> &str {
     match nombre {
         "claude-code" => "Claude Code",
@@ -72,10 +65,6 @@ pub fn nombre_de_herramienta(nombre: &str) -> &str {
 
 impl Cabecera {
     pub fn nueva(acciones: &Acciones) -> Cabecera {
-        let pendiente = || {
-            let suyas = acciones.clone();
-            move || suyas(Accion::Pendiente)
-        };
         let nombre = etiqueta("ManAgents", &["marca"]);
         let marca = fila(8, &[estrella().upcast_ref(), nombre.upcast_ref()]);
         let navegacion = fila(6, &[]);
@@ -93,13 +82,23 @@ impl Cabecera {
         let barra_de_fichas = fila(6, &[antes.upcast_ref(), corrible.upcast_ref(), despues.upcast_ref()]);
         barra_de_fichas.set_hexpand(true);
         let (cuota, acceso) = (fila(11, &[]), fila(0, &[]));
-        let texto = recortada(&t("Tareas y sesiones"), &[]);
-        let buscar = fila(8, &[icono(trazos::BUSCAR, 16).upcast_ref(), texto.upcast_ref()]);
-        let buscar = boton_con(&buscar, &["buscador"], pendiente());
-
-        buscar.set_tooltip_text(Some(&t("Buscar tareas y sesiones")));
+        let buscador = gtk::SearchEntry::builder()
+            .placeholder_text(t("Tareas y sesiones"))
+            .width_chars(7)
+            .max_width_chars(12)
+            .tooltip_text(t("Pulsa / para buscar"))
+            .valign(gtk::Align::Center)
+            .css_classes(["buscador"])
+            .build();
+        buscador.update_property(&[gtk::accessible::Property::Label(&t("Buscar tareas y sesiones"))]);
+        let suyas = acciones.clone();
+        // `search-changed` espera a que se deje de escribir; filtrar es cosa de un momento.
+        buscador.connect_changed(move |buscador| suyas(Accion::Buscar(buscador.text().into())));
+        let suyas = acciones.clone();
+        buscador.connect_stop_search(move |_| suyas(Accion::DejarDeBuscar));
+        let suyas = acciones.clone();
         let codigo = crate::idioma::actual().idioma.to_uppercase();
-        let idioma = boton_con(&etiqueta(&codigo, &["idioma"]), &["redondo"], pendiente());
+        let idioma = boton_con(&etiqueta(&codigo, &["idioma"]), &["redondo"], move || suyas(Accion::Pendiente));
         idioma.set_tooltip_text(Some(&t("Idioma")));
         idioma.child().unwrap().set_halign(gtk::Align::Center);
         let suyas = acciones.clone();
@@ -123,7 +122,7 @@ impl Cabecera {
             &[
                 de_la_cuota.upcast_ref(),
                 acceso.upcast_ref(),
-                buscar.upcast_ref(),
+                buscador.upcast_ref(),
                 idioma.upcast_ref(),
                 actualizar.upcast_ref(),
                 sacar_notas.upcast_ref(),
@@ -149,7 +148,8 @@ impl Cabecera {
             sacar_proyecto,
             sacar_notas,
             salir,
-            prescindibles: [nombre.upcast(), texto.upcast(), de_la_cuota.upcast()],
+            buscador,
+            prescindibles: [nombre.upcast(), de_la_cuota.upcast()],
             acciones: acciones.clone(),
         }
     }
@@ -228,7 +228,7 @@ impl Cabecera {
             14,
             &t("Proyecto nuevo"),
             &["de-puntos"],
-            self.hacer(Accion::Pendiente),
+            self.hacer(Accion::NuevoProyecto),
         ));
     }
 

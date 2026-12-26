@@ -141,6 +141,7 @@ fn poner_ordenes(ventana: &adw::ApplicationWindow, acciones: &Acciones) {
         ("ver-terminal", Accion::VerTerminal),
         ("cerrar", Accion::Cerrar),
         ("elegir-herramienta", Accion::ElegirHerramienta),
+        ("buscar", Accion::Buscar),
     ];
     for (nombre, hacer) in con_texto {
         let orden = gio::SimpleAction::new(nombre, Some(glib::VariantTy::STRING));
@@ -161,6 +162,11 @@ fn poner_ordenes(ventana: &adw::ApplicationWindow, acciones: &Acciones) {
         ("cerrar-la-vista", Accion::CerrarLaVista),
         ("ensanchar", Accion::Ensanchar),
         ("arrancar", Accion::Arrancar),
+        ("archivar", Accion::Archivar),
+        ("ver-archivadas", Accion::VerArchivadas),
+        ("nuevo-proyecto", Accion::NuevoProyecto),
+        ("borrar-proyecto", Accion::BorrarProyecto),
+        ("reglas", Accion::Reglas),
         ("salir", Accion::Salir),
     ];
     for (nombre, accion) in sin_texto {
