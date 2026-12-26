@@ -21,10 +21,16 @@ acaba() {
   exit 1
 }
 
-# GTK guarda a veces la lista de iconos, y con una vieja no vería el nuevo.
+# GTK guarda a veces la lista de iconos, y con una vieja no vería el nuevo. Y lo que ya estaba abierto de KDE, el menú y la
+# barra entre ellos, no mira las carpetas nuevas hasta que se le avisa: sin esto, el icono no sale hasta volver a entrar.
 refrescar() {
   [ -f "$iconos/icon-theme.cache" ] && command -v gtk-update-icon-cache > /dev/null &&
     gtk-update-icon-cache -q -t -f "$iconos" || true
+  if command -v gdbus > /dev/null; then
+    gdbus emit --session --object-path /KIconLoader --signal org.kde.KIconLoader.iconChanged 0
+  elif command -v dbus-send > /dev/null; then
+    dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0
+  fi 2> /dev/null || true # sin sesión gráfica no hay a quién avisar
 }
 
 # De una vez, con `mv`: el programa puede estar en marcha, y nadie ve un fichero a medias.
