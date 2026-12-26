@@ -75,4 +75,4 @@ Cambia a propósito:
 
 ## Diferencias a propósito
 
-- Una sola ventana: las sesiones abiertas cuelgan de su proyecto en la lista de la izquierda, y no hay modo cabina y modo sesión.
+- Bajo los paneles no se pintan estrellas: GTK no desenfoca lo que hay detrás.

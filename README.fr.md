@@ -14,10 +14,12 @@ Panneau web local pour mener plusieurs projets avec des agents de programmation 
 [Claude Code](https://claude.com/claude-code) et [OpenCode](https://opencode.ai). Il réunit sur un écran le
 sujet de chaque projet, ses tâches, ses sessions, ses services et les **agents autonomes** qui y
 travaillent. Le panneau est en anglais et en espagnol ; ce guide cite ses boutons en anglais.
+Il existe aussi une [application de bureau](#application-de-bureau) pour Linux, encore en construction.
 
 ![Le cockpit : projets, sessions selon leur contexte, tâches et services](docs/imagenes/en/cabina.webp)
 
-*Le cockpit. Chaque planète est une session : plus elle est loin de l'étoile, plus elle traîne de contexte.*
+*Le cockpit. Chaque planète est une session : plus elle est loin de l'étoile, plus elle traîne de contexte.
+Après un `/clear`, c'est toujours la même planète.*
 
 ## Pourquoi
 
@@ -38,7 +40,8 @@ pouvez ouvrir et modifier avec Obsidian. Les notes sont à vous et se lisent san
 - **Projets et tâches.** Affiche la fiche, les tâches et le journal de chaque projet, et où reprendre. Les
   cases se cochent depuis le panneau.
 - **Nouveaux projets.** « + » crée le dossier avec git et ses notes. Si vous le souhaitez, Claude vous pose
-  des questions et remplit la fiche et les premières tâches.
+  des questions et remplit la fiche et les premières tâches. « Delete project… » envoie le dossier et les notes à la
+  corbeille du système.
 - **Sessions.** Liste celles que vous avez déjà, avec leur contexte et leur coût, et signale les plus
   lourdes. Les ouvre et les reprend dans un onglet du panneau ou dans votre terminal.
 - **En direct.** À côté de la session, montre le contexte, les fichiers et les skills qu'elle utilise.
@@ -74,6 +77,21 @@ cockpit ou en ouvrir une autre, en gardant les tâches du projet à côté.*
 ![Démarrer le site d'un projet, lire son journal et l'arrêter](docs/imagenes/en/servicios.webp)
 
 *Démarrer le site d'un projet, lire son journal en direct et l'arrêter.*
+
+### Application de bureau
+
+![L'application de bureau avec le même projet : sessions, tâches et services](docs/imagenes/en/escritorio.webp)
+
+*Le cockpit dans l'application de bureau, sans navigateur.*
+
+C'est un autre visage du même serveur : elle se connecte au ManAgents en marche, ou en démarre un, si bien que
+l'application et le web montrent les mêmes sessions. Fermer la fenêtre ne les ferme pas. Elle est écrite en Rust avec
+GTK 4 et possède son propre terminal (VTE).
+
+Elle est en construction. On peut déjà ouvrir et reprendre des sessions, cocher et archiver des tâches, chercher, créer
+et supprimer des projets et activer des règles. Démarrer des services, lancer des agents, lire leurs rapports et changer
+de langue se fait encore sur le web. [Ce qui manque](escritorio/PARIDAD.md) (en espagnol) est tenu à jour. Elle se
+[compile depuis le dépôt](#compiler-lapplication-de-bureau).
 
 Les images ont été enregistrées sur la démonstration (`managents --demo`) : les projets sont inventés et les
 modèles, simulés.
@@ -224,6 +242,7 @@ de fonctionner.
 | systemd utilisateur | Pour les agents et les services `proceso` | La limite de temps et les processus en arrière-plan |
 | Docker avec Compose v2 | Facultatif | Les services `compose` |
 | Konsole ou un autre terminal | Facultatif | Ouvrir des sessions hors du panneau et « Attach » sur un agent. Konsole par défaut ; se change avec `terminal` dans la configuration |
+| Rust 1.92, GTK 4.14, libadwaita 1.5 et VTE 0.76, ou ultérieurs | Pour l'application de bureau | La compiler ; le panneau web ne les utilise pas |
 | Obsidian | Facultatif | Lire et modifier le coffre confortablement ; tout éditeur convient |
 
 ## Installation
@@ -239,6 +258,21 @@ sont incluses, sans CDN.
 
 Pour le développer, un lien suffit : `ln -s "$PWD/bin/managents" ~/.local/bin/managents`. Choisissez l'une ou
 l'autre méthode, car les deux occupent la même place.
+
+### Compiler l'application de bureau
+
+Elle n'est pas incluse dans le paquet pipx :
+
+```bash
+sudo pacman -S --needed base-devel rust gtk4 libadwaita vte4    # Arch
+sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev libvte-2.91-gtk4-dev    # Ubuntu 24.04; Rust, avec rustup
+git clone https://github.com/jesussb-dev/managents && cd managents
+escritorio/abrir.sh           # projets inventés
+escritorio/abrir.sh --real    # vos projets
+```
+
+La première fois, la compilation prend quelques minutes. Avec `--real`, elle utilise votre coffre et vos projets : suivez
+d'abord les [premiers pas](#premiers-pas).
 
 ## Premiers pas
 
@@ -363,6 +397,12 @@ npm install            # une fois : installe Tailwind comme outil de développem
 npm run css            # régénère managents/web/estilo.css
 ```
 
+L'application de bureau se trouve dans `escritorio/`, avec ses propres tests :
+
+```bash
+cd escritorio && cargo test --locked
+```
+
 ## Documentation
 
 En espagnol :
@@ -370,6 +410,7 @@ En espagnol :
 - [Conception](docs/diseno.md) : comment c'est fait et pourquoi, l'API et la configuration.
 - [La session dans le navigateur](docs/diseno-sesion-en-navegador.md) : le terminal, « Live » et l'orbite.
 - [Règles appliquées](docs/diseno-reglas.md) : ce que chaque contrôle couvre et ce qu'il ne couvre pas.
+- [Application de bureau](escritorio/PARIDAD.md) : ce qu'elle fait déjà et ce qui lui manque par rapport au web.
 - [Claude Code](docs/herramientas/claude-code.md), [OpenCode](docs/herramientas/opencode.md) et
   [Codex](docs/herramientas/codex.md) : comment chacun est intégré et quelles sont ses limites.
 
