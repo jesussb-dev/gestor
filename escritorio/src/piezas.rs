@@ -649,3 +649,22 @@ pub mod trazos {
     pub const SIN_PLANETA: &[&str] = &["M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z", "M4 4l16 16"];
     pub const MENU: &[&str] = &["M5 7h14", "M5 12h14", "M5 17h14"];
 }
+
+#[link(name = "fontconfig")]
+extern "C" {
+    fn FcConfigAppFontAddFile(configuracion: *mut std::ffi::c_void, fichero: *const std::ffi::c_char) -> std::ffi::c_int;
+}
+
+/// La letra va dentro del programa y fontconfig solo sabe leerla de un fichero. Si no se puede, se usa la del sistema.
+pub fn cargar_letra() {
+    const OUTFIT: &[u8] = include_bytes!("../recursos/outfit.ttf");
+    let fichero = glib::user_cache_dir().join("managents").join("outfit.ttf");
+    let igual = |fichero: &std::path::Path| std::fs::read(fichero).is_ok_and(|puesta| puesta == OUTFIT);
+    if !igual(&fichero) {
+        let _ = std::fs::create_dir_all(fichero.parent().unwrap());
+        let _ = std::fs::write(&fichero, OUTFIT);
+    }
+    if let Ok(ruta) = std::ffi::CString::new(fichero.to_string_lossy().as_bytes()) {
+        unsafe { FcConfigAppFontAddFile(std::ptr::null_mut(), ruta.as_ptr()) };
+    }
+}

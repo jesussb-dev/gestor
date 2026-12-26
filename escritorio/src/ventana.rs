@@ -521,28 +521,34 @@ pub fn montar(ventana: &adw::ApplicationWindow, cliente: Arc<Cliente>, opciones:
     drop(anterior);
 
     // Con la ventana estrecha, las columnas se pliegan y cada una se saca con su botón de la cabecera.
-    let estrecha = |hasta: f64, plegadas: &[&adw::OverlaySplitView]| {
+    let estrecha = |hasta_donde: f64, plegadas: &[&adw::OverlaySplitView]| {
         let hasta =
-            adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MaxWidth, hasta, adw::LengthUnit::Px);
+            adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MaxWidth, hasta_donde, adw::LengthUnit::Px);
         let corte = adw::Breakpoint::new(hasta);
         for plegada in plegadas {
             corte.add_setter(*plegada, "collapsed", Some(&true.to_value()));
         }
-        for sobra in cabecera.prescindibles.iter().filter(|_| plegadas.len() > 1) {
-            corte.add_setter(sobra, "visible", Some(&false.to_value()));
+        // En el modo sesión la cabecera lleva también la cuota: si no cede, no cabe y se sale media ventana.
+        corte.add_setter(&cabecera.cuota_entera, "visible", Some(&false.to_value()));
+        if hasta_donde <= 1240.0 {
+            corte.add_setter(&cabecera.nombre, "visible", Some(&false.to_value()));
+            corte.add_setter(&cabecera.buscador, "width-chars", Some(&3.to_value()));
         }
         if plegadas.len() > 1 {
-            corte.add_setter(&cabecera.buscador, "width-chars", Some(&3.to_value()));
+            corte.add_setter(&cabecera.de_la_cuota, "visible", Some(&false.to_value()));
             corte.add_setter(&cabecera.buscador, "max-width-chars", Some(&3.to_value()));
         }
         a_medida.add_breakpoint(corte);
     };
+    estrecha(1430.0, &[]);
     estrecha(1310.0, &[&con_notas]);
+    estrecha(1240.0, &[&con_notas]);
     estrecha(980.0, &[&con_notas, &con_lado]);
     estrecha(900.0, &[&con_notas, &con_lado, &con_identidad]);
     let ancha = adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MinWidth, 1536.0, adw::LengthUnit::Px);
     let ancha = adw::Breakpoint::new(ancha);
     ancha.add_setter(&copia, "visible", Some(&true.to_value()));
+    ancha.add_setter(&cabecera.cuota_con_nombre, "visible", Some(&true.to_value()));
     a_medida.add_breakpoint(ancha);
 
     let recuerdo = Recuerdo::leer(&recuerdo::fichero(opciones.demo));

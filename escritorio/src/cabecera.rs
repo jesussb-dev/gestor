@@ -33,8 +33,13 @@ pub struct Cabecera {
     /// Solo se ve si ManAgents lo arrancó la aplicación: cerrar la ventana lo deja en marcha.
     pub salir: gtk::Button,
     pub buscador: gtk::SearchEntry,
-    /// Lo que se quita con la ventana estrecha, para que quepan los proyectos.
-    pub prescindibles: [gtk::Widget; 2],
+    /// Lo que se quita con la ventana estrecha, para que quepan los proyectos: el nombre y, si hace falta más, la cuota.
+    pub nombre: gtk::Label,
+    pub de_la_cuota: gtk::Box,
+    /// No se enseña: si está visible, la cuota sale con todo; si no, solo con sus porcentajes.
+    pub cuota_entera: gtk::Box,
+    /// Tampoco: de qué herramienta es la cuota, que solo cabe con la ventana ancha.
+    pub cuota_con_nombre: gtk::Box,
     acciones: Acciones,
 }
 
@@ -101,9 +106,10 @@ fn elegir_idioma(acciones: &Acciones) -> gtk::MenuButton {
 }
 
 /// Lo que se ha usado una herramienta que no tiene cuota.
-fn un_uso(uso: &Uso) -> gtk::Box {
+fn un_uso(uso: &Uso, sobra: impl Fn(&gtk::Widget)) -> gtk::Box {
     let (tokens, coste) = (en_miles(uso.tokens), en_dolares(uso.coste));
     let columnas = columnas_de_uso(&uso.tramos);
+    sobra(columnas.upcast_ref());
     let hecho = fila(8, &[etiqueta("5 h", &["negrita", "cinco"]).upcast_ref(), columnas.upcast_ref()]);
     let resumen = if uso.tokens > 0 {
         hecho.append(&etiqueta(&format!("{tokens} tokens"), &["negrita", "cifras"]));
@@ -203,7 +209,10 @@ impl Cabecera {
             sacar_notas,
             salir,
             buscador,
-            prescindibles: [nombre.upcast(), de_la_cuota.upcast()],
+            nombre,
+            de_la_cuota,
+            cuota_entera: gtk::Box::default(),
+            cuota_con_nombre: gtk::Box::builder().visible(false).build(),
             acciones: acciones.clone(),
         }
     }
@@ -353,12 +362,18 @@ impl Cabecera {
         vaciar(&self.cuota);
         self.cuota.set_visible(de.is_some());
         let Some(CuotaDe { nombre, cuota, uso_5h }) = de else { return };
-        self.cuota.append(&etiqueta(nombre_de_herramienta(nombre), &["menor"]));
+        let sobra = |pieza: &gtk::Widget| {
+            self.cuota_entera.bind_property("visible", pieza, "visible").sync_create().build();
+        };
+        let de_quien = etiqueta(nombre_de_herramienta(nombre), &["menor"]);
+        self.cuota_con_nombre.bind_property("visible", &de_quien, "visible").sync_create().build();
+        self.cuota.append(&de_quien);
+        self.cuota.set_tooltip_text(Some(nombre_de_herramienta(nombre)));
         let ventanas =
             cuota.as_ref().map_or([None, None], |Cuota { cinco_horas, semanal, .. }| [cinco_horas.as_ref(), semanal.as_ref()]);
         if ventanas.iter().all(Option::is_none) {
             if let Some(uso) = uso_5h {
-                return self.cuota.append(&un_uso(uso));
+                return self.cuota.append(&un_uso(uso, sobra));
             }
             let nada = etiqueta(&t("sin datos"), &["chico"]);
             let nota = cuota.as_ref().and_then(|cuota| cuota.nota.clone()).unwrap_or_else(|| t("Sin dato de la cuota"));
@@ -371,13 +386,17 @@ impl Cabecera {
             let alta = *porcentaje >= 85.0;
             let hora = glib::DateTime::from_unix_local(*reinicia as i64).map(|fecha| a_la_hora(&fecha)).unwrap_or_default();
             let uso = porcentaje.round();
+            let gastado = barra(porcentaje / 100.0, 6, if alta { CORAL } else { tono }, 34);
+            let reinicio = etiqueta(&hora, &["menor", "cifras"]);
+            sobra(gastado.upcast_ref());
+            sobra(reinicio.upcast_ref());
             let una = fila(
                 8,
                 &[
                     etiqueta(&nombre, &["negrita", if alta { "coral" } else { clase }]).upcast_ref(),
-                    barra(porcentaje / 100.0, 6, if alta { CORAL } else { tono }, 34).upcast_ref(),
+                    gastado.upcast_ref(),
                     etiqueta(&t_con("{uso} %", &[("uso", &uso)]), &["negrita", "cifras"]).upcast_ref(),
-                    etiqueta(&hora, &["menor", "cifras"]).upcast_ref(),
+                    reinicio.upcast_ref(),
                 ],
             );
             una.set_tooltip_text(Some(&format!(
@@ -402,4 +421,48 @@ impl Cabecera {
         ir.set_tooltip_text(Some(&t("Ir a las sesiones abiertas en el panel")));
         self.acceso.append(&ir);
     }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    /// Lo más estrecha que puede ser la ventana en cada corte de `ventana.rs`, con la cuota puesta y una sesión abierta.
+    /// Necesita pantalla: `cargo test -- --ignored`, dentro de una sesión gráfica.
+    #[test]
+    #[ignore]
+    fn con_una_sesion_abierta_la_cabecera_cabe_en_cada_corte() {
+        crate::piezas::cargar_letra();
+        adw::init().unwrap();
+        let estilo = gtk::CssProvider::new();
+        estilo.load_from_string(include_str!("estilo.css"));
+        let pantalla = gtk::gdk::Display::default().unwrap();
+        gtk::style_context_add_provider_for_display(&pantalla, &estilo, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+        let cabecera = Cabecera::nueva(&(std::rc::Rc::new(|_| {}) as Acciones));
+        let sesion = r#"{"id": "a", "proyecto": "Faro", "sesion": null, "titulo": "Faro·2026-12-26", "herramienta": null,
+            "viva": true, "codigo": null, "filas": 24, "columnas": 80}"#;
+        let sesion: Terminal = serde_json::from_str(sesion).unwrap();
+        cabecera.pintar_sesiones([&sesion].into_iter(), "a", "Faro", None);
+        cabecera.salir.set_visible(true);
+        let con_cuota = r#"{"nombre": "claude-code", "uso_5h": null, "cuota": {
+            "cinco_horas": {"porcentaje": 100, "reinicia": 0}, "semanal": {"porcentaje": 100, "reinicia": 0}}}"#;
+        let con_uso = r#"{"nombre": "opencode", "cuota": null,
+            "uso_5h": {"tramos": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "desde": 0, "tramo": 1800, "tokens": 123456, "coste": 12.34}}"#;
+        for de in [con_cuota, con_uso] {
+            cabecera.pintar_cuota(Some(&serde_json::from_str(de).unwrap()));
+            let cortes =
+                [(1536, true, true, true), (1431, false, true, true), (1241, false, false, true), (981, false, false, false)];
+            for (corte, de_quien, entera, con_nombre) in cortes {
+                cabecera.cuota_con_nombre.set_visible(de_quien);
+                cabecera.cuota_entera.set_visible(entera);
+                cabecera.nombre.set_visible(con_nombre);
+                cabecera.buscador.set_width_chars(if con_nombre { 7 } else { 3 });
+                let pide = cabecera.nodo.measure(gtk::Orientation::Horizontal, -1).0;
+                assert!(pide + HUECO <= corte, "a {corte} px pide {pide} y no deja {HUECO}: {de}");
+            }
+        }
+    }
+
+    /// Lo que ocupan los tres botones de la ventana, que sin ella no salen.
+    const HUECO: i32 = 100;
 }

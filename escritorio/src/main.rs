@@ -1,4 +1,3 @@
-use std::path::Path;
 use std::process::ExitCode;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -6,31 +5,12 @@ use std::sync::Arc;
 use adw::prelude::*;
 use escritorio::encuentro::{conectar_o_arrancar, Opciones, Servidor, LANZADO};
 use escritorio::idioma::t;
-use escritorio::piezas::{boton, columna, etiqueta, parrafo};
+use escritorio::piezas::{boton, cargar_letra, columna, etiqueta, parrafo};
 use escritorio::recuerdo::{self, Recuerdo};
 use escritorio::ventana::{montar, Accion, Acciones};
 use gtk::{gdk, gio, glib};
 
 const NOMBRE: &str = "io.github.jesussb_dev.ManAgents";
-
-#[link(name = "fontconfig")]
-extern "C" {
-    fn FcConfigAppFontAddFile(configuracion: *mut std::ffi::c_void, fichero: *const std::ffi::c_char) -> std::ffi::c_int;
-}
-
-/// La letra va dentro del programa y fontconfig solo sabe leerla de un fichero. Si no se puede, se usa la del sistema.
-fn cargar_letra() {
-    const OUTFIT: &[u8] = include_bytes!("../recursos/outfit.ttf");
-    let fichero = glib::user_cache_dir().join("managents").join("outfit.ttf");
-    let igual = |fichero: &Path| std::fs::read(fichero).is_ok_and(|puesta| puesta == OUTFIT);
-    if !igual(&fichero) {
-        let _ = std::fs::create_dir_all(fichero.parent().unwrap());
-        let _ = std::fs::write(&fichero, OUTFIT);
-    }
-    if let Ok(ruta) = std::ffi::CString::new(fichero.to_string_lossy().as_bytes()) {
-        unsafe { FcConfigAppFontAddFile(std::ptr::null_mut(), ruta.as_ptr()) };
-    }
-}
 
 /// En Wayland, GTK 4 deja las teclas muertas (´, `, ¨) al método de entrada del escritorio. KDE sin IBus ni Fcitx no tiene
 /// ninguno, y «´a» llegaría como «a»: ahí las compone GTK. GNOME lleva el suyo.
