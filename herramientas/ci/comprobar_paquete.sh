@@ -6,7 +6,7 @@ set -euo pipefail
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 cuenta=$(mktemp -d)
 export HOME=$cuenta/casa XDG_RUNTIME_DIR=$cuenta/sesion LC_ALL=C.UTF-8
-unset XDG_DATA_HOME XDG_CONFIG_HOME XDG_CACHE_HOME
+unset XDG_DATA_HOME XDG_CONFIG_HOME XDG_CACHE_HOME MANAGENTS_ORDEN
 mkdir -p "$HOME/.local/bin" "$cuenta/paquete"
 mkdir -m 700 "$XDG_RUNTIME_DIR"
 nombre=io.github.jesussb_dev.ManAgents
